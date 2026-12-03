@@ -2072,17 +2072,27 @@ if('IntersectionObserver' in window){
     cRX += (tRX - cRX) * k; cRY += (tRY - cRY) * k;
     intro = Math.max(0, intro - dt * 0.8);
     var idle = !hovering && !holding && !settling;
-    var swayY = idle ? Math.sin(t * 0.7) * 0.028 : 0;
-    var swayX = idle ? Math.sin(t * 0.9 + 1.3) * 0.012 : 0;
+    /* gerak idle yang jelas terasa: logo terus menoleh pelan kiri-kanan,
+       melayang naik-turun, glow bernapas, dan cahaya rim menyapu permukaan
+       kaca — logo hidup walau tanpa disentuh. Perspektif dinding dasar
+       (BASE_Y/BASE_X) tetap, huruf tetap tegak, tidak ada shear. */
+    var swayY = idle ? Math.sin(t * 0.55) * 0.085 : 0;
+    var swayX = idle ? Math.sin(t * 0.75 + 1.3) * 0.030 : 0;
     tilt.rotation.y = BASE_Y + cRY + spin + swayY + intro * intro * 0.55;
     tilt.rotation.x = BASE_X + cRX + swayX;
-    glowLvl += (glowTarget() - glowLvl) * Math.min(1, dt * 6);
+    tilt.position.y = idle ? Math.sin(t * 0.8) * 13 : 0;
+    var gTarget = glowTarget();
+    if(idle) gTarget += Math.sin(t * 1.15) * 0.17;   // glow bernapas
+    glowLvl += (gTarget - glowLvl) * Math.min(1, dt * 6);
     scaleCur += (scaleTarget() - scaleCur) * Math.min(1, dt * 6);
     tilt.scale.setScalar(scaleCur);
     glowMat.opacity = 0.18 + glowLvl * 0.26;
     var gs = 1 + (glowLvl - 0.55) * 0.10;
     glow.scale.set(gs, gs, 1);
     rim.intensity = 0.55 + glowLvl * 1.15;
+    /* rim light mengorbit pelan: highlight di kaca terus bergerak */
+    rim.position.x = 280 + Math.sin(t * 0.6) * 300;
+    rim.position.y = 40 + Math.cos(t * 0.45) * 150;
     if(glassMat) glassMat.emissiveIntensity = 0.22 + glowLvl * 0.24;
     renderer.render(scene, camera);
   }
