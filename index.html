@@ -451,6 +451,14 @@ body.locked{overflow:hidden}
 .hero-logo.logo3d-on .hl-img{opacity:0}
 .hero-logo.logo3d-live{cursor:grab;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .hero-logo.logo3d-live:active{cursor:grabbing}
+/* Gerak idle di level elemen (CSS keyframes, di-composite GPU): jalan TERUS
+   walau WebGL gagal / nge-freeze di tablet — PNG fallback ikut melayang, dan
+   canvas ikut melayang di atas animasi model 3D-nya. Jadi logo tidak pernah
+   diam total selama reduced-motion tidak aktif. */
+@media (prefers-reduced-motion: no-preference){
+  .hero-logo .hl-img,.hero-logo canvas{animation:hlFloat 4.6s ease-in-out infinite}
+}
+@keyframes hlFloat{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-11px) rotate(-0.8deg)}}
 @media print{.hero-logo canvas{display:none}.hero-logo .hl-img{opacity:1!important}}
 
 /* ===== Dashboard admin — port dari dashboard situs asli (akses triple-tap logo, Supabase Auth, data site + events; fallback lokal berlabel) ===== */
@@ -1852,13 +1860,27 @@ if('IntersectionObserver' in window){
 
   var VB = { x: 243, y: 603, w: 1173, h: 443 };   // viewBox logo-bywan-red.svg
   var TAU = Math.PI * 2;
+  /* Perangkat sentuh / CPU & RAM kecil (tablet) = jalur ringan: pixel ratio
+     lebih rendah + material tanpa transmission (pass render ekstra yang
+     paling berat buat GPU tablet) supaya frame rate tetap jalan. */
+  var coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  var lowPower = coarsePointer ||
+    (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+    (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
   var renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
   } catch(e){ return; }
+  /* WebGL context hilang (sering di tablet saat GPU kehabisan memori):
+     matikan canvas, PNG fallback yang beranimasi CSS jadi tampilannya —
+     bukan canvas beku. */
+  canvas.addEventListener('webglcontextlost', function(e){
+    e.preventDefault();
+    stage.classList.remove('logo3d-on', 'logo3d-live');
+  });
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2));
   /* tanpa tone mapping / encode sRGB: warna material tampil apa adanya,
      merah brand tidak bergeser jadi oranye */
   renderer.outputEncoding = THREE.LinearEncoding;
@@ -2056,6 +2078,7 @@ if('IntersectionObserver' in window){
   }
 
   var last = performance.now();
+  var activeTime = 0, framesRendered = 0, watchdogDone = false;
   function frame(now){
     requestAnimationFrame(frame);
     var dt = Math.min((now - last) / 1000, 0.05); last = now;
@@ -2076,16 +2099,17 @@ if('IntersectionObserver' in window){
        melayang naik-turun, glow bernapas, dan cahaya rim menyapu permukaan
        kaca — logo hidup walau tanpa disentuh. Perspektif dinding dasar
        (BASE_Y/BASE_X) tetap, huruf tetap tegak, tidak ada shear. */
-    var swayY = idle ? Math.sin(t * 0.55) * 0.085 : 0;
-    var swayX = idle ? Math.sin(t * 0.75 + 1.3) * 0.030 : 0;
+    var swayY = idle ? Math.sin(t * 0.9) * 0.17 : 0;
+    var swayX = idle ? Math.sin(t * 1.15 + 1.3) * 0.05 : 0;
     tilt.rotation.y = BASE_Y + cRY + spin + swayY + intro * intro * 0.55;
     tilt.rotation.x = BASE_X + cRX + swayX;
-    tilt.position.y = idle ? Math.sin(t * 0.8) * 13 : 0;
+    tilt.position.y = idle ? Math.sin(t * 1.0) * 26 : 0;
     var gTarget = glowTarget();
     if(idle) gTarget += Math.sin(t * 1.15) * 0.17;   // glow bernapas
     glowLvl += (gTarget - glowLvl) * Math.min(1, dt * 6);
     scaleCur += (scaleTarget() - scaleCur) * Math.min(1, dt * 6);
-    tilt.scale.setScalar(scaleCur);
+    var breathe = idle ? Math.sin(t * 0.9 + 0.6) * 0.018 : 0;
+    tilt.scale.setScalar(Math.max(0.9, scaleCur + breathe));
     glowMat.opacity = 0.18 + glowLvl * 0.26;
     var gs = 1 + (glowLvl - 0.55) * 0.10;
     glow.scale.set(gs, gs, 1);
@@ -2095,6 +2119,22 @@ if('IntersectionObserver' in window){
     rim.position.y = 40 + Math.cos(t * 0.45) * 150;
     if(glassMat) glassMat.emissiveIntensity = 0.22 + glowLvl * 0.24;
     renderer.render(scene, camera);
+    /* watchdog: WebGL "jalan" tapi frame-nya nyaris tidak bergerak
+       (GPU tablet kepayahan) — matikan canvas, fallback PNG beranimasi
+       CSS yang tampil, bukan logo beku. activeTime hanya maju saat
+       frame benar-benar dirender, jadi tab yang ditinggal tidak
+       memicu fallback palsu. */
+    framesRendered++;
+    if(!watchdogDone){
+      activeTime += dt;
+      if(activeTime > 4){
+        watchdogDone = true;
+        if(framesRendered < 12){
+          ready = false;
+          stage.classList.remove('logo3d-on', 'logo3d-live');
+        }
+      }
+    }
   }
   requestAnimationFrame(frame);
 
@@ -2107,7 +2147,7 @@ if('IntersectionObserver' in window){
     if(!geo) return;
     glassMat = new THREE.MeshPhysicalMaterial({
       color: 0xff1206, metalness: 0.05, roughness: 0.16,
-      transmission: 0.6, clearcoat: 0.7, clearcoatRoughness: 0.22,
+      transmission: lowPower ? 0 : 0.6, clearcoat: 0.7, clearcoatRoughness: 0.22,
       emissive: 0xff1806, emissiveIntensity: 0.35, envMapIntensity: 0.55
     });
     if('thickness' in glassMat) glassMat.thickness = 110;
