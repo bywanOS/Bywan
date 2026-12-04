@@ -185,9 +185,23 @@ footer{border-top:1px solid var(--line)}
 .load-bar i{position:absolute;top:0;left:-40%;width:40%;height:100%;background:#FF1107;animation:loadslide 1.1s ease-in-out infinite}
 @keyframes loadslide{0%{left:-40%}100%{left:100%}}
 /* Mobile: grid ikon kecil 4 kolom kesamping (9 ikon = 3 baris 4+4+1, Gmail mengisi 3 kolom kosong di baris terakhir sebelah LinkedIn).
-   Desktop tidak berubah: @media 620px di bawah dan blok 900px tetap 3 kolom + Gmail selebar grid di bawah. Ikon tetap kotak 1:1 via .soc-ic */
+   Ikon tetap kotak 1:1 via .soc-ic */
 .soc-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
-@media(min-width:620px){.soc-row{grid-template-columns:repeat(3,56px)}}
+/* Lebar 678–899px SAJA (kartu besar tampil 4 sebaris tapi tidak ada ruang di sampingnya,
+   sementara lebar keseluruhan masih lebar): ikon kecil + Gmail jadi SATU strip horizontal
+   setinggi satu kotak — bukan grid 3 kolom × 3 baris + baris Gmail.
+   9 ikon flex menyusut rata mengisi lebar yang tersedia (tetap persegi via aspect-ratio
+   .soc-ic), Gmail tetap pill (logo G + teks "Gmail") menempel di ujung baris dan ikut
+   setinggi strip. Tanpa overflow / scroll horizontal: ikon flex:1 1 0 + min-width:0 selalu
+   bisa menyusut, pill flex:none dengan lebar kontennya. Di ≥900px strip TIDAK berlaku:
+   ikon kecil kembali DI SAMPING kartu besar (layout desktop 2 kolom, lihat blok ≥900px).
+   Di bawah 678px aturan lama utuh: 518–677px grid gabungan di samping Valuable Link,
+   <518px grid 4 kolom. */
+@media(min-width:678px) and (max-width:899px){
+  .soc-row{display:flex;flex-wrap:nowrap;gap:10px;align-items:stretch}
+  .soc-row .soc{flex:1 1 0;min-width:0}
+  .soc-row .soc.pill{flex:0 0 auto;width:auto;height:auto;min-height:48px;padding:0 20px;align-self:stretch}
+}
 .soc{display:block;min-width:0;color:#fff;text-decoration:none}
 .soc:hover{opacity:.85}
 .soc-ic{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1/1;background:#fff;color:#0e1424;overflow:hidden}
@@ -205,8 +219,8 @@ footer{border-top:1px solid var(--line)}
    2 kolom, Valuable Link span 2 baris, dan ikon kecil mengalir mengisi ruang di sampingnya
    (2 baris × 4 ikon); ikon berikutnya lanjut ke baris bawah dalam grid yang sama — tidak ada
    ikon yang terpotong atau keluar layar. LinkedIn + Gmail menutup baris terakhir seperti di
-   mobile. Di luar rentang ini layout lama utuh: <518px kartu 2 kolom, ≥678px kartu 4 kolom
-   sebaris, desktop ≥900px kolom kanan. .soc-row.rv dinetralkan karena elemen display:contents
+   mobile. Di luar rentang ini: <518px kartu 2 kolom + grid ikon 4 kolom, 678–899px kartu 4
+   kolom sebaris + strip sosial satu baris di bawahnya, ≥900px ikon di samping kartu (2 kolom). .soc-row.rv dinetralkan karena elemen display:contents
    tidak punya box untuk IntersectionObserver — ikon tidak boleh tertahan di opacity 0. */
 @media(min-width:518px) and (max-width:677px){
   .link-layout{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
@@ -436,18 +450,20 @@ body.locked{overflow:hidden}
   .hero-tags{grid-column:1/-1;grid-row:2}
   .hero-bio{font-size:17.5px;max-width:520px}
   .hero-tags{margin-top:44px}
-  /* Link: 4 tile satu baris + grid sosial 3 kolom + Gmail pill (layout screenshot) */
-  .link-layout{display:grid;grid-template-columns:minmax(0,4.05fr) minmax(0,1fr);gap:12px;align-items:stretch}
+  /* Link: layout desktop 2 kolom semula — 4 tile sebaris di kolom kiri, ikon kecil DI
+     SAMPINGNYA di kolom kanan (grid 3 kolom + Gmail selebar kolom di bawahnya).
+     Strip satu baris TIDAK berlaku di sini; strip hanya untuk 678–899px. */
+  .link-layout{display:grid;grid-template-columns:minmax(0,1fr) 276px;gap:12px;align-items:start}
   .tiles{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
   .tile{min-height:0;padding:20px}
   .ti3d{width:146px;height:auto}.ti3d.ti-tall{width:118px}
   .ti-tt svg{width:128px;height:128px}
   .tile b{font-size:19px}
-  /* Kolom kanan menentukan tinggi: 3 baris ikon KOTAK (aspect-ratio 1:1 dari base) + Gmail.
-     Baris Gmail 1fr menyerap sisa ruang; kartu besar stretch mengikuti tinggi kolom ini. */
-  .soc-row{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,auto) 1fr;margin:0}
+  /* Kolom kanan: grid ikon 3 kolom (3 baris) + Gmail di bawahnya, seperti sebelum
+     perubahan satu baris. margin-top base dinolkan; jarak diatur gap .link-layout */
+  .soc-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
   .soc-row .soc.dup{display:none}
-  .soc.pill{height:auto;min-height:48px}
+  .soc.pill{grid-column:1/-1;height:48px;min-height:48px}
   /* Layanan dua kolom */
   #layanan{display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
   #layanan .sec-label,#layanan .sec-sub{grid-column:1/-1}
