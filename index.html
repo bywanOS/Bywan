@@ -478,7 +478,12 @@ body.locked{overflow:hidden}
      Ukuran glyph di dalam kotak diatur per ikon oleh aturan .soc-ig/.soc-th/dst di atas
      (semua glyph ≈29px, satu ukuran optik). Total lebar grid = 3×44 + 2×10 gap = 152px,
      dan pill Gmail selebar grid itu juga (152px). */
-  .soc-row{display:grid;grid-template-columns:repeat(3,44px);gap:10px;margin:0;width:152px;justify-self:start}
+  /* Kolom kanan DIRENGANGKAN setinggi kolom kartu besar di sampingnya (align-self:stretch
+     terhadap baris .link-layout yang tingginya ditentukan .tiles), dan baris-barisnya
+     disebar align-content:space-between: baris ikon pertama rata atas, Gmail rata bawah.
+     Ukuran kotak (44px), glyph, dan tinggi Gmail (48px) TIDAK berubah — selisih tinggi
+     diserap jarak antarbaris. */
+  .soc-row{display:grid;grid-template-columns:repeat(3,44px);gap:10px;margin:0;width:152px;justify-self:start;align-self:stretch;align-content:space-between}
   .soc-row .soc.dup{display:none}
   .soc-ic{width:44px;height:44px}
   .soc-ic svg{width:57%;height:57%}
