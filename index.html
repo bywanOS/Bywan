@@ -664,6 +664,11 @@ body.dash-avail #dashFab{display:block}
 .dash .rec:last-child{border-bottom:0}
 .dash .livebanner{border:1px solid #FF1107;background:#160404;padding:14px 16px;margin-top:14px;font-size:13.5px;line-height:1.65;color:var(--off)}
 .dash .livebanner b{color:var(--white)}
+.dash .geomap{position:relative;border:1px solid var(--line-2);background:#000;margin:0 0 14px}
+.dash .geomap svg{display:block;width:100%;height:auto}
+.dash .geomap .geopin{cursor:pointer}
+.dash .geotip{position:absolute;transform:translate(-50%,-135%);background:#141412;border:1px solid #FF0000;color:#fff;font-family:var(--brand);font-size:12px;font-weight:700;padding:5px 9px;white-space:nowrap;pointer-events:none;display:none;z-index:3}
+.dash .geotip.on{display:block}
 @media(max-width:760px){
 .dash{grid-template-columns:1fr;grid-template-rows:auto 1fr}
 .dash .side{flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line-2);padding:12px;overflow-y:visible}
@@ -2717,9 +2722,9 @@ function statsHtml(s, recent, mode){
   h += '<div class="kpis"><div class="kpi"><small>Kunjungan</small><b>' + s.views + '</b></div><div class="kpi"><small>Pengunjung unik</small><b>' + s.visitors + '</b></div><div class="kpi"><small>Klik link</small><b>' + s.clicks + '</b></div><div class="kpi"><small>Klik "Beli"</small><b>' + s.buys + '</b></div><div class="kpi"><small>Konfirmasi bayar</small><b>' + s.pays + '</b></div><div class="kpi"><small>Klik per kunjungan</small><b>' + ctr + "</b></div></div>";
   h += '<div class="panel"><h5>Per hari <span style="color:#FF4A3D">■ kunjungan</span> <span style="color:#F2F2EF">— klik</span></h5>' + chartSvg(s.daily || []) + "</div>";
   h += '<div class="panel"><h5>Paling banyak diklik</h5>' + barsHtml(s.top || [], function(r){ return '<span class="pill2">' + esc(tl[r.type] || r.type) + "</span>" + esc(r.label); }) + "</div>";
-  h += '<div class="panel"><h5>Lokasi audiens</h5>' + barsHtml(s.geoCountries || [], function(r){ return esc(r.k); })
+  h += '<div class="panel"><h5>Lokasi audiens</h5><div class="geomap" id="geoMap"><div class="note" style="padding:12px">Memuat peta…</div></div>' + barsHtml(s.geoCountries || [], function(r){ return esc(r.k); })
      + '<h5 style="margin:16px 0 10px;font-size:13px;font-weight:800">Kota teratas</h5>' + barsHtml(s.geoCities || [], function(r){ return esc(r.k); })
-     + '<div class="note">Di situs asli lokasi ditampilkan juga sebagai peta dunia (file world.svg) — file itu tidak disertakan di versi statis ini, jadi lokasi ditampilkan sebagai daftar.</div></div>';
+     + '</div>';
   h += '<div class="two"><div class="panel"><h5>Perangkat</h5>' + barsHtml(s.devices || [], function(r){ return esc(r.k); }) + '</div><div class="panel"><h5>Sumber kunjungan</h5>' + barsHtml(s.refs || [], function(r){ return esc(r.k); }) + "</div></div>";
   h += '<div class="panel"><h5>Aktivitas terbaru (tabel events)</h5>' + (recent.length ? recent.map(function(r){
       return '<div class="rec"><span style="color:#84847E">' + relT(r.created_at) + "</span><span>" + esc(tl[r.type] || (r.type === "view" ? "lihat" : r.type)) + "</span><span>" + esc(r.label || "Halaman utama") + '</span><span style="color:#84847E">' + esc([r.city, r.device].filter(Boolean).join(" · ")) + "</span></div>";
@@ -2730,8 +2735,8 @@ function statsHtml(s, recent, mode){
 function computeLocalStats(){
   var since = Date.now() - days * 864e5;
   var evs = localDB.events.filter(function(e){ return new Date(e.created_at).getTime() >= since; });
-  var s = { views: 0, clicks: 0, buys: 0, pays: 0, visitors: 0, daily: [], top: [], devices: [], refs: [], geoCountries: [], geoCities: [] };
-  var sids = {}, dmap = {}, tmap = {}, dev = {}, refs = {}, countries = {}, cities = {};
+  var s = { views: 0, clicks: 0, buys: 0, pays: 0, visitors: 0, daily: [], top: [], devices: [], refs: [], geoCountries: [], geoCities: [], geoPins: [] };
+  var sids = {}, dmap = {}, tmap = {}, dev = {}, refs = {}, countries = {}, cities = {}, pins = {};
   function bump(o, k, n){ if(!k) return; o[k] = (o[k] || 0) + (n || 1); }
   evs.forEach(function(e){
     if(e.sid) sids[e.sid] = 1;
@@ -2743,6 +2748,12 @@ function computeLocalStats(){
     if(e.type === "buy"){ s.buys++; dmap[key].buys++; bump(tmap, "buy|" + e.label); }
     if(e.type === "pay"){ s.pays++; bump(tmap, "pay|" + e.label); }
     if(e.type !== "view" || !e.label){ bump(dev, e.device || ""); bump(refs, e.ref || "direct"); }
+    var la = parseFloat(e.lat != null ? e.lat : e.latitude), lo = parseFloat(e.lng != null ? e.lng : (e.lon != null ? e.lon : e.longitude));
+    if(e.city && !isNaN(la) && !isNaN(lo)){
+      var pk = e.city + "|" + la.toFixed(3) + "|" + lo.toFixed(3);
+      if(!pins[pk]) pins[pk] = { name: e.city + (e.country ? ", " + cname(e.country) : ""), lat: la, lng: lo, n: 0 };
+      pins[pk].n++;
+    }
   });
   s.visitors = Object.keys(sids).length;
   s.daily = Object.keys(dmap).map(function(k){ return dmap[k]; });
@@ -2752,19 +2763,104 @@ function computeLocalStats(){
   s.top = toRows(tmap, true).slice(0, 8);
   s.devices = toRows(dev); s.refs = toRows(refs);
   s.geoCountries = toRows(countries).slice(0, 8); s.geoCities = toRows(cities).slice(0, 6);
+  s.geoPins = Object.keys(pins).map(function(k){ return pins[k]; });
   var recent = evs.slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); }).slice(0, 15);
   return { s: s, recent: recent };
 }
 function cname(c){ try{ return new Intl.DisplayNames(["id"], { type: "region" }).of(String(c).toUpperCase()) || c; }catch(e){ return c; } }
 function normalizeLiveStats(raw){
-  var s = { views: raw.views || 0, visitors: raw.visitors || 0, clicks: raw.clicks || 0, buys: raw.buys || 0, pays: raw.pays || 0, daily: raw.daily || [], top: raw.top || [], devices: [], refs: [], geoCountries: [], geoCities: [] };
+  var s = { views: raw.views || 0, visitors: raw.visitors || 0, clicks: raw.clicks || 0, buys: raw.buys || 0, pays: raw.pays || 0, daily: raw.daily || [], top: raw.top || [], devices: [], refs: [], geoCountries: [], geoCities: [], geoPins: [] };
   s.devices = (raw.devices || []).map(function(r){ return { k: r.k || r.device || "", n: r.n || r.count || 0 }; });
   s.refs = (raw.refs || []).map(function(r){ return { k: r.k || r.ref || "", n: r.n || r.count || 0 }; });
   var countries = {}, cities = {};
   (raw.geo || []).forEach(function(g){ var c = (g.country || "?").toUpperCase(); if(!countries[c]) countries[c] = { k: c, n: 0 }; countries[c].n += (g.views || 0) + (g.clicks || 0); var city = [g.city, g.region].filter(Boolean).join(", "); if(city){ if(!cities[city]) cities[city] = { k: city, n: 0 }; cities[city].n += (g.views || 0) + (g.clicks || 0); } });
   s.geoCountries = Object.keys(countries).map(function(k){ return { k: cname(k) + " (" + k + ")", n: countries[k].n }; }).sort(function(a, b){ return b.n - a.n; }).slice(0, 8);
   s.geoCities = Object.keys(cities).map(function(k){ return cities[k]; }).sort(function(a, b){ return b.n - a.n; }).slice(0, 6);
+  var pins = {};
+  (raw.geo || []).forEach(function(g){
+    var la = parseFloat(g.lat != null ? g.lat : g.latitude), lo = parseFloat(g.lng != null ? g.lng : (g.lon != null ? g.lon : g.longitude));
+    if(isNaN(la) || isNaN(lo)) return;
+    var nm = [g.city, g.country ? cname(g.country) : ""].filter(Boolean).join(", ") || "Lokasi";
+    var key = nm + "|" + la.toFixed(3) + "|" + lo.toFixed(3);
+    if(!pins[key]) pins[key] = { name: nm, lat: la, lng: lo, n: 0 };
+    pins[key].n += (g.views || 0) + (g.clicks || 0);
+  });
+  s.geoPins = Object.keys(pins).map(function(k){ return pins[k]; });
   return s;
+}
+/* Pin peta: agregasi per kota dari baris events Supabase yang punya lat/lng.
+   Tanpa pelacak lokasi baru — hanya membaca data yang sudah tersimpan. */
+function fetchGeoPins(t){
+  var since = new Date(Date.now() - days * 864e5).toISOString();
+  function agg(rows, laK, loK){
+    var pins = {};
+    (rows || []).forEach(function(r){
+      var la = parseFloat(r[laK]), lo = parseFloat(r[loK]);
+      if(!r.city || isNaN(la) || isNaN(lo)) return;
+      var nm = r.city + (r.country ? ", " + cname(r.country) : "");
+      var key = nm + "|" + la.toFixed(3) + "|" + lo.toFixed(3);
+      if(!pins[key]) pins[key] = { name: nm, lat: la, lng: lo, n: 0 };
+      pins[key].n++;
+    });
+    return Object.keys(pins).map(function(k){ return pins[k]; });
+  }
+  function q(cols, filt){
+    return fetch(SB_URL + "/rest/v1/events?select=" + cols + "&created_at=gte." + encodeURIComponent(since) + "&" + filt + "&limit=2000", { headers: H(t) })
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  return q("city,country,lat,lng", "lat=not.is.null").then(function(rows){ return agg(rows, "lat", "lng"); })
+    .catch(function(){
+      return q("city,country,latitude,longitude", "latitude=not.is.null").then(function(rows){ return agg(rows, "latitude", "longitude"); }).catch(function(){ return []; });
+    });
+}
+/* Peta dunia dotted: SVG dimuat malas (fetch) hanya saat panel statistik dirender. */
+var geoSvgText = null;
+function renderGeoMap(pins){
+  var box = document.getElementById("geoMap");
+  if(!box) return;
+  pins = (pins || []).filter(function(p){ return p && !isNaN(parseFloat(p.lat)) && !isNaN(parseFloat(p.lng)); });
+  function draw(txt){
+    if(!document.body.contains(box)) return;
+    box.innerHTML = txt;
+    var svg = box.querySelector("svg");
+    if(!svg){ box.innerHTML = '<div class="note" style="padding:12px">Peta gagal dimuat.</div>'; return; }
+    var tip = document.createElement("div");
+    tip.className = "geotip";
+    box.appendChild(tip);
+    var NS = "http://www.w3.org/2000/svg";
+    pins.forEach(function(p){
+      var x = Math.max(0, Math.min(158, (parseFloat(p.lng) + 180) / 360 * 158));
+      var y = Math.max(0, Math.min(80, (90 - parseFloat(p.lat)) / 180 * 80));
+      var c = document.createElementNS(NS, "circle");
+      var r = 1 + Math.min(1.3, Math.log10(Math.max(1, p.n)) * 0.75);
+      c.setAttribute("cx", x.toFixed(2)); c.setAttribute("cy", y.toFixed(2)); c.setAttribute("r", r.toFixed(2));
+      c.setAttribute("fill", "#FF0000"); c.setAttribute("stroke", "#000"); c.setAttribute("stroke-width", "0.35");
+      c.setAttribute("class", "geopin");
+      var tt = document.createElementNS(NS, "title");
+      tt.textContent = p.name + " — " + p.n + " kunjungan";
+      c.appendChild(tt);
+      function show(){
+        tip.textContent = p.name + " — " + p.n + " kunjungan";
+        tip.style.left = Math.max(9, Math.min(91, x / 158 * 100)) + "%";
+        tip.style.top = (y / 80 * 100) + "%";
+        tip.classList.add("on");
+      }
+      c.addEventListener("mouseenter", show);
+      c.addEventListener("click", show);
+      c.addEventListener("mouseleave", function(){ tip.classList.remove("on"); });
+      svg.appendChild(c);
+    });
+    if(!pins.length){
+      var n = document.createElement("div");
+      n.className = "note"; n.style.padding = "10px 12px";
+      n.textContent = "Belum ada data lokasi dengan koordinat untuk dipetakan.";
+      box.appendChild(n);
+    }
+  }
+  if(geoSvgText){ draw(geoSvgText); return; }
+  fetch("assets/world-dotted.svg").then(function(r){ if(!r.ok) throw new Error(r.status); return r.text(); })
+    .then(function(txt){ geoSvgText = txt; draw(txt); })
+    .catch(function(){ if(document.body.contains(box)) box.innerHTML = '<div class="note" style="padding:12px">Peta gagal dimuat.</div>'; });
 }
 function loadStats(){
   var box = $("dashBody");
@@ -2773,6 +2869,7 @@ function loadStats(){
   function fallback(){
     var c = computeLocalStats();
     box.innerHTML = statsHtml(c.s, c.recent, "lokal");
+    renderGeoMap(c.s.geoPins);
     setStat("Statistik: DATA LOKAL (perangkat ini)");
   }
   if(localMode){ fallback(); return; }
@@ -2782,13 +2879,18 @@ function loadStats(){
       if(!r.ok) throw new Error(r.status);
       return r.json();
     }).then(function(raw){
-      fetch(SB_URL + "/rest/v1/events?select=created_at,type,label,device,city&order=created_at.desc&limit=15", { headers: H(t) })
-        .then(function(rr){ return rr.ok ? rr.json() : []; })
-        .catch(function(){ return []; })
-        .then(function(recent){
-          box.innerHTML = statsHtml(normalizeLiveStats(raw), recent, "live");
-          setStat("Statistik: DATA LIVE (Supabase)");
-        });
+      var s = normalizeLiveStats(raw);
+      Promise.all([
+        fetch(SB_URL + "/rest/v1/events?select=created_at,type,label,device,city&order=created_at.desc&limit=15", { headers: H(t) })
+          .then(function(rr){ return rr.ok ? rr.json() : []; })
+          .catch(function(){ return []; }),
+        fetchGeoPins(t)
+      ]).then(function(res){
+        if(res[1].length) s.geoPins = res[1];
+        box.innerHTML = statsHtml(s, res[0], "live");
+        renderGeoMap(s.geoPins);
+        setStat("Statistik: DATA LIVE (Supabase)");
+      });
     }).catch(function(){ fallback(); });
   });
 }
