@@ -460,10 +460,17 @@ body.locked{overflow:hidden}
   .ti-tt svg{width:128px;height:128px}
   .tile b{font-size:19px}
   /* Kolom kanan: grid ikon 3 kolom (3 baris) + Gmail di bawahnya, seperti sebelum
-     perubahan satu baris. margin-top base dinolkan; jarak diatur gap .link-layout */
-  .soc-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+     perubahan satu baris. margin-top base dinolkan; jarak diatur gap .link-layout.
+     Ukuran ikon KECIL TETAP seperti aturan lama: kotak persegi 44px, kolom grid
+     selebar tetap 44px (BUKAN 1fr — ikon tidak boleh meregang mengisi kolom kanan),
+     glyph ~25px di dalamnya. Total lebar grid = 3×44 + 2×10 gap = 152px, dan pill
+     Gmail selebar grid itu juga (152px). */
+  .soc-row{display:grid;grid-template-columns:repeat(3,44px);gap:10px;margin:0;width:152px;justify-self:start}
   .soc-row .soc.dup{display:none}
-  .soc.pill{grid-column:1/-1;height:48px;min-height:48px}
+  .soc-ic{width:44px;height:44px}
+  .soc-ic svg{width:57%;height:57%}
+  .soc-ic .sg{font-size:25px}
+  .soc.pill{grid-column:1/-1;width:152px;height:48px;min-height:48px}
   /* Layanan dua kolom */
   #layanan{display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
   #layanan .sec-label,#layanan .sec-sub{grid-column:1/-1}
@@ -579,7 +586,7 @@ body.dash-avail #dashFab{display:block}
 </style>
 </head>
 <body>
-<div id="loader" aria-hidden="true"><img src="assets/logo-bywan-3d.svg" alt="" width="1200" height="470"><div class="load-bar"><i></i></div><p>Loading</p></div>
+<div id="loader" aria-hidden="true"><img src="assets/logo-bywan-red.svg" alt="" width="1173" height="443"><div class="load-bar"><i></i></div><p>Loading</p></div>
 
 <header class="topbar">
   <div class="topbar-in">
