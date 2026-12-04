@@ -481,39 +481,40 @@ body.locked{overflow:hidden}
   .hero-tags{grid-column:1/-1;grid-row:2}
   .hero-bio{font-size:17.5px;max-width:520px}
   .hero-tags{margin-top:44px}
-  /* Link: layout desktop 2 kolom semula — 4 tile sebaris di kolom kiri, ikon kecil DI
+  /* Link: layout desktop 2 kolom — 4 tile sebaris di kolom kiri, ikon kecil DI
      SAMPINGNYA di kolom kanan (grid 3 kolom + Gmail selebar kolom di bawahnya).
-     Strip satu baris TIDAK berlaku di sini; strip hanya untuk 678–899px. */
-  .link-layout{display:grid;grid-template-columns:minmax(0,1fr) 276px;gap:12px;align-items:start}
+     Strip satu baris TIDAK berlaku di sini; strip hanya untuk 678–899px.
+     LEBAR KOLOM IKON = LEBAR SATU TILE, seperti desain Affinity Bywan: lebar
+     konten dibagi 5 trek sama besar (4 tile + 1 kolom ikon) dengan gap seragam
+     10px di semua celah (antar tile = antar tile dan kolom ikon): tile =
+     (100% − 4×10px)/5, dan kolom kanan selebar itu persis. */
+  .link-layout{display:grid;grid-template-columns:minmax(0,1fr) calc((100% - 40px)/5);gap:10px;align-items:start}
   .tiles{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
   .tile{min-height:0;padding:20px}
   .ti3d{width:146px;max-width:100%;height:auto}.ti3d.ti-tall{width:118px;max-width:100%}
   .ti-tt svg{width:128px;height:128px}
   .tile b{font-size:19px}
-  /* Kolom kanan: grid ikon 3 kolom (3 baris) + Gmail di bawahnya, seperti sebelum
-     perubahan satu baris. margin-top base dinolkan; jarak diatur gap .link-layout.
-     Ukuran ikon KECIL TETAP seperti aturan lama: kotak persegi 44px, kolom grid
-     selebar tetap 44px (BUKAN 1fr — ikon tidak boleh meregang mengisi kolom kanan).
-     Ukuran glyph di dalam kotak diatur per ikon oleh aturan .soc-ig/.soc-th/dst di atas
-     (semua glyph ≈29px, satu ukuran optik).
-     GAP SERAGAM KE SEMUA ARAH: gap antarbaris = gap antarkolom = 25px, jadi lebar
-     grid = 3×44 + 2×25 = 182px, dan pill Gmail selebar grid itu juga (182px).
-     Kolom kanan DIRENGANGKAN setinggi kolom kartu besar di sampingnya (align-self:stretch
-     terhadap baris .link-layout yang tingginya ditentukan .tiles): tinggi alami grid
-     dengan gap 25px = 3×44 + 48 + 3×25 = 255px ≈ tinggi kartu (256px), dan sisa
-     selisih ±1px diserap align-content:space-between — baris ikon pertama tetap rata
-     atas, Gmail tetap rata bawah, gap vertikal tetap ≈25px, sama dengan gap horizontal.
-     Ukuran kotak (44px), glyph, dan tinggi Gmail (48px) TIDAK berubah.
-     Posisi horizontal SEIMBANG KIRI–KANAN: grid digeser margin-left:41px di dalam
-     kolomnya yang 276px, jadi jarak grid ke kartu di kiri = 12px (gap .link-layout)
-     + 41px = 53px dan jarak grid ke tepi kanan page = 276 − 41 − 182 = 53px —
-     sama besar, tidak ada sisi yang jauh lebih kosong; grid tetap di area kanan page. */
-  .soc-row{display:grid;grid-template-columns:repeat(3,44px);gap:25px;margin:0 0 0 41px;width:182px;justify-self:start;align-self:stretch;align-content:space-between}
+  /* Kolom kanan: grid ikon 3 kolom (3 baris) + Gmail di bawahnya. margin-top base
+     dinolkan; jarak diatur gap .link-layout.
+     GRID MENGISI PENUH LEBAR KOLOMNYA, seperti desain Affinity Bywan: tidak ada
+     margin kosong di kiri-kanan grid. Trek 1fr membuat kotak ikon membesar
+     mengikuti kolom: kotak = (lebar kolom − 2×gap)/3, tetap persegi via
+     aspect-ratio .soc-ic (aturan dasar width:100%). GAP SERAGAM 10px ke semua
+     arah — sama dengan gap antar tile — dan rapat seperti referensi.
+     Kolom DIRENGANGKAN setinggi kartu besar di sampingnya (align-self:stretch
+     terhadap baris .link-layout yang tingginya ditentukan .tiles): tinggi alami
+     grid = 3 kotak + Gmail 48px + 3×10px gap ≈ 267px vs kartu ≈256px, jadi tidak
+     ada slack berarti; align-content:space-between hanya menyerap selisih
+     sub-piksel — baris ikon pertama tetap rata atas, Gmail tetap rata bawah.
+     Ukuran glyph diatur per ikon oleh aturan .soc-ig/.soc-th/dst di atas:
+     persentase terhadap kotak, jadi glyph ikut membesar proporsional dan ke-9
+     glyph tetap SATU ukuran optik yang sama. Pill Gmail selebar penuh grid
+     (grid-column:1/-1 + width:100%), tinggi tetap 48px. */
+  .soc-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;width:auto;justify-self:stretch;align-self:stretch;align-content:space-between}
   .soc-row .soc.dup{display:none}
-  .soc-ic{width:44px;height:44px}
-  .soc-ic svg{width:57%;height:57%}
-  .soc-ic .sg{font-size:25px}
-  .soc.pill{grid-column:1/-1;width:182px;height:48px;min-height:48px}
+  .soc-ic{width:100%;height:auto}
+  .soc-ic .sg{font-size:34px}
+  .soc.pill{grid-column:1/-1;width:100%;height:48px;min-height:48px}
   /* Layanan dua kolom */
   #layanan{display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
   #layanan .sec-label,#layanan .sec-sub{grid-column:1/-1}
