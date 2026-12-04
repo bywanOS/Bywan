@@ -184,8 +184,8 @@ footer{border-top:1px solid var(--line)}
 @keyframes loadin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .load-bar i{position:absolute;top:0;left:-40%;width:40%;height:100%;background:#FF1107;animation:loadslide 1.1s ease-in-out infinite}
 @keyframes loadslide{0%{left:-40%}100%{left:100%}}
-/* Mobile: grid ikon kecil 4 kolom kesamping (9 ikon = 3 baris 4+4+1, Gmail pill tetap selebar grid di bawah).
-   Desktop tidak berubah: @media 620px di bawah dan blok 900px tetap 3 kolom. Ikon tetap kotak 1:1 via .soc-ic */
+/* Mobile: grid ikon kecil 4 kolom kesamping (9 ikon = 3 baris 4+4+1, Gmail mengisi 3 kolom kosong di baris terakhir sebelah LinkedIn).
+   Desktop tidak berubah: @media 620px di bawah dan blok 900px tetap 3 kolom + Gmail selebar grid di bawah. Ikon tetap kotak 1:1 via .soc-ic */
 .soc-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
 @media(min-width:620px){.soc-row{grid-template-columns:repeat(3,56px)}}
 .soc{display:block;min-width:0;color:#fff;text-decoration:none}
@@ -196,6 +196,9 @@ footer{border-top:1px solid var(--line)}
 .soc.pill{grid-column:1/-1;width:100%;height:48px;background:#fff;display:flex;align-items:center;justify-content:center}
 .soc.pill .soc-ic{width:auto;height:29px;aspect-ratio:auto;display:flex;align-items:center;background:none;overflow:visible}
 .soc.pill .soc-ic svg{width:auto;height:29px}
+/* Mobile saja (grid 4 kolom, <620px): Gmail menempati 3 kolom tersisa di baris terakhir (kolom 2–4, sebelah LinkedIn),
+   selebar 3 kotak ikon dan setinggi baris ikon — bukan lagi selebar grid penuh di bawah grid */
+@media(max-width:619px){.soc.pill{grid-row:3;grid-column:2/-1;height:auto;min-height:0;align-self:stretch}}
 /* Ukuran optik glyph Discord/Spotify/LinkedIn disamakan: ketiganya dikecilin ke satu ukuran optik yang serasi dengan ikon lain; Spotify (disc solid, paling berat visualnya) dikecilin paling banyak */
 .soc-dc .soc-ic svg{width:80%;height:80%}
 .soc-sp .soc-ic svg{width:71%;height:71%}
@@ -455,12 +458,19 @@ body.locked{overflow:hidden}
 .hero-logo.logo3d-live:active{cursor:grabbing}
 /* Gerak idle di level elemen (CSS keyframes, di-composite GPU): jalan TERUS
    walau WebGL gagal / nge-freeze di tablet — PNG fallback ikut melayang, dan
-   canvas ikut melayang di atas animasi model 3D-nya. Jadi logo tidak pernah
-   diam total selama reduced-motion tidak aktif. */
+   canvas ikut melayang di atas animasi model 3D-nya. Reduced-motion TIDAK
+   lagi mematikan total: setting "Remove animations" di tablet Android
+   memetakan ke media query itu dan dulu membekukan logo sepenuhnya (3D
+   tidak pernah mulai + float mati). Sekarang mode reduce memakai varian
+   melayang yang jauh lebih pelan & kecil amplitudonya. */
 @media (prefers-reduced-motion: no-preference){
   .hero-logo .hl-img,.hero-logo canvas{animation:hlFloat 4.6s ease-in-out infinite}
 }
 @keyframes hlFloat{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-11px) rotate(-0.8deg)}}
+@media (prefers-reduced-motion: reduce){
+  .hero-logo .hl-img,.hero-logo canvas{animation:hlFloatSoft 7.5s ease-in-out infinite}
+}
+@keyframes hlFloatSoft{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-5px) rotate(-0.35deg)}}
 @media print{.hero-logo canvas{display:none}.hero-logo .hl-img{opacity:1!important}}
 
 /* ===== Dashboard admin — port dari dashboard situs asli (akses triple-tap logo, Supabase Auth, data site + events; fallback lokal berlabel) ===== */
@@ -1852,12 +1862,17 @@ if('IntersectionObserver' in window){
 // Hold (tekan-tahan mouse / sentuh-tahan di HP): logo berputar (spin),
 // glow meledak lebih terang, logo sedikit membesar; dilepas, kembali ke
 // posisi awal dengan halus. Semua gerak di-lerp per frame (easing lembut).
-// Kalau Three.js/WebGL gagal atau reduced-motion: PNG statis tetap tampil.
+// Kalau Three.js/WebGL gagal total: PNG fallback tetap tampil (dan tetap
+// melayang pelan via CSS). Reduced-motion BUKAN lagi tombol mati: setting
+// "Remove animations" Android di tablet memetakan ke media query itu, dan
+// gerbang lama mematikan logo 3D + float CSS sekaligus — logo beku total
+// walau WebGL-nya sebenarnya sehat. Sekarang reduced-motion hanya
+// mengaktifkan profil gerak tenang (calm) di bawah.
 (function(){
   var stage = document.getElementById('logoStage');
   var canvas = document.getElementById('logoCanvas');
   if(!stage || !canvas) return;
-  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   if(!window.THREE || !THREE.SVGLoader) return;
 
   var VB = { x: 243, y: 603, w: 1173, h: 443 };   // viewBox logo-bywan-red.svg
@@ -1873,7 +1888,13 @@ if('IntersectionObserver' in window){
   var renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
-  } catch(e){ return; }
+  } catch(e){
+    /* GPU/driver tablet menolak konteks pertama: coba sekali lagi dengan
+       atribut yang lebih ringan sebelum menyerah ke PNG fallback. */
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false });
+    } catch(e2){ return; }
+  }
   /* WebGL context hilang (sering di tablet saat GPU kehabisan memori):
      matikan canvas, PNG fallback yang beranimasi CSS jadi tampilannya —
      bukan canvas beku. */
@@ -1999,7 +2020,7 @@ if('IntersectionObserver' in window){
   var hovering = false, holding = false, settling = false;
   var tRX = 0, tRY = 0, cRX = 0, cRY = 0;         // tilt hover: target & current
   var spin = 0, spinVel = 0, settleTo = 0;
-  var glowLvl = 0.55, scaleCur = 1, intro = 1;
+  var glowLvl = 0.55, scaleCur = 1, intro = calm ? 0 : 1;
   var ready = false, visible = true;
 
   function glowTarget(){ return holding ? 1.85 : (hovering ? 1.0 : 0.55); }
@@ -2101,16 +2122,18 @@ if('IntersectionObserver' in window){
        melayang naik-turun, glow bernapas, dan cahaya rim menyapu permukaan
        kaca — logo hidup walau tanpa disentuh. Perspektif dinding dasar
        (BASE_Y/BASE_X) tetap, huruf tetap tegak, tidak ada shear. */
-    var swayY = idle ? Math.sin(t * 0.9) * 0.17 : 0;
-    var swayX = idle ? Math.sin(t * 1.15 + 1.3) * 0.05 : 0;
+    /* profil calm (reduced-motion): ayunan jauh lebih kecil & lambat,
+       tanpa napas glow/skala — logo tetap hidup, tidak berputar liar */
+    var swayY = idle ? Math.sin(t * (calm ? 0.45 : 0.9)) * (calm ? 0.05 : 0.17) : 0;
+    var swayX = idle ? Math.sin(t * 1.15 + 1.3) * (calm ? 0.015 : 0.05) : 0;
     tilt.rotation.y = BASE_Y + cRY + spin + swayY + intro * intro * 0.55;
     tilt.rotation.x = BASE_X + cRX + swayX;
-    tilt.position.y = idle ? Math.sin(t * 1.0) * 26 : 0;
+    tilt.position.y = idle ? Math.sin(t * (calm ? 0.5 : 1.0)) * (calm ? 8 : 26) : 0;
     var gTarget = glowTarget();
-    if(idle) gTarget += Math.sin(t * 1.15) * 0.17;   // glow bernapas
+    if(idle) gTarget += Math.sin(t * 1.15) * (calm ? 0.05 : 0.17);   // glow bernapas
     glowLvl += (gTarget - glowLvl) * Math.min(1, dt * 6);
     scaleCur += (scaleTarget() - scaleCur) * Math.min(1, dt * 6);
-    var breathe = idle ? Math.sin(t * 0.9 + 0.6) * 0.018 : 0;
+    var breathe = idle ? Math.sin(t * 0.9 + 0.6) * (calm ? 0.006 : 0.018) : 0;
     tilt.scale.setScalar(Math.max(0.9, scaleCur + breathe));
     glowMat.opacity = 0.18 + glowLvl * 0.26;
     var gs = 1 + (glowLvl - 0.55) * 0.10;
@@ -2140,10 +2163,22 @@ if('IntersectionObserver' in window){
   }
   requestAnimationFrame(frame);
 
-  /* --- muat SVG logo asli, bangun modelnya, lalu tampilkan --- */
-  fetch('assets/logo-bywan-red.svg').then(function(r){
-    if(!r.ok) throw new Error('svg load');
-    return r.text();
+  /* --- muat SVG logo asli, bangun modelnya, lalu tampilkan ---
+     Satu kali retry dengan query anti-cache: kegagalan fetch sesaat
+     (jaringan tablet / cache lama) tidak lagi mematikan 3D permanen. */
+  function loadLogoSVG(){
+    return fetch('assets/logo-bywan-red.svg').then(function(r){
+      if(!r.ok) throw new Error('svg load');
+      return r.text();
+    });
+  }
+  loadLogoSVG().catch(function(){
+    return new Promise(function(res){ setTimeout(res, 1200); }).then(function(){
+      return fetch('assets/logo-bywan-red.svg?retry=1').then(function(r){
+        if(!r.ok) throw new Error('svg load');
+        return r.text();
+      });
+    });
   }).then(function(text){
     var geo = buildGeometry(text);
     if(!geo) return;
@@ -2234,14 +2269,9 @@ var localDB = loadLocal();
 function saveLocal(){ try{ localStorage.setItem(LKEY, JSON.stringify(localDB)); }catch(e){} }
 
 /* ---------- analytics: catat event ke Supabase + cermin lokal ---------- */
-var GEO = null; try{ GEO = JSON.parse(sessionStorage.getItem("bywan-geo") || "null"); }catch(e){}
-function loadGeo(){
-  if(GEO || sess) return Promise.resolve();
-  var f = fetch("https://ipwho.is/?fields=success,country,country_code,region,city,latitude,longitude").then(function(r){ return r.json(); }).then(function(j){
-    if(j && j.success !== false && j.latitude != null){ GEO = { country: j.country_code || j.country || "", region: j.region || "", city: j.city || "", lat: Math.round(j.latitude * 10) / 10, lng: Math.round(j.longitude * 10) / 10 }; try{ sessionStorage.setItem("bywan-geo", JSON.stringify(GEO)); }catch(e){} }
-  }).catch(function(){});
-  return Promise.race([f, new Promise(function(res){ setTimeout(res, 2500); })]);
-}
+/* Tanpa lookup geolokasi pihak ketiga: event hanya membawa tipe, label,
+   referrer, jenis perangkat, dan path — tidak ada IP/lokasi pengunjung
+   yang dikirim ke layanan di luar Supabase milik pemilik situs. */
 function sid(){ try{ var s = localStorage.getItem("bywan-sid"); if(!s){ s = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); localStorage.setItem("bywan-sid", s); } return s; }catch(e){ return "anon"; } }
 var BOTRE = /bot|crawl|spider|preview|facebookexternalhit|slurp|headless|lighthouse|netlify/i;
 function track(type, label){
@@ -2254,10 +2284,9 @@ function track(type, label){
   }catch(e){}
   var device = /Mobi|Android|iPhone/i.test(navigator.userAgent) || innerWidth < 700 ? "mobile" : innerWidth < 1100 ? "tablet" : "desktop";
   var ev = { type: type, label: String(label || "").slice(0, 120), ref: ref, device: device, sid: sid(), path: location.pathname.slice(0, 80), created_at: new Date().toISOString() };
-  if(GEO){ ev.country = GEO.country; ev.region = GEO.region; ev.city = GEO.city; ev.lat = GEO.lat; ev.lng = GEO.lng; }
   localDB.events.push(ev); if(localDB.events.length > 500) localDB.events = localDB.events.slice(-500); saveLocal();
   try{
-    fetch(SB_URL + "/rest/v1/events", { method: "POST", keepalive: true, headers: H(), body: JSON.stringify({ type: ev.type, label: ev.label, ref: ev.ref, device: ev.device, sid: ev.sid, path: ev.path, country: ev.country || "", region: ev.region || "", city: ev.city || "", lat: ev.lat == null ? null : ev.lat, lng: ev.lng == null ? null : ev.lng }) }).catch(function(){});
+    fetch(SB_URL + "/rest/v1/events", { method: "POST", keepalive: true, headers: H(), body: JSON.stringify({ type: ev.type, label: ev.label, ref: ev.ref, device: ev.device, sid: ev.sid, path: ev.path, country: "", region: "", city: "", lat: null, lng: null }) }).catch(function(){});
   }catch(e){}
 }
 document.addEventListener("click", function(e){
@@ -2283,7 +2312,7 @@ document.addEventListener("click", function(e){
   var fig = t.closest(".pcols figure"); if(fig){ var im = fig.querySelector("img"); track("click", "Promo: " + (im ? (im.getAttribute("alt") || "") : "")); return; }
   var wa = t.closest('a[href*="wa.me"]'); if(wa && txt(wa)) track("click", "Chat WhatsApp");
 }, true);
-loadGeo().then(function(){ track("view", ""); });
+track("view", "");
 
 /* ---------- dataset konten: scrape halaman / salinan lokal / data LIVE ---------- */
 var S = null, DEFAULT_S = null, dataSource = "halaman", liveData = null, localMode = false;
