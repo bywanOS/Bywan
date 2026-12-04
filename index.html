@@ -200,6 +200,21 @@ footer{border-top:1px solid var(--line)}
 @media(min-width:678px) and (max-width:899px){
   .soc-row{display:flex;flex-wrap:nowrap;gap:10px;align-items:stretch}
   .soc-row .soc{flex:1 1 0;min-width:0}
+  /* Urutan strip sesuai revisi Affinity Bywan (3D_Icon-Bywan_Web-2):
+     Instagram, Threads, YouTube, Discord, Pinterest, Dribbble, Telegram,
+     Spotify, LinkedIn, Gmail — Discord ke-4, sebelum Pinterest. Urutan ini
+     beda dari urutan DOM (urutan DOM dipakai desktop ≥900px & mobile <518px,
+     yang TIDAK berubah), jadi diatur lewat flex order di rentang ini saja. */
+  .soc-row .soc-ig{order:1}
+  .soc-row .soc-th{order:2}
+  .soc-row .soc-yt{order:3}
+  .soc-row .soc-dc{order:4}
+  .soc-row .soc-pin{order:5}
+  .soc-row .soc-dr{order:6}
+  .soc-row .soc-tg{order:7}
+  .soc-row .soc-sp{order:8}
+  .soc-row .soc-in{order:9}
+  .soc-row .soc.pill{order:10}
   /* Pill ikut setinggi strip (= tinggi kotak ikon ≈43px), BUKAN min-height 48px:
      sebelumnya pill 48px memaksa baris lebih tinggi dari kotak ikon, jadi kotak
      putih menggantung di atas dengan sisa hitam ~5px di bawahnya — tepi bawah
@@ -218,36 +233,63 @@ footer{border-top:1px solid var(--line)}
 /* Mobile saja (grid 4 kolom, <620px): Gmail menempati 3 kolom tersisa di baris terakhir (kolom 2–4, sebelah LinkedIn),
    selebar 3 kotak ikon dan setinggi baris ikon — bukan lagi selebar grid penuh di bawah grid */
 @media(max-width:619px){.soc.pill{grid-row:3;grid-column:2/-1;height:auto;min-height:0;align-self:stretch}}
-/* Lebar menengah 518–677px (tablet/HP lebar): kartu besar tampil 3 kolom, jadi Valuable Link
-   sendirian di baris ke-2 dan kolom 2–3 di sampingnya kosong. Di rentang ini .tiles dan .soc-row
-   diratakan (display:contents) menjadi SATU grid 6 kolom di .link-layout: tiap kartu besar span
-   2 kolom, Valuable Link span 2 baris, dan ikon kecil mengalir mengisi ruang di sampingnya
-   (2 baris × 4 ikon); ikon berikutnya lanjut ke baris bawah dalam grid yang sama — tidak ada
-   ikon yang terpotong atau keluar layar. LinkedIn + Gmail menutup baris terakhir seperti di
-   mobile. Di luar rentang ini: <518px kartu 2 kolom + grid ikon 4 kolom, 678–899px kartu 4
-   kolom sebaris + strip sosial satu baris di bawahnya, ≥900px ikon di samping kartu (2 kolom). .soc-row.rv dinetralkan karena elemen display:contents
-   tidak punya box untuk IntersectionObserver — ikon tidak boleh tertahan di opacity 0. */
+/* Lebar menengah 518–677px (tablet/HP lebar) — layout sesuai revisi Affinity
+   Bywan (3D_Icon-Bywan_Web-1), menggantikan susunan 6 kolom lama:
+   baris 1 = 3 kartu besar (Portfolio, Tiktok, Donate);
+   baris 2 = kartu Valuable Link di kiri (ukurannya SAMA dengan kartu besar
+   lainnya) dan di samping kanannya grid ikon kecil 4 kolom × 3 baris:
+     baris ikon 1: Instagram, Threads, YouTube, Discord
+     baris ikon 2: Pinterest, Dribbble, Telegram, Spotify
+     baris ikon 3: LinkedIn + pill Gmail melebar 3 kolom
+   Di rentang ini .tiles dan .soc-row diratakan (display:contents) menjadi
+   SATU grid 6 kolom di .link-layout: tiap kartu besar span 2 kolom; Valuable
+   Link span 2 kolom × 3 baris ikon, jadi TINGGI AREA IKON = TINGGI VALUABLE
+   LINK PERSIS (atas rata, bawah rata) karena keduanya berbagi baris grid
+   yang sama. Urutan grid ikon beda dari urutan DOM (urutan DOM dipakai
+   desktop ≥900px & mobile <518px), jadi tiap ikon ditempatkan eksplisit
+   lewat grid-row/grid-column. Gap seragam 10px ke semua arah. Ukuran konten
+   tile tetap proporsional ke lebar layar seperti sebelumnya dan min-height
+   tile dinolkan supaya tidak memaksa baris lebih tinggi dari kotak ikon.
+   Di luar rentang ini: <518px kartu 2 kolom + grid ikon 4 kolom, 678–899px
+   kartu 4 kolom sebaris + strip sosial satu baris di bawahnya, ≥900px ikon
+   di samping kartu (2 kolom). .soc-row.rv dinetralkan karena elemen
+   display:contents tidak punya box untuk IntersectionObserver — ikon tidak
+   boleh tertahan di opacity 0.
+   TINGGI KEEMPAT KARTU SAMA PERSIS: baris 1 dikunci lewat grid-template-rows
+   setinggi area ikon di samping Valuable Link (3 kotak persegi + 2 gap 10px).
+   Lebar satu kolom grid = (lebar .link-layout − 5×10px gap)/6, dan lebar
+   .link-layout = lebar konten .col = 100vw − 48px (padding 24px × 2, pola
+   yang sama seperti .ti3d di bawah), jadi tinggi area ikon =
+   3 × (100vw − 98px)/6 + 20px = (100vw − 98px)/2 + 20px. Unit cqw TIDAK
+   dipakai di sini: container query unit pada elemen container-nya sendiri
+   mengacu ke container leluhur terdekat — atau viewport bila tidak ada —
+   BUKAN ke lebar elemen itu sendiri, jadi 100cqw akan meleset +24px.
+   Kartu baris 1 meregang mengisi baris yang dikunci itu;
+   ruang ekstra terserap margin:auto gambar 3D — gambar tetap terpusat, teks
+   tetap menempel bawah — sama seperti fix stretch di desktop. Valuable Link
+   tetap span baris 2–4 yang tingginya datang dari kotak ikon itu sendiri,
+   jadi Portfolio, Tiktok, Donate, dan Valuable Link sama tinggi persis. */
 @media(min-width:518px) and (max-width:677px){
-  .link-layout{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  .link-layout{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:calc((100vw - 98px)/2 + 20px) auto auto auto;gap:10px}
   .link-layout .tiles,.link-layout .soc-row{display:contents}
   .link-layout .tile{grid-column:span 2}
-  .link-layout .tile-vl{grid-row:span 2}
-  /* GAP IKON HARUS SAMA DI SEMUA ARAH DI RENTANG INI JUGA: tinggi Valuable Link
-     menentukan tinggi dua baris ikon di sampingnya, jadi konten tile dibuat
-     proporsional ke lebar layar — tinggi tile ≈ 2× kotak ikon + gap 10px di
-     SEMUA lebar rentang ini (di 518px: tile ≈150px vs target 150px; di 600px:
-     ≈164px vs 177px sehingga baris ditentukan kotak ikon; di 677px: ≈174px vs
-     203px, sama). Hasilnya gap vertikal antarbaris ikon = gap horizontal = 10px,
-     bukan ~21–35px seperti sebelumnya (min-height 196px di ≤560px dan gambar
-     104px membuat tile ~200px sementara kotak ikon cuma 70–84px). min-height
-     tile dinolkan di sini supaya tidak memaksa baris lebih tinggi dari kotak. */
+  .link-layout .tile-vl{grid-column:1/span 2;grid-row:2/span 3}
   .link-layout .tile{min-height:0;padding:14px}
   .link-layout .tile b{font-size:16px}
   .link-layout .tile small{font-size:12px}
   .link-layout .ti3d{width:calc((100vw - 48px)*.13)}
   .link-layout .ti3d.ti-tall{width:calc((100vw - 48px)*.124)}
-  .link-layout .soc{grid-column:span 1;align-self:center}
-  .link-layout .soc.pill{grid-row:auto;grid-column:2/-1;height:auto;min-height:0;align-self:stretch}
+  .link-layout .soc{align-self:center}
+  .link-layout .soc-ig{grid-row:2;grid-column:3}
+  .link-layout .soc-th{grid-row:2;grid-column:4}
+  .link-layout .soc-yt{grid-row:2;grid-column:5}
+  .link-layout .soc-dc{grid-row:2;grid-column:6}
+  .link-layout .soc-pin{grid-row:3;grid-column:3}
+  .link-layout .soc-dr{grid-row:3;grid-column:4}
+  .link-layout .soc-tg{grid-row:3;grid-column:5}
+  .link-layout .soc-sp{grid-row:3;grid-column:6}
+  .link-layout .soc-in{grid-row:4;grid-column:3}
+  .link-layout .soc.pill{grid-row:4;grid-column:4/-1;height:auto;min-height:0;align-self:stretch}
   .link-layout .soc-row.rv{opacity:1;transform:none}
 }
 /* Ukuran optik SEMUA 9 glyph disamakan. Glyph bawaan tiap SVG tidak mengisi viewBox 60×60
