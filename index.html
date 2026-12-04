@@ -488,7 +488,16 @@ body.locked{overflow:hidden}
      konten dibagi 5 trek sama besar (4 tile + 1 kolom ikon) dengan gap seragam
      10px di semua celah (antar tile = antar tile dan kolom ikon): tile =
      (100% − 4×10px)/5, dan kolom kanan selebar itu persis. */
-  .link-layout{display:grid;grid-template-columns:minmax(0,1fr) calc((100% - 40px)/5);gap:10px;align-items:start}
+  /* TINGGI KARTU = TINGGI KOLOM IKON, selalu: align-items:stretch membuat
+     .tiles (grid-auto-rows:1fr) dan .soc-row sama-sama meregang setinggi baris,
+     yang ditentukan elemen tertinggi — di lebar desktop penuh itu kolom ikon
+     (3 kotak persegi + 3 gap 10px + Gmail 48px ≈ 266px vs kartu alami ≈255px),
+     jadi KARTU yang bertambah tinggi mengikuti kolom ikon, atas rata bawah
+     rata. Ruang ekstra kartu terserap margin:auto gambar 3D (gambar tetap
+     terpusat vertikal, teks tetap menempel bawah) seperti proporsi referensi
+     Affinity. Gap internal kolom ikon tetap tepat 10px karena tinggi alaminya
+     yang menentukan tinggi baris — tidak ada slack untuk disebar. */
+  .link-layout{display:grid;grid-template-columns:minmax(0,1fr) calc((100% - 40px)/5);gap:10px;align-items:stretch}
   .tiles{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
   .tile{min-height:0;padding:20px}
   .ti3d{width:146px;max-width:100%;height:auto}.ti3d.ti-tall{width:118px;max-width:100%}
@@ -501,11 +510,12 @@ body.locked{overflow:hidden}
      mengikuti kolom: kotak = (lebar kolom − 2×gap)/3, tetap persegi via
      aspect-ratio .soc-ic (aturan dasar width:100%). GAP SERAGAM 10px ke semua
      arah — sama dengan gap antar tile — dan rapat seperti referensi.
-     Kolom DIRENGANGKAN setinggi kartu besar di sampingnya (align-self:stretch
-     terhadap baris .link-layout yang tingginya ditentukan .tiles): tinggi alami
-     grid = 3 kotak + Gmail 48px + 3×10px gap ≈ 267px vs kartu ≈256px, jadi tidak
-     ada slack berarti; align-content:space-between hanya menyerap selisih
-     sub-piksel — baris ikon pertama tetap rata atas, Gmail tetap rata bawah.
+     Kolom dan kartu SALING mengunci tinggi lewat align-items:stretch pada
+     .link-layout: tinggi alami grid ini = 3 kotak + Gmail 48px + 3×10px gap
+     ≈ 266px, lebih tinggi dari kartu alami ≈255px, jadi tinggi baris
+     ditentukan grid ini dan kartu yang meregang menyamainya — gap di sini
+     tetap tepat 10px (tidak ada slack), baris ikon pertama rata atas, Gmail
+     rata bawah dengan garis bawah kartu.
      Ukuran glyph diatur per ikon oleh aturan .soc-ig/.soc-th/dst di atas:
      persentase terhadap kotak, jadi glyph ikut membesar proporsional dan ke-9
      glyph tetap SATU ukuran optik yang sama. Pill Gmail selebar penuh grid
