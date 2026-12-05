@@ -490,6 +490,47 @@ body.locked{overflow:hidden}
 @media(min-width:620px){#toast{left:auto;max-width:430px}}
 @media (prefers-reduced-motion: reduce){.ovl.open .ovl-back,.ovl.open .ovl-panel,.ovl.open .ovl-page,.ovl.open .sheet{animation:none}.lb-stage img{transition:none}.lb-stage.lb-loading::after{animation-duration:2.4s}}
 
+/* ===== Halaman Valuable Link (route #/valuable) — tema sama: hitam, rigid, aksen merah #FF0000 ===== */
+.vl-top{position:sticky;top:0;z-index:5;background:#000;border-bottom:1px solid var(--line)}
+.vl-top-in{max-width:1080px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;gap:16px}
+.vl-top-t{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.vl-wrap{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
+.vl-head h2{font-family:var(--brand);font-weight:800;font-size:clamp(36px,6.5vw,54px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.vl-sub{margin:12px 0 0;color:var(--muted);font-size:15px;line-height:1.7}
+.vl-note{margin-top:26px;border:1px solid var(--line-2);background:#070706;padding:12px 16px;font-size:13px;line-height:1.65;color:var(--muted)}
+.vl-note b{color:var(--off)}
+.vl-sec{margin-top:52px}
+.vl-sec-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.vl-sec-head i{width:9px;height:9px;background:#FF0000;flex:none}
+.vl-sec-head h3{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;margin:0;color:var(--white)}
+.vl-sec-head span{font-family:var(--mono);font-size:11px;color:#FF0000;letter-spacing:.08em}
+.vl-grid{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:520px){.vl-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:820px){.vl-grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1100px){.vl-grid{grid-template-columns:repeat(4,1fr)}}
+.vl-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);background:#070706;padding:18px;text-decoration:none;min-height:136px}
+.vl-card:hover{border-color:var(--line-2)}
+.vl-card b{font-size:16px;font-weight:800;line-height:1.35;padding-right:28px}
+.vl-card:hover b{text-decoration:underline;text-underline-offset:3px}
+.vl-card p{margin:6px 0 0;color:var(--muted);font-size:13.5px;line-height:1.65}
+.vl-card .vl-dom{margin-top:auto;padding-top:16px;font-family:var(--mono);font-size:11.5px;letter-spacing:.05em;color:var(--muted)}
+.vl-card .arr-ic{position:absolute;top:17px;right:16px;width:18px;height:18px;color:var(--off)}
+.vl-card:hover .arr-ic{color:#FF0000}
+.vl-plist{display:grid;gap:10px}
+@media(min-width:900px){.vl-plist{grid-template-columns:1fr 1fr;align-items:start}}
+.vl-prompt{border:1px solid var(--line);background:#070706;padding:18px}
+.vl-prompt:hover{border-color:var(--line-2)}
+.vl-p-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.vl-p-head b{font-size:15.5px;font-weight:800;line-height:1.4}
+.vl-p-meta{display:flex;align-items:center;gap:10px;flex:none}
+.vl-tag{border:1px solid var(--line-2);color:var(--off);font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;white-space:nowrap}
+.vl-copy{appearance:none;background:none;border:1px solid var(--line-2);color:var(--off);font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:9px 14px;min-height:40px;cursor:pointer;white-space:nowrap}
+.vl-copy:hover{background:var(--white);color:#000;border-color:var(--white)}
+.vl-copy.done{background:#FF0000;border-color:#FF0000;color:#fff}
+.vl-p-text{margin:14px 0 0;background:#0A0A09;border:1px solid var(--line);padding:14px 16px;font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:13px;line-height:1.7;color:var(--off);white-space:pre-wrap;word-break:break-word;max-height:280px;overflow-y:auto}
+.vl-empty{border:1px solid var(--line);padding:18px;color:var(--muted);font-size:13.5px}
+.vl-loading{color:var(--muted);font-size:14px;margin-top:34px}
+
 /* ===== Scroll-craft devices ===== */
 /* kinetic: judul tersusun baris per baris dari balik mask */
 .kl-line{display:block;overflow:hidden;padding-bottom:.16em;margin-bottom:-.16em}
@@ -726,7 +767,7 @@ body.dash-avail #dashFab{display:block}
     <div class="sec-label"><h2>Link</h2><span>@hello.bywan</span></div>
     <p class="sec-sub" data-i18n="link.sub">Semua tempat gue bisa ditemuin — tap ikonnya.</p>
     <div class="link-layout">
-    <div class="tiles"><a class="tile" style="background:#082575" href="https://www.behance.net/bywan" target="_blank" rel="noopener"><img class="ti3d" src="assets/icon-aff-behance.png" alt="" width="820" height="820" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Portfolio</b><small>Branding, Motion and Illustration</small></a><a class="tile" style="background:#FE2C55" href="https://www.tiktok.com/@hellobywan" target="_blank" rel="noopener"><img class="ti3d ti-tall" src="assets/icon-aff-tiktok.png" alt="" width="590" height="700" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Tiktok</b><small>Live Design Here every night</small></a><a class="tile" style="background:#22A8D7" href="https://sociabuzz.com/munisz/tribe" target="_blank" rel="noopener"><img class="ti3d ti-tall" src="assets/icon-sociabuzz-3d.png" alt="" width="590" height="748" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Donate</b><small>Support me here</small></a><a class="tile tile-vl" style="background:#041431" href="https://bywan.my.id" target="_blank" rel="noopener"><img class="ti3d" src="assets/icon-aff-link.png" alt="" width="812" height="820" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Valuable Link</b><small>Usefull links for Creative People</small></a></div>
+    <div class="tiles"><a class="tile" style="background:#082575" href="https://www.behance.net/bywan" target="_blank" rel="noopener"><img class="ti3d" src="assets/icon-aff-behance.png" alt="" width="820" height="820" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Portfolio</b><small>Branding, Motion and Illustration</small></a><a class="tile" style="background:#FE2C55" href="https://www.tiktok.com/@hellobywan" target="_blank" rel="noopener"><img class="ti3d ti-tall" src="assets/icon-aff-tiktok.png" alt="" width="590" height="700" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Tiktok</b><small>Live Design Here every night</small></a><a class="tile" style="background:#22A8D7" href="https://sociabuzz.com/munisz/tribe" target="_blank" rel="noopener"><img class="ti3d ti-tall" src="assets/icon-sociabuzz-3d.png" alt="" width="590" height="748" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Donate</b><small>Support me here</small></a><a class="tile tile-vl" style="background:#041431" href="#/valuable"><img class="ti3d" src="assets/icon-aff-link.png" alt="" width="812" height="820" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span><b>Valuable Link</b><small>Usefull links for Creative People</small></a></div>
     
     <div class="soc-row">
       <a class="soc soc-ig" href="https://instagram.com/hello.bywan" target="_blank" rel="noopener" aria-label="Instagram — @hello.bywan" title="Instagram"><span class="soc-ic" aria-hidden="true"><svg viewBox="0 0 60 60" style="fill:var(--glyph,#0e1424);fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1619.114687,-474.266908)"><g><g transform="matrix(0.760281,0,0,0.760281,609.153473,144.191999)"><rect x="1328.405" y="434.149" width="78.918" height="78.918" style="fill:white;"/></g><g transform="matrix(0.031992,0.000708,0,0.032,1649.114687,504.266908)"><g transform="matrix(1,0,0,1,-500,-500)"><clipPath id="_clip1"><rect x="0" y="0" width="1000" height="1000"/></clipPath><g clip-path="url(#_clip1)"><g transform="matrix(1,0,0,1,-2.5,-2.5)"><path d="M295.42,6C242.22,8.51 205.89,17 174.13,29.48C141.26,42.29 113.4,59.48 85.68,87.3C57.96,115.12 40.89,143 28.17,175.92C15.86,207.75 7.52,244.11 5.17,297.34C2.82,350.57 2.3,367.68 2.56,503.46C2.82,639.24 3.42,656.26 6,709.6C8.54,762.79 17,799.11 29.48,830.88C42.31,863.75 59.48,891.6 87.31,919.33C115.14,947.06 143,964.09 176,976.83C207.8,989.12 244.17,997.5 297.39,999.83C350.61,1002.16 367.74,1002.7 503.48,1002.44C639.22,1002.18 656.31,1001.58 709.64,999.05C762.97,996.52 799.1,988 830.88,975.58C863.75,962.72 891.62,945.58 919.33,917.74C947.04,889.9 964.1,862 976.81,829.06C989.13,797.26 997.5,760.89 999.81,707.71C1002.14,654.34 1002.69,637.3 1002.43,501.54C1002.17,365.78 1001.56,348.76 999.03,295.44C996.5,242.12 988.03,205.91 975.56,174.12C962.71,141.25 945.56,113.42 917.74,85.67C889.92,57.92 862,40.87 829.07,28.19C797.25,15.88 760.9,7.49 707.68,5.19C654.46,2.89 637.33,2.3 501.54,2.56C365.75,2.82 348.75,3.4 295.42,6M301.26,909.88C252.51,907.76 226.04,899.66 208.4,892.88C185.04,883.88 168.4,873 150.82,855.59C133.24,838.18 122.44,821.48 113.32,798.17C106.47,780.53 98.22,754.09 95.94,705.34C93.46,652.65 92.94,636.83 92.65,503.34C92.36,369.85 92.87,354.05 95.18,301.34C97.26,252.63 105.41,226.13 112.18,208.5C121.18,185.11 132.02,168.5 149.47,150.93C166.92,133.36 183.57,122.54 206.9,113.42C224.52,106.54 250.96,98.36 299.69,96.04C352.42,93.54 368.22,93.04 501.69,92.75C635.16,92.46 651,92.96 703.75,95.28C752.46,97.4 778.97,105.47 796.58,112.28C819.95,121.28 836.58,132.09 854.15,149.57C871.72,167.05 882.55,183.64 891.67,207.02C898.56,224.59 906.74,251.02 909.04,299.78C911.55,352.51 912.12,368.32 912.36,501.78C912.6,635.24 912.13,651.09 909.82,703.78C907.69,752.53 899.61,779.01 892.82,796.67C883.82,820.02 872.97,836.67 855.51,854.23C838.05,871.79 821.42,882.61 798.08,891.73C780.48,898.6 754.01,906.8 705.32,909.12C652.59,911.6 636.79,912.12 503.27,912.41C369.75,912.7 354,912.16 301.27,909.88M708.87,235.27C708.925,268.147 735.993,295.17 768.87,295.17C801.785,295.17 828.87,268.085 828.87,235.17C828.87,202.255 801.785,175.17 768.87,175.17C768.83,175.17 768.79,175.17 768.75,175.17C735.843,175.236 708.815,202.363 708.87,235.27M245.77,503C246.05,644.8 361.21,759.49 502.98,759.22C644.75,758.95 759.52,643.8 759.25,502C758.98,360.2 643.79,245.48 502,245.76C360.21,246.04 245.5,361.22 245.77,503M335.83,502.82C335.83,502.71 335.83,502.6 335.83,502.49C335.83,411.058 411.067,335.82 502.5,335.82C593.932,335.82 669.17,411.058 669.17,502.49C669.17,593.798 594.137,668.979 502.83,669.16C502.713,669.16 502.596,669.16 502.48,669.16C411.175,669.16 336,594.124 335.83,502.82" style="fill-rule:nonzero;"/></g></g></g></g></g></g></svg></span></a>
@@ -874,6 +915,22 @@ body.dash-avail #dashFab{display:block}
       <div><small id="pdBarLabel">Harga</small><b id="pdBarPrice"></b></div>
       <button class="btn" type="button" id="pdBarBuy">Beli</button>
     </div></div>
+  </div>
+</div>
+
+<div class="ovl" id="valuableView" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="vlTitle">
+  <div class="ovl-page">
+    <div class="vl-top"><div class="vl-top-in">
+      <button class="ovl-backbtn" type="button" id="vlBack"><span aria-hidden="true">&larr;</span> <span data-i18n="ov.back">Kembali</span></button>
+      <span class="vl-top-t">Valuable Link</span>
+    </div></div>
+    <div class="vl-wrap">
+      <div class="vl-head">
+        <h2 id="vlTitle">Valuable Link</h2>
+        <p class="vl-sub">Usefull links for Creative People</p>
+      </div>
+      <div id="vlBody"><p class="vl-loading" data-i18n="vl.loading">Memuat…</p></div>
+    </div>
   </div>
 </div>
 
@@ -1062,7 +1119,14 @@ if('IntersectionObserver' in window){
       'lb.prev': 'Gambar sebelumnya',
       'lb.next': 'Gambar berikutnya',
       'rail.prev': 'Geser ke kiri',
-      'rail.next': 'Geser ke kanan'
+      'rail.next': 'Geser ke kanan',
+      'vl.links': 'Links',
+      'vl.prompts': 'Prompts',
+      'vl.copy': 'Salin',
+      'vl.copied': 'Tersalin',
+      'vl.sample': 'Isi contoh bawaan — ganti lewat dashboard admin, tab Valuable.',
+      'vl.empty': 'Belum ada isi di bagian ini.',
+      'vl.loading': 'Memuat…'
     },
     en: {
       'meta.desc': 'Bywan — Branding and Motion designer from Depok. Portfolio, motion graphics, case studies, digital products, testimonials, and contact.',
@@ -1132,7 +1196,14 @@ if('IntersectionObserver' in window){
       'lb.prev': 'Previous image',
       'lb.next': 'Next image',
       'rail.prev': 'Scroll left',
-      'rail.next': 'Scroll right'
+      'rail.next': 'Scroll right',
+      'vl.links': 'Links',
+      'vl.prompts': 'Prompts',
+      'vl.copy': 'Copy',
+      'vl.copied': 'Copied',
+      'vl.sample': 'Starter sample content — replace it from the admin dashboard, Valuable tab.',
+      'vl.empty': 'Nothing here yet.',
+      'vl.loading': 'Loading…'
     }
   };
   function setText(el, v){
@@ -2347,6 +2418,144 @@ if('IntersectionObserver' in window){
 })();
 </script>
 
+<script>
+// ===== Halaman Valuable Link — route hash #/valuable =====
+// Isi (links + prompts) dibaca dari Supabase: field "valuable" di data baris
+// site (sama seperti konten lain, diedit lewat dashboard tab "Valuable").
+// Kalau field itu belum ada / gagal dimuat, tampilkan konten contoh bawaan
+// yang diberi label jelas sebagai contoh.
+(function(){
+  var SB_URL = "https://uceghybuwnpnghrkahdm.supabase.co";
+  var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjZWdoeWJ1d25wbmdocmthaGRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDc3ODMsImV4cCI6MjEwNzA4Mzc4M30.SAEvnRWbWyE62JyQeg_V_f5h4zqcBnee7FlNVokHUqw";
+  var SAMPLE = {
+    links: [
+      { title: "Coolors", desc: "Generator palet warna — bikin dan eksplor kombinasi warna buat branding dalam hitungan detik.", url: "https://coolors.co" },
+      { title: "Google Fonts", desc: "Library font gratis siap pakai untuk project branding, sosial media, dan UI.", url: "https://fonts.google.com" },
+      { title: "Visual Club", desc: "Tools dan script gratis buat Affinity — ngebantu workflow desain jadi jauh lebih cepat.", url: "https://visualclub.af/" }
+    ],
+    prompts: [
+      { title: "Arah Desain Logo dari Brief", tag: "Branding", text: "Act as a senior brand designer. Based on this brief: [paste the brief here], propose 3 distinct logo directions. For each direction give: the core concept in one sentence, the visual style, a typography suggestion, a color palette with hex codes, and one risk to avoid. Keep it practical for a small business — no generic corporate look." },
+      { title: "Palet Warna Brand dari Mood", tag: "Branding", text: "Create a brand color palette based on this mood: [e.g. warm, craft, premium coffee]. Give me 5 colors with hex codes: primary, secondary, accent, background, and text. Explain in one line when to use each color, and check the contrast between the text and background colors for readability." }
+    ]
+  };
+  var T = {
+    id: { links: "Links", prompts: "Prompts", copy: "Salin", copied: "Tersalin", sample: "Isi contoh bawaan — ganti lewat dashboard admin, tab Valuable.", empty: "Belum ada isi di bagian ini." },
+    en: { links: "Links", prompts: "Prompts", copy: "Copy", copied: "Copied", sample: "Starter sample content — replace it from the admin dashboard, Valuable tab.", empty: "Nothing here yet." }
+  };
+  var ARR = '<svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg>';
+  var view = document.getElementById("valuableView");
+  var body = document.getElementById("vlBody");
+  var page = view.querySelector(".ovl-page");
+  var data = null, isSample = false, loading = false, fromNav = false, lastFocus = null;
+  function lang(){ return document.documentElement.lang === "en" ? "en" : "id"; }
+  function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function domainOf(u){ try{ return new URL(u).hostname.replace(/^www\./, ""); }catch(e){ return String(u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, ""); } }
+  function norm(v){
+    var o = { links: [], prompts: [] };
+    (Array.isArray(v.links) ? v.links : []).forEach(function(l){ if(l && l.url) o.links.push({ title: l.title || domainOf(l.url), desc: l.desc || "", url: l.url }); });
+    (Array.isArray(v.prompts) ? v.prompts : []).forEach(function(p){ if(p && p.text) o.prompts.push({ title: p.title || "", tag: p.tag || "", text: p.text }); });
+    return o;
+  }
+  function render(){
+    if(!data) return;
+    var t = T[lang()], h = "";
+    if(isSample) h += '<div class="vl-note"><b>Contoh.</b> ' + esc(t.sample) + '</div>';
+    h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.links) + '</h3><span>' + String(data.links.length).padStart(2, "0") + '</span></div>';
+    if(data.links.length){
+      h += '<div class="vl-grid">' + data.links.map(function(l){
+        return '<a class="vl-card" href="' + esc(l.url) + '" target="_blank" rel="noopener"><span class="arr-ic" aria-hidden="true">' + ARR + '</span><b>' + esc(l.title) + '</b>' + (l.desc ? '<p>' + esc(l.desc) + '</p>' : '') + '<span class="vl-dom">' + esc(domainOf(l.url)) + '</span></a>';
+      }).join("") + '</div>';
+    } else h += '<div class="vl-empty">' + esc(t.empty) + '</div>';
+    h += '</div>';
+    h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.prompts) + '</h3><span>' + String(data.prompts.length).padStart(2, "0") + '</span></div>';
+    if(data.prompts.length){
+      h += '<div class="vl-plist">' + data.prompts.map(function(p, i){
+        return '<div class="vl-prompt"><div class="vl-p-head"><b>' + esc(p.title) + '</b><span class="vl-p-meta">' + (p.tag ? '<span class="vl-tag">' + esc(p.tag) + '</span>' : '') + '<button class="vl-copy" type="button" data-copy="' + i + '"><span>' + esc(t.copy) + '</span></button></span></div><pre class="vl-p-text">' + esc(p.text) + '</pre></div>';
+      }).join("") + '</div>';
+    } else h += '<div class="vl-empty">' + esc(t.empty) + '</div>';
+    h += '</div>';
+    body.innerHTML = h;
+  }
+  function load(){
+    if(data || loading) return;
+    loading = true;
+    fetch(SB_URL + "/rest/v1/site?id=eq.1&select=data", { headers: { apikey: SB_KEY } })
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var v = j && j[0] && j[0].data ? j[0].data.valuable : null;
+        var n = v ? norm(v) : null;
+        if(n && (n.links.length || n.prompts.length)){ data = n; isSample = false; }
+        else { data = SAMPLE; isSample = true; }
+        loading = false; render();
+      })
+      .catch(function(){ data = SAMPLE; isSample = true; loading = false; render(); });
+  }
+  function isRoute(){ return location.hash === "#/valuable" || location.hash.indexOf("#/valuable/") === 0; }
+  function sync(){
+    if(isRoute()){
+      var wasOpen = view.classList.contains("open");
+      if(!wasOpen) lastFocus = document.activeElement;
+      view.classList.add("open");
+      view.setAttribute("aria-hidden", "false");
+      document.body.classList.add("locked");
+      if(!wasOpen){ page.scrollTop = 0; var b = document.getElementById("vlBack"); if(b) setTimeout(function(){ try{ b.focus(); }catch(e){} }, 60); }
+      if(data) render(); else load();
+    } else if(view.classList.contains("open")){
+      view.classList.remove("open");
+      view.setAttribute("aria-hidden", "true");
+      if(!document.querySelector(".ovl.open")) document.body.classList.remove("locked");
+      if(lastFocus && lastFocus.focus) try{ lastFocus.focus(); }catch(e){}
+      lastFocus = null;
+    }
+  }
+  window.addEventListener("hashchange", sync);
+  var tile = document.querySelector(".tile-vl");
+  if(tile) tile.addEventListener("click", function(e){
+    e.preventDefault();
+    fromNav = true;
+    if(!isRoute()) location.hash = "#/valuable";
+  });
+  function goBack(){
+    if(fromNav){ fromNav = false; try{ history.back(); return; }catch(e){} }
+    try{ history.pushState(null, "", "#link"); }catch(e){ location.hash = "#link"; }
+    sync();
+    var sec = document.getElementById("link");
+    if(sec) sec.scrollIntoView();
+  }
+  document.getElementById("vlBack").addEventListener("click", goBack);
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape" && view.classList.contains("open") && !document.getElementById("dash").classList.contains("on")) goBack();
+  });
+  function copyText(txt, btn){
+    var sp = btn.querySelector("span");
+    function done(){
+      btn.classList.add("done");
+      sp.textContent = T[lang()].copied;
+      setTimeout(function(){ btn.classList.remove("done"); sp.textContent = T[lang()].copy; }, 1600);
+    }
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = txt; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try{ if(document.execCommand("copy")) done(); }catch(e){}
+      document.body.removeChild(ta);
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(fallback);
+    else fallback();
+  }
+  body.addEventListener("click", function(e){
+    var b = e.target.closest ? e.target.closest("[data-copy]") : null;
+    if(!b || !data) return;
+    var p = data.prompts[Number(b.getAttribute("data-copy"))];
+    if(p) copyText(p.text, b);
+  });
+  document.querySelectorAll("[data-lang-btn]").forEach(function(b){
+    b.addEventListener("click", function(){ if(data && view.classList.contains("open")) render(); });
+  });
+  sync();
+})();
+</script>
+
 <button id="dashFab" type="button">&#9998; Dashboard &amp; Edit</button>
 <div class="dash" id="dash" role="dialog" aria-modal="true" aria-label="Dashboard admin">
   <nav class="side" id="dashSide"></nav>
@@ -2459,12 +2668,33 @@ track("view", "");
 /* ---------- dataset konten: scrape halaman / salinan lokal / data LIVE ---------- */
 var S = null, DEFAULT_S = null, dataSource = "halaman", liveData = null, localMode = false;
 function rgbHex(c){ var m = String(c || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/); if(!m) return "#000000"; function hx(x){ x = Number(x).toString(16); return x.length < 2 ? "0" + x : x; } return "#" + hx(m[1]) + hx(m[2]) + hx(m[3]); }
+function defaultValuable(){
+  // Konten contoh awal halaman Valuable Link — sama dengan contoh di halaman
+  // publik; diganti dari tab "Valuable" lalu tersimpan ke Supabase.
+  return {
+    links: [
+      { title: "Coolors", desc: "Generator palet warna — bikin dan eksplor kombinasi warna buat branding dalam hitungan detik.", url: "https://coolors.co" },
+      { title: "Google Fonts", desc: "Library font gratis siap pakai untuk project branding, sosial media, dan UI.", url: "https://fonts.google.com" },
+      { title: "Visual Club", desc: "Tools dan script gratis buat Affinity — ngebantu workflow desain jadi jauh lebih cepat.", url: "https://visualclub.af/" }
+    ],
+    prompts: [
+      { title: "Arah Desain Logo dari Brief", tag: "Branding", text: "Act as a senior brand designer. Based on this brief: [paste the brief here], propose 3 distinct logo directions. For each direction give: the core concept in one sentence, the visual style, a typography suggestion, a color palette with hex codes, and one risk to avoid. Keep it practical for a small business — no generic corporate look." },
+      { title: "Palet Warna Brand dari Mood", tag: "Branding", text: "Create a brand color palette based on this mood: [e.g. warm, craft, premium coffee]. Give me 5 colors with hex codes: primary, secondary, accent, background, and text. Explain in one line when to use each color, and check the contrast between the text and background colors for readability." }
+    ]
+  };
+}
+function ensureValuable(){
+  if(!S.valuable || typeof S.valuable !== "object") S.valuable = defaultValuable();
+  if(!Array.isArray(S.valuable.links)) S.valuable.links = [];
+  if(!Array.isArray(S.valuable.prompts)) S.valuable.prompts = [];
+}
 function scrapePage(){
   var s = {
     profile: { name: "Bywan", subtitle: "Branding and Motion designer", whatsapp: "6285820004370", chatLabel: "Chat Me", footer: "© 2026 bywan · @bywan", photo: "", favicon: "", cover: "", verified: true },
     sections: { promo: { t: "Promotion", s: "" }, motion: { t: "Motion Graphic", s: "" }, cases: { t: "Case Study", s: "" }, products: { t: "Digital Product", s: "" }, testi: { t: "Testimonials", s: "" }, faq: { t: "FAQ", s: "" } },
     tiles: [], socials: [], promos: [], motion: [], cases: [], products: [], testi: [], faq: [],
-    accounts: [ { m: "QRIS / E-wallet", n: "DANA/GoPay/: 08518301172", a: "a.n. Alwan Faiq" }, { m: "Transfer bank", n: "BCA 000 000 0000", a: "a.n. Alwan Faiq" } ]
+    accounts: [ { m: "QRIS / E-wallet", n: "DANA/GoPay/: 08518301172", a: "a.n. Alwan Faiq" }, { m: "Transfer bank", n: "BCA 000 000 0000", a: "a.n. Alwan Faiq" } ],
+    valuable: defaultValuable()
   };
   var eb = document.querySelector(".hero-eyebrow"); if(eb) s.profile.name = txt(eb);
   var bio = document.querySelector(".hero-bio strong"); if(bio) s.profile.subtitle = txt(bio).replace(/\.$/, "");
@@ -2528,6 +2758,9 @@ function adoptRemote(d){
   if(!o.promos || !o.promos.length){ if(d.banners && d.banners.length) o.promos = d.banners; }
   o.products = (o.products || []).map(function(p){ if(p.img === undefined) p.img = ""; if(p.payUrl === undefined) p.payUrl = ""; return p; });
   o.motion = (o.motion || []).map(function(v){ if(v.cat === undefined) v.cat = ""; return v; });
+  if(!o.valuable || typeof o.valuable !== "object") o.valuable = defaultValuable();
+  if(!Array.isArray(o.valuable.links)) o.valuable.links = [];
+  if(!Array.isArray(o.valuable.prompts)) o.valuable.prompts = [];
   return o;
 }
 function initData(){
@@ -2663,12 +2896,38 @@ function listEd(k){
   h += '<div class="ctl"><button class="b main" data-act="add" data-k="' + k + '" type="button">+ Tambah ' + esc(d.label) + '</button></div>';
   return h;
 }
+/* ---------- editor halaman Valuable Link (S.valuable.links / .prompts) ---------- */
+var VLF = {
+  links: [["title", "Judul"], ["desc", "Deskripsi singkat", "area"], ["url", "URL", "url"]],
+  prompts: [["title", "Judul"], ["tag", "Tag / kategori (opsional)"], ["text", "Teks prompt", "area"]]
+};
+var VLBLANK = {
+  links: { title: "Link baru", desc: "", url: "https://" },
+  prompts: { title: "Prompt baru", tag: "", text: "" }
+};
+function vCtl(sub, i, n){
+  return '<div class="ctl"><button class="b" data-vact="up" data-vk="' + sub + '" data-i="' + i + '" type="button"' + (i === 0 ? " disabled" : "") + '>↑ Naik</button>'
+    + '<button class="b" data-vact="down" data-vk="' + sub + '" data-i="' + i + '" type="button"' + (i === n - 1 ? " disabled" : "") + '>↓ Turun</button>'
+    + '<button class="b danger" data-vact="del" data-vk="' + sub + '" data-i="' + i + '" data-arm type="button">Hapus</button></div>';
+}
+function listEdV(sub){
+  ensureValuable();
+  var arr = S.valuable[sub];
+  var label = sub === "links" ? "Links" : "Prompts";
+  var h = '<h4 class="sec">' + label + '</h4>';
+  arr.forEach(function(it, i){
+    h += '<div class="item">' + VLF[sub].map(function(f){ return field(f[1], "valuable." + sub + "." + i + "." + f[0], f[2], f[3]); }).join("") + vCtl(sub, i, arr.length) + '</div>';
+  });
+  h += '<div class="ctl"><button class="b main" data-vact="add" data-vk="' + sub + '" type="button">+ Tambah ' + label + '</button></div>';
+  return h;
+}
 function head(k){ return '<h4 class="sec">Judul bagian</h4>' + field("Judul", "sections." + k + ".t") + field("Subjudul", "sections." + k + ".s"); }
 var tab = "Ringkasan", days = 30;
 var TABS = {
   "Ringkasan": function(){ return ""; },
   "Profil": function(){ return field("Foto profil (dipakai dashboard asli; halaman statis ini memakai logo)", "profile.photo", "img", 480) + field("Cover (banner atas, data situs asli)", "profile.cover", "img", 1100) + field("Nama", "profile.name") + field("Subjudul", "profile.subtitle") + field("Teks tombol chat (kosong = sembunyikan)", "profile.chatLabel") + field("Nomor WhatsApp (62812…)", "profile.whatsapp", "tel") + field("Teks footer", "profile.footer") + field("Tampilkan badge verified", "profile.verified", "check"); },
   "Link": function(){ return listEd("tiles") + listEd("socials"); },
+  "Valuable": function(){ ensureValuable(); return '<div class="note">Isi halaman <b>Valuable Link</b> — halaman yang kebuka saat kartu Valuable Link di section Link diklik. Perubahan tersimpan ke Supabase (field <b>valuable</b>) bareng konten lain. Isi bawaan di bawah adalah <b>contoh</b> — ganti dengan link &amp; prompt punya lu.</div>' + listEdV("links") + listEdV("prompts"); },
   "Motion": function(){ return head("motion") + listEd("motion") + '<div class="note">Kartu video di halaman ini memakai embed Vimeo — isi link Vimeo untuk mengganti ID videonya.</div>'; },
   "Case": function(){ return head("cases") + listEd("cases"); },
   "Produk": function(){ return head("products") + listEd("products") + '<div class="note">Yang diatur di sini: kartu produk (nama, deskripsi, harga, cover). Galeri, fitur, benefit &amp; ulasan di halaman detail produk diatur di data produk (tersimpan utuh saat simpan online) — di halaman statis ini isinya menempel di kode halaman.</div>'; },
@@ -2951,6 +3210,21 @@ $("dashBody").addEventListener("click", function(e){
   }
   if(act === "up" && i > 0) S[k].splice(i - 1, 0, S[k].splice(i, 1)[0]);
   if(act === "down" && i < S[k].length - 1) S[k].splice(i + 1, 0, S[k].splice(i, 1)[0]);
+  save(); edRender();
+});
+$("dashBody").addEventListener("click", function(e){
+  var b = e.target.closest ? e.target.closest("[data-vact]") : null;
+  if(!b || !S) return;
+  ensureValuable();
+  var act = b.getAttribute("data-vact"), k = b.getAttribute("data-vk"), i = Number(b.getAttribute("data-i"));
+  var arr = S.valuable[k]; if(!arr) return;
+  if(act === "add") arr.push(clone(VLBLANK[k]));
+  if(act === "del"){
+    if(!b.hasAttribute("data-armed")){ b.setAttribute("data-armed", "1"); b.textContent = "Yakin hapus? Klik lagi"; setTimeout(function(){ if(b.isConnected){ b.removeAttribute("data-armed"); b.textContent = "Hapus"; } }, 3000); return; }
+    arr.splice(i, 1);
+  }
+  if(act === "up" && i > 0) arr.splice(i - 1, 0, arr.splice(i, 1)[0]);
+  if(act === "down" && i < arr.length - 1) arr.splice(i + 1, 0, arr.splice(i, 1)[0]);
   save(); edRender();
 });
 $("dashBody").addEventListener("change", function(e){
