@@ -2564,7 +2564,6 @@ if('IntersectionObserver' in window){
   function render(){
     if(!data) return;
     var t = T[lang()], h = "";
-    if(isSample) h += '<div class="vl-note"><b>Contoh.</b> ' + esc(t.sample) + '</div>';
     h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.links) + '</h3><span>' + String(data.links.length).padStart(2, "0") + '</span></div>';
     if(data.links.length){
       h += '<div class="vl-grid">' + data.links.map(function(l){
@@ -2573,6 +2572,7 @@ if('IntersectionObserver' in window){
     } else h += '<div class="vl-empty">' + esc(t.empty) + '</div>';
     h += '</div>';
     h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.prompts) + '</h3><span>' + String(data.prompts.length).padStart(2, "0") + '</span></div>';
+    if(isSample) h += '<div class="vl-note"><b>Contoh.</b> ' + esc(t.sample) + '</div>';
     if(data.prompts.length){
       h += '<div class="vl-plist">' + data.prompts.map(function(p, i){
         return '<div class="vl-prompt"><div class="vl-p-head"><b>' + esc(p.title) + '</b><span class="vl-p-meta">' + (p.tag ? '<span class="vl-tag">' + esc(p.tag) + '</span>' : '') + '<button class="vl-copy" type="button" data-copy="' + i + '"><span>' + esc(t.copy) + '</span></button></span></div><pre class="vl-p-text">' + esc(p.text) + '</pre></div>';
