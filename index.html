@@ -1400,6 +1400,9 @@ if('IntersectionObserver' in window){
   // ---- Case study modal ----
   var caseModal = document.getElementById('caseModal');
   var caseImg = document.getElementById('caseImg');
+  // Gambar modal yang gagal dimuat (mis. fallback lokal 404): buang src
+  // supaya panel gelap jujur yang tampil, bukan ikon gambar rusak.
+  caseImg.onerror = function(){ caseImg.removeAttribute('src'); };
   document.querySelectorAll('.ccard').forEach(function(card){
     card.addEventListener('click', function(e){
       e.preventDefault();
@@ -1582,6 +1585,34 @@ if('IntersectionObserver' in window){
     }
     h += '<div class="pd-foot">© 2026 bywan · @bywan</div>';
     pdWrap.innerHTML = h;
+    // Gambar detail yang gagal dimuat (mis. fallback lokal ikut 404 di
+    // situs live) disembunyikan / diganti placeholder — tidak boleh ada
+    // ikon gambar rusak di halaman detail.
+    pdWrap.querySelectorAll('img').forEach(function(im){
+      im.addEventListener('error', function(){
+        var thBtn = im.closest ? im.closest('.pd-thumbs button') : null;
+        if(thBtn){ thBtn.style.display = 'none'; return; }
+        var other = im.closest ? im.closest('.pd-other') : null;
+        if(other){
+          var ph = document.createElement('span');
+          ph.className = 'po-ph'; ph.setAttribute('aria-hidden', 'true');
+          im.parentNode.replaceChild(ph, im);
+          return;
+        }
+        im.style.display = 'none';
+        var trk = document.getElementById('pdTrack');
+        if(trk){
+          var anyVis = Array.prototype.some.call(trk.querySelectorAll('img'), function(x){ return x.style.display !== 'none'; });
+          var galEl = trk.parentNode;
+          if(!anyVis && galEl && !galEl.querySelector('.pd-gal-empty')){
+            var ed = document.createElement('div');
+            ed.className = 'pd-gal-empty';
+            ed.innerHTML = '<span>' + T('noimg') + '</span>';
+            galEl.appendChild(ed);
+          }
+        }
+      });
+    });
     document.getElementById('pdBarLabel').textContent = T('price');
     document.getElementById('pdBarPrice').textContent = rp(p.price);
     document.getElementById('pdBarBuy').textContent = T('buy');
@@ -1739,7 +1770,7 @@ if('IntersectionObserver' in window){
     lbImg.style.opacity = '0';
     lbStage.classList.add('lb-loading');
     lbImg.onload = done;
-    lbImg.onerror = done;
+    lbImg.onerror = function(){ lbImg.removeAttribute('src'); done(); };
     if(it.src) lbImg.src = it.src; else lbImg.removeAttribute('src');
     if(lbImg.complete && lbImg.naturalWidth) done();
     if(lbTimer) clearTimeout(lbTimer);
@@ -2620,16 +2651,21 @@ if('IntersectionObserver' in window){
 </div>
 <script>
 // ===== Loader gambar konten — Supabase (baris site, sama seperti situs lama) =====
-// SEMUA gambar konten (promo, cover + galeri produk, cover case study,
-// thumbnail motion, foto testimoni) diambil dari data baris site di
+// Sumber UTAMA semua gambar konten (promo, cover + galeri produk, cover
+// case study, thumbnail motion, foto testimoni) adalah data baris site di
 // Supabase — field yang PERSIS sama dengan yang diedit dashboard
 // (promos[].img, products[].img/gallery, cases[].img, motion[].thumb,
-// testi[].photo), berbentuk base64 data URI. Tidak ada lagi file gambar
-// konten lokal. Shell + teks tampil duluan dengan skeleton shimmer; gambar
-// menyusul begitu data sampai. Baris site disimpan di localStorage
-// (stale-while-revalidate): kunjungan berikutnya langsung tampil dari
-// cache sambil refresh di latar. Fetch gagal total -> placeholder jujur
-// (body.sb-failed), bukan ikon gambar rusak.
+// testi[].photo), berbentuk base64 data URI. Shell + teks tampil duluan
+// dengan skeleton shimmer; gambar menyusul begitu data sampai. Baris site
+// disimpan di localStorage (stale-while-revalidate): kunjungan berikutnya
+// langsung tampil dari cache sambil refresh di latar.
+// FALLBACK LOKAL: kalau fetch Supabase gagal ATAU data gambar item itu
+// kosong/tidak ada, dipakai file gambar konten lama di assets/ dengan
+// pemetaan nama yang sama seperti sebelum pindah ke Supabase (promo-01..25,
+// case-1..4, prod-1..4, gal-p{produk}-{n}, motion-1..5). Di situs live
+// file-file itu sudah dihapus dari repo, jadi fallback lokal yang ikut
+// gagal dimuat berakhir di placeholder jujur (body.sb-failed), bukan ikon
+// gambar rusak. Selama Supabase bisa diakses, fallback tidak pernah kepakai.
 (function(){
   var SB_URL = "https://uceghybuwnpnghrkahdm.supabase.co";
   var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjZWdoeWJ1d25wbmdocmthaGRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDc3ODMsImV4cCI6MjEwNzA4Mzc4M30.SAEvnRWbWyE62JyQeg_V_f5h4zqcBnee7FlNVokHUqw";
@@ -2643,36 +2679,78 @@ if('IntersectionObserver' in window){
     new MutationObserver(syncFailText).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   }
 
-  function setSrc(img, v){ if(img && v) img.setAttribute("src", v); }
+  // --- Fallback lokal: file gambar konten lama di assets/ ---
+  function pad2(n){ return (n < 10 ? "0" : "") + n; }
+  function localPromo(i){ return i < 25 ? "assets/promo-" + pad2(i + 1) + ".jpg" : ""; }
+  function localCase(i){ return i < 4 ? "assets/case-" + (i + 1) + ".jpg" : ""; }
+  function localMotion(i){ return i < 5 ? "assets/motion-" + (i + 1) + ".jpg" : ""; }
+  function localProd(i){ return i < 4 ? "assets/prod-" + (i + 1) + ".jpg" : ""; }
+  var GAL_COUNT = [7, 4, 5, 0]; // galeri lokal per produk: p1=7, p2=4, p3=5, p4=0
+  function localGallery(i){
+    var out = [], n = GAL_COUNT[i] || 0;
+    for(var k = 0; k < n; k++) out.push("assets/gal-p" + (i + 1) + "-" + (k + 1) + ".jpg");
+    return out;
+  }
+
+  function markImgFailed(img){
+    document.body.classList.add("sb-failed");
+    if(!img.closest) return;
+    var box = img.closest(".pcols figure") || img.closest(".prod-thumb");
+    if(box) box.classList.add("sb-failbox");
+  }
+
+  // Isi src gambar konten: utama dari Supabase; kosong/gagal -> fallback
+  // lokal; lokal ikut gagal -> src dibuang supaya placeholder jujur yang
+  // tampil, bukan ikon gambar rusak.
+  function setImg(img, primary, local){
+    if(!img) return;
+    var src = primary || local;
+    if(!src) return;
+    img.onerror = function(){
+      var cur = img.getAttribute("src");
+      if(primary && local && cur === primary){ img.setAttribute("src", local); return; }
+      img.onerror = null;
+      img.removeAttribute("src");
+      markImgFailed(img);
+    };
+    img.setAttribute("src", src);
+  }
 
   function applyData(d){
     if(!d) return;
-    // Promotion — promos[].img (+ title/url kalau diisi dari dashboard)
+    // Promotion — promos[].img (+ title/url kalau diisi dari dashboard);
+    // img kosong/tidak ada -> fallback lokal assets/promo-NN.jpg
     var promos = Array.isArray(d.promos) && d.promos.length ? d.promos : (Array.isArray(d.banners) ? d.banners : []);
     document.querySelectorAll(".pcols figure").forEach(function(f, i){
-      var pr = promos[i]; if(!pr) return;
+      var pr = promos[i] || {};
       var img = f.querySelector("img");
-      setSrc(img, pr.img);
+      setImg(img, pr.img, localPromo(i));
       if(img && pr.title) img.setAttribute("alt", pr.title);
       var a = f.querySelector("a");
       if(a && pr.url) a.setAttribute("href", pr.url);
     });
-    // Motion — motion[].thumb
+    // Motion — motion[].thumb; kosong -> assets/motion-N.jpg
     document.querySelectorAll(".mcard").forEach(function(c, i){
-      var v = (d.motion || [])[i]; if(!v) return;
-      setSrc(c.querySelector("img.poster"), v.thumb);
+      var v = (d.motion || [])[i] || {};
+      setImg(c.querySelector("img.poster"), v.thumb, localMotion(i));
     });
-    // Case study — cases[].img
+    // Case study — cases[].img; kosong -> assets/case-N.jpg
     document.querySelectorAll(".ccard").forEach(function(c, i){
-      var x = (d.cases || [])[i]; if(!x) return;
-      setSrc(c.querySelector("img"), x.img);
+      var x = (d.cases || [])[i] || {};
+      setImg(c.querySelector("img"), x.img, localCase(i));
     });
-    // Produk — products[].img di kartu + cover/gallery halaman detail
+    // Produk — products[].img di kartu + cover/gallery halaman detail;
+    // kosong -> assets/prod-N.jpg + galeri assets/gal-pN-M.jpg
+    var prodList = [];
     document.querySelectorAll(".pcard").forEach(function(c, i){
-      var p = (d.products || [])[i]; if(!p) return;
-      setSrc(c.querySelector(".prod-thumb img"), p.img);
+      var p = (d.products || [])[i] || {};
+      setImg(c.querySelector(".prod-thumb img"), p.img, localProd(i));
+      prodList.push({
+        img: p.img || localProd(i),
+        gallery: (Array.isArray(p.gallery) && p.gallery.length) ? p.gallery : localGallery(i)
+      });
     });
-    if(window.__setProductImages) window.__setProductImages(d.products || []);
+    if(window.__setProductImages) window.__setProductImages(prodList);
     // Testimoni — testi[].photo (avatar muncul hanya kalau foto diisi)
     document.querySelectorAll('#rail-testi .tcard:not([aria-hidden="true"])').forEach(function(c, i){
       var t = (d.testi || [])[i]; if(!t || !t.photo) return;
@@ -2700,13 +2778,9 @@ if('IntersectionObserver' in window){
     };
   }
 
-  function markFailed(){
-    document.body.classList.add("sb-failed");
-    document.querySelectorAll(".pcols figure, .prod-thumb").forEach(function(el){
-      var img = el.querySelector("img.sbimg");
-      if(img && !img.getAttribute("src")) el.classList.add("sb-failbox");
-    });
-  }
+  // Kegagalan ditandai per gambar oleh markImgFailed (dipanggil dari
+  // onerror di setImg) — tidak ada lagi penanda gagal global, karena
+  // fetch Supabase yang gagal sekarang jatuh ke fallback lokal dulu.
 
   // 1) Cache dulu (stale): gambar langsung tampil di kunjungan berikutnya.
   var cached = null;
@@ -2718,11 +2792,11 @@ if('IntersectionObserver' in window){
     .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
     .then(function(j){
       var d = j && j[0] && j[0].data;
-      if(!d || typeof d !== "object"){ if(!cached) markFailed(); return; }
+      if(!d || typeof d !== "object"){ if(!cached) applyData({}); return; }
       applyData(d);
       try{ localStorage.setItem(CACHE_KEY, JSON.stringify(slim(d))); }catch(e){}
     })
-    .catch(function(){ if(!cached) markFailed(); });
+    .catch(function(){ if(!cached) applyData({}); });
 })();
 </script>
 <script>
