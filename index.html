@@ -725,6 +725,24 @@ body.dash-avail #dashFab{display:block}
 .dash .rec span:last-child{display:none}
 }
 @media print{#dashFab,.dash{display:none!important}}
+/* ===== Gambar konten dari Supabase (base64 di baris site) =====
+   Img konten (.sbimg) sengaja TANPA src di HTML: shell + teks tampil duluan,
+   wadahnya shimmer; loader Supabase mengisi src begitu data sampai (atau
+   langsung dari cache localStorage). Tanpa src = tidak ada ikon gambar rusak.
+   Gagal fetch -> body.sb-failed: shimmer berhenti, panel gelap + label jujur. */
+@keyframes sbshim{0%{background-position:120% 0}100%{background-position:-80% 0}}
+img.sbimg:not([src]){background:#0B0B0A}
+.pcols figure:has(>img.sbimg:not([src])),.pcols figure:has(>a>img.sbimg:not([src])),.prod-thumb:has(>img.sbimg:not([src])){background:linear-gradient(100deg,#0B0B0A 40%,#1E1E1B 50%,#0B0B0A 60%);background-size:200% 100%;animation:sbshim 1.4s linear infinite}
+.pcols figure:has(img.sbimg:not([src])){min-height:200px}
+.prod-thumb:has(>img.sbimg:not([src])){aspect-ratio:4/3}
+.ccard img.sbimg:not([src]){display:block;width:100%;aspect-ratio:4/3;background:linear-gradient(100deg,#0B0B0A 40%,#1E1E1B 50%,#0B0B0A 60%);background-size:200% 100%;animation:sbshim 1.4s linear infinite}
+body.sb-failed .pcols figure:has(img.sbimg:not([src])),body.sb-failed .prod-thumb:has(>img.sbimg:not([src])),body.sb-failed .ccard img.sbimg:not([src]){animation:none;background:#0B0B0A}
+.sb-failbox{position:relative}
+.sb-failbox::after{content:var(--sb-fail-txt,"Gambar belum tersedia");position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--muted);text-align:center;padding:10px}
+.pd-gal-empty{display:flex;align-items:center;justify-content:center;min-height:220px;font-family:var(--mono);font-size:12.5px;letter-spacing:.04em;color:var(--muted);text-align:center;padding:16px}
+.pd-other .po-ph{width:64px;height:64px;flex:none;border:1px solid var(--line);background:#0B0B0A;display:block}
+.tcard .tava{width:34px;height:34px;object-fit:cover;border:1px solid var(--line-2);vertical-align:-11px;margin-right:10px}
+@media (prefers-reduced-motion: reduce){.pcols figure:has(img.sbimg:not([src])),.prod-thumb:has(>img.sbimg:not([src])),.ccard img.sbimg:not([src]){animation:none}}
 </style>
 </head>
 <body>
@@ -798,7 +816,7 @@ body.dash-avail #dashFab{display:block}
   <section id="karya">
     <div class="sec-label"><h2>Promotion</h2><span data-i18n="promo.count">25 karya</span></div>
     <p class="sec-sub" data-i18n="promo.sub">Penawaran dan info terbaru — semua 25 karya tampil utuh sesuai ukuran aslinya, tanpa crop.</p>
-    <div class="pwrap" id="promoWrap"><div class="pscroll" id="promoScroll" tabindex="0" data-i18n-aria="promo.aria" aria-label="Galeri promotion — scroll di dalam frame"><div class="pcols"><figure><img src="assets/promo-01.jpg" alt="Karya portfolio Bywan 1" loading="lazy"></figure><figure><img src="assets/promo-02.jpg" alt="Karya portfolio Bywan 2" loading="lazy"></figure><figure><a href="https://www.behance.net/gallery/255283327/Alter-Ego-Esports-Unofficial-Rebranding-Concept" target="_blank" rel="noopener"><img src="assets/promo-03.jpg" alt="Alter Ego Esports — Unofficial Rebranding Concept" loading="lazy"></a></figure><figure><img src="assets/promo-04.jpg" alt="Karya portfolio Bywan 4" loading="lazy"></figure><figure><img src="assets/promo-05.jpg" alt="Karya portfolio Bywan 5" loading="lazy"></figure><figure><img src="assets/promo-06.jpg" alt="Karya portfolio Bywan 6" loading="lazy"></figure><figure><img src="assets/promo-07.jpg" alt="Karya portfolio Bywan 7" loading="lazy"></figure><figure><img src="assets/promo-08.jpg" alt="Karya portfolio Bywan 8" loading="lazy"></figure><figure><img src="assets/promo-09.jpg" alt="Karya portfolio Bywan 9" loading="lazy"></figure><figure><img src="assets/promo-10.jpg" alt="Karya portfolio Bywan 10" loading="lazy"></figure><figure><img src="assets/promo-11.jpg" alt="Karya portfolio Bywan 11" loading="lazy"></figure><figure><img src="assets/promo-12.jpg" alt="Karya portfolio Bywan 12" loading="lazy"></figure><figure><img src="assets/promo-13.jpg" alt="Karya portfolio Bywan 13" loading="lazy"></figure><figure><img src="assets/promo-14.jpg" alt="Karya portfolio Bywan 14" loading="lazy"></figure><figure><img src="assets/promo-15.jpg" alt="Karya portfolio Bywan 15" loading="lazy"></figure><figure><img src="assets/promo-16.jpg" alt="Karya portfolio Bywan 16" loading="lazy"></figure><figure><img src="assets/promo-17.jpg" alt="Karya portfolio Bywan 17" loading="lazy"></figure><figure><img src="assets/promo-18.jpg" alt="Karya portfolio Bywan 18" loading="lazy"></figure><figure><img src="assets/promo-19.jpg" alt="Karya portfolio Bywan 19" loading="lazy"></figure><figure><img src="assets/promo-20.jpg" alt="Karya portfolio Bywan 20" loading="lazy"></figure><figure><img src="assets/promo-21.jpg" alt="Karya portfolio Bywan 21" loading="lazy"></figure><figure><img src="assets/promo-22.jpg" alt="Karya portfolio Bywan 22" loading="lazy"></figure><figure><img src="assets/promo-23.jpg" alt="Karya portfolio Bywan 23" loading="lazy"></figure><figure><img src="assets/promo-24.jpg" alt="Karya portfolio Bywan 24" loading="lazy"></figure><figure><img src="assets/promo-25.jpg" alt="Karya portfolio Bywan 25" loading="lazy"></figure></div></div></div>
+    <div class="pwrap" id="promoWrap"><div class="pscroll" id="promoScroll" tabindex="0" data-i18n-aria="promo.aria" aria-label="Galeri promotion — scroll di dalam frame"><div class="pcols"><figure><img class="sbimg" alt="Karya portfolio Bywan 1" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 2" loading="lazy"></figure><figure><a href="https://www.behance.net/gallery/255283327/Alter-Ego-Esports-Unofficial-Rebranding-Concept" target="_blank" rel="noopener"><img class="sbimg" alt="Alter Ego Esports — Unofficial Rebranding Concept" loading="lazy"></a></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 4" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 5" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 6" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 7" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 8" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 9" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 10" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 11" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 12" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 13" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 14" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 15" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 16" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 17" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 18" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 19" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 20" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 21" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 22" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 23" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 24" loading="lazy"></figure><figure><img class="sbimg" alt="Karya portfolio Bywan 25" loading="lazy"></figure></div></div></div>
   </section>
 
   <section id="motion">
@@ -806,23 +824,23 @@ body.dash-avail #dashFab{display:block}
     <p class="sec-sub" data-i18n="motion.sub">Selected project — video autoplay (muted, loop) begitu kelihatan; tap videonya buat nonton lebih besar pakai kontrol. Geser buat lihat semua.</p>
     <div class="rail" id="rail-motion">
       <article class="mcard">
-        <div class="vframe" data-vimeo="1225615273"><img class="poster" src="assets/motion-1.jpg" alt="Alter Ego_Logo Motion v.1" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
+        <div class="vframe" data-vimeo="1225615273"><img class="poster sbimg" alt="Alter Ego_Logo Motion v.1" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
         <div class="mcard-meta"><b>Alter Ego_Logo Motion v.1</b><span>Vimeo — Logo Motion</span></div>
       </article>
       <article class="mcard">
-        <div class="vframe" data-vimeo="1219768557"><img class="poster" src="assets/motion-2.jpg" alt="LSSB 2026" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
+        <div class="vframe" data-vimeo="1219768557"><img class="poster sbimg" alt="LSSB 2026" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
         <div class="mcard-meta"><b>LSSB 2026</b><span>Vimeo — Motion</span></div>
       </article>
       <article class="mcard">
-        <div class="vframe" data-vimeo="1220551132"><img class="poster" src="assets/motion-3.jpg" alt="Ramadhaniyyah 1447" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
+        <div class="vframe" data-vimeo="1220551132"><img class="poster sbimg" alt="Ramadhaniyyah 1447" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
         <div class="mcard-meta"><b>Ramadhaniyyah 1447</b><span>Vimeo — Motion</span></div>
       </article>
       <article class="mcard">
-        <div class="vframe" data-vimeo="1221093893"><img class="poster" src="assets/motion-4.jpg" alt="IG Carousel-01" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
+        <div class="vframe" data-vimeo="1221093893"><img class="poster sbimg" alt="IG Carousel-01" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
         <div class="mcard-meta"><b>IG Carousel-01</b><span>Vimeo — Social Media</span></div>
       </article>
       <article class="mcard">
-        <div class="vframe" data-vimeo="1221787454"><img class="poster" src="assets/motion-5.jpg" alt="Alawiyyin 2026" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
+        <div class="vframe" data-vimeo="1221787454"><img class="poster sbimg" alt="Alawiyyin 2026" loading="lazy"><div class="vskel" aria-hidden="true"><span class="spinner"></span></div></div>
         <div class="mcard-meta"><b>Alawiyyin 2026</b><span>Vimeo — Motion</span></div>
       </article>
     </div>
@@ -832,10 +850,10 @@ body.dash-avail #dashFab{display:block}
     <div class="sec-label"><h2>Case Study</h2><span class="sec-right"><span>04 project</span><span class="rail-nav"><button class="rail-btn" type="button" data-rail="rail-case" data-dir="prev" data-i18n-aria="rail.prev" aria-label="Geser ke kiri">&larr;</button><button class="rail-btn" type="button" data-rail="rail-case" data-dir="next" data-i18n-aria="rail.next" aria-label="Geser ke kanan">&rarr;</button></span></span></div>
     <p class="sec-sub" data-i18n="case.sub">Beberapa project pilihan — tap kartunya buat lihat detailnya di sini. Geser buat lihat semua.</p>
     <div class="rail" id="rail-case">
-      <a class="ccard" href="https://www.behance.net/gallery/255283327/Alter-Ego-Esports-Unofficial-Rebranding-Concept" target="_blank" rel="noopener"><img src="assets/case-1.jpg" alt="Alter Ego Esports — Unofficial Rebranding Concept" loading="lazy"><span class="ccard-body"><h3>Alter Ego Esports — Unofficial Rebranding Concept</h3><p data-i18n="case.1">Sistem visual baru: logo, poster matchday, sampai motion — konsisten dari stage sampai feed.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
-      <a class="ccard" href="https://www.behance.net/bywan" target="_blank" rel="noopener"><img src="assets/case-2.jpg" alt="Portfolio Archived Works 2023–2026" loading="lazy"><span class="ccard-body"><h3>Portfolio_Archived Works 2023–2026</h3><p data-i18n="case.2">Arsip karya terpilih 2023–2026: branding, esports, ilustrasi, dan eksperimen visual.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
-      <a class="ccard" href="https://www.behance.net/gallery/165192483" target="_blank" rel="noopener"><img src="assets/case-3.jpg" alt="Personal Branding siallone" loading="lazy"><span class="ccard-body"><h3>Personal Branding_siallone</h3><p data-i18n="case.3">Identitas personal yang konsisten dan gampang dikenali di semua platform.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
-      <a class="ccard" href="https://www.behance.net/gallery/170359315/Amoretti-Roasters_Coffee-Logo?platform=direct" target="_blank" rel="noopener"><img src="assets/case-4.jpg" alt="Amoretti Roaster — coffee logo" loading="lazy"><span class="ccard-body"><h3>Amoretti Roaster</h3><p data-i18n="case.4">Logo dan identitas buat brand kopi Amoretti Roasters — hangat, craft, dan berkarakter.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
+      <a class="ccard" href="https://www.behance.net/gallery/255283327/Alter-Ego-Esports-Unofficial-Rebranding-Concept" target="_blank" rel="noopener"><img class="sbimg" alt="Alter Ego Esports — Unofficial Rebranding Concept" loading="lazy"><span class="ccard-body"><h3>Alter Ego Esports — Unofficial Rebranding Concept</h3><p data-i18n="case.1">Sistem visual baru: logo, poster matchday, sampai motion — konsisten dari stage sampai feed.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
+      <a class="ccard" href="https://www.behance.net/bywan" target="_blank" rel="noopener"><img class="sbimg" alt="Portfolio Archived Works 2023–2026" loading="lazy"><span class="ccard-body"><h3>Portfolio_Archived Works 2023–2026</h3><p data-i18n="case.2">Arsip karya terpilih 2023–2026: branding, esports, ilustrasi, dan eksperimen visual.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
+      <a class="ccard" href="https://www.behance.net/gallery/165192483" target="_blank" rel="noopener"><img class="sbimg" alt="Personal Branding siallone" loading="lazy"><span class="ccard-body"><h3>Personal Branding_siallone</h3><p data-i18n="case.3">Identitas personal yang konsisten dan gampang dikenali di semua platform.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
+      <a class="ccard" href="https://www.behance.net/gallery/170359315/Amoretti-Roasters_Coffee-Logo?platform=direct" target="_blank" rel="noopener"><img class="sbimg" alt="Amoretti Roaster — coffee logo" loading="lazy"><span class="ccard-body"><h3>Amoretti Roaster</h3><p data-i18n="case.4">Logo dan identitas buat brand kopi Amoretti Roasters — hangat, craft, dan berkarakter.</p><span class="go" data-i18n="case.open">Buka di Behance <span class="arr-inline" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></span></span></a>
     </div>
   </section>
 
@@ -843,10 +861,10 @@ body.dash-avail #dashFab{display:block}
     <div class="sec-label"><h2>Digital Product</h2><span class="sec-right"><span>Store</span><span class="rail-nav"><button class="rail-btn" type="button" data-rail="rail-prod" data-dir="prev" data-i18n-aria="rail.prev" aria-label="Geser ke kiri">&larr;</button><button class="rail-btn" type="button" data-rail="rail-prod" data-dir="next" data-i18n-aria="rail.next" aria-label="Geser ke kanan">&rarr;</button></span></span></div>
     <p class="sec-sub" data-i18n="prod.sub">Template &amp; aset siap pakai buat desainer — tap kartunya buat lihat detail &amp; cara order. Geser buat lihat semua.</p>
     <div class="rail" id="rail-prod">
-      <article class="pcard"><div class="prod-thumb"><img src="assets/prod-1.jpg" alt="Brand Identity Template Pack" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>Brand Identity Template Pack</h3><span class="prod-price"><s>Rp249.000</s>Rp149.000</span></div><p data-i18n="prod.1">Bikin logo sheet &amp; guideline profesional 10x lebih cepat.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
-      <article class="pcard"><div class="prod-thumb"><img src="assets/prod-2.jpg" alt="Blender 3D Asset Pack" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>Blender 3D Asset Pack<span class="tag">★ Best Deals</span></h3><span class="prod-price">Rp99.000</span></div><p data-i18n="prod.2">40+ aset 3D low-poly untuk motion &amp; ilustrasi isometrik.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
-      <article class="pcard"><div class="prod-thumb"><img src="assets/prod-3.jpg" alt="Motion Preset Bundle" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>Motion Preset Bundle</h3><span class="prod-price">Rp79.000</span></div><p data-i18n="prod.3">Preset After Effects &amp; Premiere: transisi, title, lower third.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
-      <article class="pcard"><div class="prod-thumb"><img src="assets/prod-4.jpg" alt="12 Jersey Kit" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>12 Jersey Kit</h3><span class="prod-price">Rp50.000</span></div><p data-i18n="prod.4">Deskripsi singkat produk.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
+      <article class="pcard"><div class="prod-thumb"><img class="sbimg" alt="Brand Identity Template Pack" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>Brand Identity Template Pack</h3><span class="prod-price"><s>Rp249.000</s>Rp149.000</span></div><p data-i18n="prod.1">Bikin logo sheet &amp; guideline profesional 10x lebih cepat.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
+      <article class="pcard"><div class="prod-thumb"><img class="sbimg" alt="Blender 3D Asset Pack" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>Blender 3D Asset Pack<span class="tag">★ Best Deals</span></h3><span class="prod-price">Rp99.000</span></div><p data-i18n="prod.2">40+ aset 3D low-poly untuk motion &amp; ilustrasi isometrik.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
+      <article class="pcard"><div class="prod-thumb"><img class="sbimg" alt="Motion Preset Bundle" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>Motion Preset Bundle</h3><span class="prod-price">Rp79.000</span></div><p data-i18n="prod.3">Preset After Effects &amp; Premiere: transisi, title, lower third.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
+      <article class="pcard"><div class="prod-thumb"><img class="sbimg" alt="12 Jersey Kit" loading="lazy"><span class="arr-ic" aria-hidden="true"><svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg></span></div><div class="pcard-body"><div class="prod-top"><h3>12 Jersey Kit</h3><span class="prod-price">Rp50.000</span></div><p data-i18n="prod.4">Deskripsi singkat produk.</p><a class="prod-buy" href="https://bywan.my.id" target="_blank" rel="noopener" data-i18n="prod.buy">Beli</a></div></article>
     </div>
   </section>
 
@@ -1386,7 +1404,8 @@ if('IntersectionObserver' in window){
     card.addEventListener('click', function(e){
       e.preventDefault();
       var img = card.querySelector('img');
-      caseImg.src = img.getAttribute('src');
+      var cs = img.getAttribute('src');
+      if(cs) caseImg.src = cs; else caseImg.removeAttribute('src');
       caseImg.alt = img.getAttribute('alt') || '';
       document.getElementById('caseTitle').textContent = card.querySelector('h3').textContent;
       document.getElementById('caseDesc').textContent = card.querySelector('p').textContent;
@@ -1423,16 +1442,16 @@ if('IntersectionObserver' in window){
     {
       name: 'Brand Identity Template Pack', price: 149000, was: 249000, tag: '',
       desc: 'Bikin logo sheet & guideline profesional 10x lebih cepat.',
-      cover: 'assets/prod-1.jpg',
-      gallery: ['assets/gal-p1-1.jpg', 'assets/gal-p1-2.jpg', 'assets/gal-p1-3.jpg', 'assets/gal-p1-4.jpg', 'assets/gal-p1-5.jpg', 'assets/gal-p1-6.jpg', 'assets/gal-p1-7.jpg'],
+      cover: '',
+      gallery: [],
       varLabel: '', variants: [],
       about: ABOUT_BI, features: FEATS_BI, benefits: BENS_BI, meta: META_BI, reviews: []
     },
     {
       name: 'Blender 3D Asset Pack', price: 99000, was: 0, tag: 'BEST DEALS',
       desc: '40+ aset 3D low-poly untuk motion & ilustrasi isometrik.',
-      cover: 'assets/prod-2.jpg',
-      gallery: ['assets/gal-p2-1.jpg', 'assets/gal-p2-2.jpg', 'assets/gal-p2-3.jpg', 'assets/gal-p2-4.jpg'],
+      cover: '',
+      gallery: [],
       varLabel: 'Software', variants: ['Affinity', 'Illustrator'],
       about: ABOUT_BI, features: FEATS_BI, benefits: BENS_BI, meta: META_BI,
       reviews: [
@@ -1445,15 +1464,15 @@ if('IntersectionObserver' in window){
     {
       name: 'Motion Preset Bundle', price: 79000, was: 0, tag: '',
       desc: 'Preset After Effects & Premiere: transisi, title, lower third.',
-      cover: 'assets/prod-3.jpg',
-      gallery: ['assets/gal-p3-1.jpg', 'assets/gal-p3-2.jpg', 'assets/gal-p3-3.jpg', 'assets/gal-p3-4.jpg', 'assets/gal-p3-5.jpg'],
+      cover: '',
+      gallery: [],
       varLabel: '', variants: [],
       about: '', features: [], benefits: [], meta: [], reviews: []
     },
     {
       name: '12 Jersey Kit', price: 50000, was: 0, tag: '',
       desc: 'Deskripsi singkat produk.',
-      cover: 'assets/prod-4.jpg',
+      cover: '',
       gallery: [],
       varLabel: '', variants: [],
       about: '', features: [], benefits: [], meta: [], reviews: []
@@ -1471,7 +1490,7 @@ if('IntersectionObserver' in window){
       others: 'Produk lainnya', imgWord: 'gambar',
       prev: 'Sebelumnya', next: 'Berikutnya',
       emailLabel: 'Email (file dikirim ke sini)', methodLabel: 'Metode pembayaran', total: 'Total',
-      paidBtn: 'Saya sudah transfer', closeBtn: 'Tutup',
+      paidBtn: 'Saya sudah transfer', closeBtn: 'Tutup', noimg: 'Gambar belum tersedia',
       acctNote: 'Transfer sesuai total, lalu klik tombol di bawah untuk kirim bukti via WhatsApp.',
       errEmail: 'Isi email yang valid supaya file bisa dikirim.'
     },
@@ -1482,7 +1501,7 @@ if('IntersectionObserver' in window){
       others: 'Other products', imgWord: 'image',
       prev: 'Previous', next: 'Next',
       emailLabel: 'Email (the file will be sent here)', methodLabel: 'Payment method', total: 'Total',
-      paidBtn: 'I have transferred', closeBtn: 'Close',
+      paidBtn: 'I have transferred', closeBtn: 'Close', noimg: 'Image not available yet',
       acctNote: 'Transfer the exact total, then tap the button below to send your proof via WhatsApp.',
       errEmail: 'Enter a valid email so the file can be sent.'
     }
@@ -1499,12 +1518,15 @@ if('IntersectionObserver' in window){
   function renderProduct(){
     var p = currentProd;
     if(!p) return;
-    var imgs = p.gallery.length ? p.gallery : [p.cover];
+    // Cover + galeri diisi loader Supabase (field img/gallery baris site);
+    // selama kosong, tampilkan placeholder jujur — bukan ikon gambar rusak.
+    var imgs = (p.gallery.length ? p.gallery : [p.cover]).filter(function(g){ return !!g; });
     var revs = p.reviews, avg = 0, i;
     if(revs.length){ var sum = 0; for(i = 0; i < revs.length; i++) sum += revs[i].stars; avg = sum / revs.length; }
     var disc = p.was > p.price ? Math.round((1 - p.price / p.was) * 100) : 0;
     var h = '';
-    h += '<div class="pd-gal"><div class="pd-track" id="pdTrack">' + imgs.map(function(g, gi){
+    if(!imgs.length) h += '<div class="pd-gal pd-gal-empty"><span>' + T('noimg') + '</span></div>';
+    h += '<div class="pd-gal"' + (imgs.length ? '' : ' style="display:none"') + '><div class="pd-track" id="pdTrack">' + imgs.map(function(g, gi){
       return '<img src="' + g + '" alt="' + esc(p.name) + ' ' + T('imgWord') + ' ' + (gi + 1) + '"' + (gi ? ' loading="lazy"' : '') + '>';
     }).join('') + '</div>';
     if(imgs.length > 1){
@@ -1555,7 +1577,7 @@ if('IntersectionObserver' in window){
     var others = PRODUCTS.filter(function(x){ return x !== p; });
     if(others.length){
       h += '<h4 class="pd-h2">' + T('others') + '</h4><div class="pd-others">' + others.map(function(o){
-        return '<button class="pd-other" type="button" data-other="' + PRODUCTS.indexOf(o) + '"><img src="' + o.cover + '" alt="' + esc(o.name) + '" loading="lazy"><span class="po-meta"><b>' + esc(o.name) + '</b><span>' + rp(o.price) + '</span></span><span class="arr-ic" aria-hidden="true">' + ARROW_TR + '</span></button>';
+        return '<button class="pd-other" type="button" data-other="' + PRODUCTS.indexOf(o) + '">' + (o.cover ? '<img src="' + o.cover + '" alt="' + esc(o.name) + '" loading="lazy">' : '<span class="po-ph" aria-hidden="true"></span>') + '<span class="po-meta"><b>' + esc(o.name) + '</b><span>' + rp(o.price) + '</span></span><span class="arr-ic" aria-hidden="true">' + ARROW_TR + '</span></button>';
       }).join('') + '</div>';
     }
     h += '<div class="pd-foot">© 2026 bywan · @bywan</div>';
@@ -1605,6 +1627,19 @@ if('IntersectionObserver' in window){
     prodView.querySelector('.ovl-page').scrollTop = 0;
     if(!prodView.classList.contains('open')) openOvl(prodView);
   }
+  // Loader Supabase publik: isi cover + galeri dari baris site (field
+  // img/gallery — persis field yang diedit dashboard), lalu render ulang
+  // kalau halaman detail produk sedang terbuka.
+  window.__setProductImages = function(list){
+    if(!Array.isArray(list)) return;
+    list.forEach(function(sp, i){
+      var p = PRODUCTS[i];
+      if(!p || !sp) return;
+      if(sp.img) p.cover = sp.img;
+      if(Array.isArray(sp.gallery) && sp.gallery.length) p.gallery = sp.gallery.slice();
+    });
+    if(currentProd && prodView.classList.contains('open')) renderProduct();
+  };
   document.querySelectorAll('.pcard').forEach(function(card, ci){
     function open(){ openProduct(PRODUCTS[ci]); }
     card.addEventListener('click', function(e){ e.preventDefault(); open(); });
@@ -1677,17 +1712,25 @@ if('IntersectionObserver' in window){
   var lbImg = document.getElementById('lbImg');
   var lbLink = document.getElementById('lbLink');
   var figures = Array.prototype.slice.call(document.querySelectorAll('.pcols figure'));
+  // src dibaca LIVE dari DOM tiap dibuka: gambar promo diisi loader Supabase
+  // setelah halaman tampil, jadi jangan dibekukan di awal.
   var items = figures.map(function(f){
-    var img = f.querySelector('img');
-    var a = f.querySelector('a');
-    return { src: img.getAttribute('src'), alt: img.getAttribute('alt') || '', href: a ? a.getAttribute('href') : null };
+    return { img: f.querySelector('img'), a: f.querySelector('a') };
   });
+  function itemAt(i){
+    var it = items[i];
+    return {
+      src: it.img ? it.img.getAttribute('src') : null,
+      alt: it.img ? (it.img.getAttribute('alt') || '') : '',
+      href: it.a ? it.a.getAttribute('href') : null
+    };
+  }
   var idx = 0;
   var lbStage = lbImg.parentNode;
   var lbTimer = null;
   function showLb(i){
     idx = ((i % items.length) + items.length) % items.length;
-    var it = items[idx];
+    var it = itemAt(idx);
     function done(){
       lbImg.style.opacity = '1';
       lbStage.classList.remove('lb-loading');
@@ -1697,7 +1740,7 @@ if('IntersectionObserver' in window){
     lbStage.classList.add('lb-loading');
     lbImg.onload = done;
     lbImg.onerror = done;
-    lbImg.src = it.src;
+    if(it.src) lbImg.src = it.src; else lbImg.removeAttribute('src');
     if(lbImg.complete && lbImg.naturalWidth) done();
     if(lbTimer) clearTimeout(lbTimer);
     lbTimer = setTimeout(done, 900);
@@ -1707,8 +1750,8 @@ if('IntersectionObserver' in window){
     if(it.href){ lbLink.href = it.href; lbLink.style.display = ''; }
     else { lbLink.style.display = 'none'; }
     [1, -1].forEach(function(d){
-      var p = new Image();
-      p.src = items[((idx + d) % items.length + items.length) % items.length].src;
+      var ps = itemAt(((idx + d) % items.length + items.length) % items.length).src;
+      if(ps){ var p = new Image(); p.src = ps; }
     });
   }
   figures.forEach(function(f, i){
@@ -2575,6 +2618,113 @@ if('IntersectionObserver' in window){
     </div>
   </div></div>
 </div>
+<script>
+// ===== Loader gambar konten — Supabase (baris site, sama seperti situs lama) =====
+// SEMUA gambar konten (promo, cover + galeri produk, cover case study,
+// thumbnail motion, foto testimoni) diambil dari data baris site di
+// Supabase — field yang PERSIS sama dengan yang diedit dashboard
+// (promos[].img, products[].img/gallery, cases[].img, motion[].thumb,
+// testi[].photo), berbentuk base64 data URI. Tidak ada lagi file gambar
+// konten lokal. Shell + teks tampil duluan dengan skeleton shimmer; gambar
+// menyusul begitu data sampai. Baris site disimpan di localStorage
+// (stale-while-revalidate): kunjungan berikutnya langsung tampil dari
+// cache sambil refresh di latar. Fetch gagal total -> placeholder jujur
+// (body.sb-failed), bukan ikon gambar rusak.
+(function(){
+  var SB_URL = "https://uceghybuwnpnghrkahdm.supabase.co";
+  var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjZWdoeWJ1d25wbmdocmthaGRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDc3ODMsImV4cCI6MjEwNzA4Mzc4M30.SAEvnRWbWyE62JyQeg_V_f5h4zqcBnee7FlNVokHUqw";
+  var CACHE_KEY = "bywan-site-imgs-v1";
+
+  function lang(){ return document.documentElement.lang === "en" ? "en" : "id"; }
+  function failText(){ return lang() === "en" ? "Image not available yet" : "Gambar belum tersedia"; }
+  function syncFailText(){ document.documentElement.style.setProperty("--sb-fail-txt", JSON.stringify(failText())); }
+  syncFailText();
+  if(window.MutationObserver){
+    new MutationObserver(syncFailText).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+  }
+
+  function setSrc(img, v){ if(img && v) img.setAttribute("src", v); }
+
+  function applyData(d){
+    if(!d) return;
+    // Promotion — promos[].img (+ title/url kalau diisi dari dashboard)
+    var promos = Array.isArray(d.promos) && d.promos.length ? d.promos : (Array.isArray(d.banners) ? d.banners : []);
+    document.querySelectorAll(".pcols figure").forEach(function(f, i){
+      var pr = promos[i]; if(!pr) return;
+      var img = f.querySelector("img");
+      setSrc(img, pr.img);
+      if(img && pr.title) img.setAttribute("alt", pr.title);
+      var a = f.querySelector("a");
+      if(a && pr.url) a.setAttribute("href", pr.url);
+    });
+    // Motion — motion[].thumb
+    document.querySelectorAll(".mcard").forEach(function(c, i){
+      var v = (d.motion || [])[i]; if(!v) return;
+      setSrc(c.querySelector("img.poster"), v.thumb);
+    });
+    // Case study — cases[].img
+    document.querySelectorAll(".ccard").forEach(function(c, i){
+      var x = (d.cases || [])[i]; if(!x) return;
+      setSrc(c.querySelector("img"), x.img);
+    });
+    // Produk — products[].img di kartu + cover/gallery halaman detail
+    document.querySelectorAll(".pcard").forEach(function(c, i){
+      var p = (d.products || [])[i]; if(!p) return;
+      setSrc(c.querySelector(".prod-thumb img"), p.img);
+    });
+    if(window.__setProductImages) window.__setProductImages(d.products || []);
+    // Testimoni — testi[].photo (avatar muncul hanya kalau foto diisi)
+    document.querySelectorAll('#rail-testi .tcard:not([aria-hidden="true"])').forEach(function(c, i){
+      var t = (d.testi || [])[i]; if(!t || !t.photo) return;
+      var cap = c.querySelector("figcaption"); if(!cap) return;
+      var av = cap.querySelector(".tava");
+      if(!av){
+        av = document.createElement("img");
+        av.className = "tava";
+        av.alt = "";
+        cap.insertBefore(av, cap.firstChild);
+      }
+      av.setAttribute("src", t.photo);
+    });
+  }
+
+  // Simpan hanya irisan gambar dari baris site — cukup untuk render ulang
+  // semua gambar konten dari cache, dan lebih ringan untuk kuota storage.
+  function slim(d){
+    return {
+      promos: (d.promos || []).map(function(p){ return { img: p.img || "", title: p.title || "", url: p.url || "" }; }),
+      cases: (d.cases || []).map(function(c){ return { img: c.img || "" }; }),
+      motion: (d.motion || []).map(function(m){ return { thumb: m.thumb || "" }; }),
+      products: (d.products || []).map(function(p){ return { img: p.img || "", gallery: Array.isArray(p.gallery) ? p.gallery : [] }; }),
+      testi: (d.testi || []).map(function(t){ return { photo: t.photo || "" }; })
+    };
+  }
+
+  function markFailed(){
+    document.body.classList.add("sb-failed");
+    document.querySelectorAll(".pcols figure, .prod-thumb").forEach(function(el){
+      var img = el.querySelector("img.sbimg");
+      if(img && !img.getAttribute("src")) el.classList.add("sb-failbox");
+    });
+  }
+
+  // 1) Cache dulu (stale): gambar langsung tampil di kunjungan berikutnya.
+  var cached = null;
+  try{ cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); }catch(e){}
+  if(cached) applyData(cached);
+
+  // 2) Refresh dari Supabase (revalidate), lalu perbarui cache.
+  fetch(SB_URL + "/rest/v1/site?id=eq.1&select=data", { headers: { apikey: SB_KEY } })
+    .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
+    .then(function(j){
+      var d = j && j[0] && j[0].data;
+      if(!d || typeof d !== "object"){ if(!cached) markFailed(); return; }
+      applyData(d);
+      try{ localStorage.setItem(CACHE_KEY, JSON.stringify(slim(d))); }catch(e){}
+    })
+    .catch(function(){ if(!cached) markFailed(); });
+})();
+</script>
 <script>
 // ===== Dashboard admin — port dari dashboard situs asli bywan.my.id =====
 // Akses: triple-tap / triple-klik logo (topbar / hero) dalam 700ms, tombol
