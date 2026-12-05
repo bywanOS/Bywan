@@ -2564,13 +2564,31 @@ if('IntersectionObserver' in window){
     (Array.isArray(v.prompts) ? v.prompts : []).forEach(function(p){ if(p && p.text) o.prompts.push({ title: p.title || "", tag: p.tag || "", text: p.text }); });
     return o;
   }
+  // Gambar preview kartu: kalau gagal dimuat (mis. kena rate limit sesaat),
+  // coba muat ulang satu kali setelah jeda 1,5 detik dengan cache-bust.
+  // Hanya kalau percobaan kedua juga gagal, blok gambar dibuang bersih.
+  window.vlThumbErr = function(img){
+    if(img.dataset.vlRetried){
+      var p = img.parentNode;
+      if(p) p.remove();
+      return;
+    }
+    img.dataset.vlRetried = "1";
+    var src = img.getAttribute("src") || "";
+    img.style.visibility = "hidden";
+    setTimeout(function(){
+      if(!img.isConnected) return;
+      img.style.visibility = "";
+      img.src = src + (src.indexOf("?") === -1 ? "?" : "&") + "vlretry=" + Date.now();
+    }, 1500);
+  };
   function render(){
     if(!data) return;
     var t = T[lang()], h = "";
     h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.links) + '</h3><span>' + String(data.links.length).padStart(2, "0") + '</span></div>';
     if(data.links.length){
       h += '<div class="vl-grid">' + data.links.map(function(l){
-        var thumb = l.img ? '<span class="vl-thumb"><img src="' + esc(l.img) + '" alt="' + esc(l.title) + '" loading="lazy" onerror="this.parentNode.remove()"></span>' : '';
+        var thumb = l.img ? '<span class="vl-thumb"><img src="' + esc(l.img) + '" alt="' + esc(l.title) + '" loading="lazy" onerror="vlThumbErr(this)"></span>' : '';
         return '<a class="vl-card" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + thumb + '<span class="vl-body"><span class="arr-ic" aria-hidden="true">' + ARR + '</span><b>' + esc(l.title) + '</b>' + (l.desc ? '<p>' + esc(l.desc) + '</p>' : '') + '<span class="vl-dom">' + esc(domainOf(l.url)) + '</span></span></a>';
       }).join("") + '</div>';
     } else h += '<div class="vl-empty">' + esc(t.empty) + '</div>';
