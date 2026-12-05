@@ -508,7 +508,10 @@ body.locked{overflow:hidden}
 @media(min-width:520px){.vl-grid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:820px){.vl-grid{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1100px){.vl-grid{grid-template-columns:repeat(4,1fr)}}
-.vl-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);background:#070706;padding:18px;text-decoration:none;min-height:136px}
+.vl-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);background:#070706;padding:0;text-decoration:none;min-height:136px}
+.vl-thumb{display:block;aspect-ratio:16/10;background:#111110;border-bottom:1px solid var(--line);flex:none}
+.vl-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.vl-body{position:relative;display:flex;flex-direction:column;padding:18px;flex:1}
 .vl-card:hover{border-color:var(--line-2)}
 .vl-card b{font-size:16px;font-weight:800;line-height:1.35;padding-right:28px}
 .vl-card:hover b{text-decoration:underline;text-underline-offset:3px}
@@ -2503,40 +2506,40 @@ if('IntersectionObserver' in window){
   var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjZWdoeWJ1d25wbmdocmthaGRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDc3ODMsImV4cCI6MjEwNzA4Mzc4M30.SAEvnRWbWyE62JyQeg_V_f5h4zqcBnee7FlNVokHUqw";
   var SAMPLE = {
     links: [
-      { title: "Lucide", desc: "1,500+ open-source icons", url: "http://lucide.dev" },
-      { title: "Remix Icon", desc: "Open-source icon library", url: "https://remixicon.com" },
-      { title: "Oversight Supply: Sections", desc: "70+ interactive web sections", url: "http://supply.madebyoversight.com/sections" },
-      { title: "Oversight Supply: Templates", desc: "170+ website templates for Claude", url: "http://supply.madebyoversight.com/?collection=all" },
-      { title: "Oversight Supply: Components", desc: "300 React components", url: "http://supply.madebyoversight.com/components" },
-      { title: "Shipframe", desc: "App Store & Play Store screenshot maker", url: "http://getshipframe.com" },
-      { title: "Form", desc: "Turn a logo into a liquid-metal motion loop", url: "https://github.com/youraipulse/Form" },
-      { title: "ArtCraft", desc: "Creative apps suite", url: "https://getartcraft.com/apps" },
-      { title: "Ductus", desc: "Turn your handwriting into a font", url: "https://ductus.sorenblank.com" },
-      { title: "Klipku", desc: "Free auto clipper, no watermark", url: "https://github.com/creative273/klipku" },
-      { title: "CapCraft", desc: "Open-source CapCut alternative for Android", url: "https://github.com/artcraft-android/capcraft-android" },
-      { title: "Gaming Clip", desc: "Free open-source gaming clipper", url: "https://github.com/iyansr/gaming-clip" },
-      { title: "AutoClip", desc: "Auto-cut podcasts into short clips", url: "https://jibsgo.biz.id/git-trends" },
-      { title: "Concat", desc: "Open-source auto-clipping app", url: "https://github.com/jub0t/concat" },
-      { title: "OpenScreen", desc: "Open-source screen recorder", url: "https://github.com/siddharthvaddem/openscreen" },
-      { title: "VoiceStudio", desc: "Open-source voice AI studio", url: "https://github.com/debpalash/VoiceStudio" },
-      { title: "80 Level: Valorant Hush", desc: "Spine 2D + After Effects animation breakdown", url: "https://80.lv/articles/how-valorant-s-hush-was-animated-using-spine-2d-after-effects" },
-      { title: "Prompt Studio", desc: "Free AI prompts, nothing paid", url: "https://www.promptstudio.my.id/" },
-      { title: "NexaBot", desc: "AI generator", url: "https://nexabot.id" },
-      { title: "3D House Prompt", desc: "AI 3D house showcase + prompt", url: "https://3d-house-prompt.tiiny.co" },
-      { title: "ChatGPT Academics", desc: "12 months free ChatGPT Business for researchers", url: "https://chatgpt.com/academics" },
-      { title: "Humanizer ID", desc: "Indonesian text humanizer skill", url: "https://github.com/apissaj/humanizer-id" },
-      { title: "OhMyGame", desc: "Open-source AI game studio", url: "https://github.com/WhiteTowerAI/ohmygame" },
-      { title: "Woday", desc: "Calendar planner with AI suggestions", url: "https://woday.app" },
-      { title: "NotchOwl", desc: "Mac notch app", url: "https://notchowl.com" },
-      { title: "LumaBar", desc: "Smart dock for Windows with live widgets", url: "https://lumabar.xyz" },
-      { title: "TryDesk", desc: "Free open-source remote desktop, no account", url: "https://trydesk.ai.id" },
-      { title: "Termixgo", desc: "AI coding assistants in one VPS terminal", url: "https://termixgo.99apps.id" },
-      { title: "Josjis Panel", desc: "Lightweight VPS panel, 30MB RAM", url: "https://github.com/mroyyan/josjis" },
-      { title: "Coolify", desc: "Open-source self-hosted PaaS", url: "https://github.com/coollabsio/coolify" },
-      { title: "Cultiv", desc: "TikTok AI affiliate platform", url: "https://github.com/bhottu/cultiv-tiktok-ai-affiliate-platform" },
-      { title: "Bang Story", desc: "Open-source story app", url: "https://github.com/bangtutorial/bang-story" },
-      { title: "OpenCode Hop", desc: "OpenCode helper tool", url: "https://github.com/TkgJamuKeliling/opencode-hop" },
-      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos" }
+      { title: "Lucide", desc: "1,500+ open-source icons", url: "http://lucide.dev" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Flucide.dev?w=800" },
+      { title: "Remix Icon", desc: "Open-source icon library", url: "https://remixicon.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fremixicon.com?w=800" },
+      { title: "Oversight Supply: Sections", desc: "70+ interactive web sections", url: "http://supply.madebyoversight.com/sections" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2Fsections?w=800" },
+      { title: "Oversight Supply: Templates", desc: "170+ website templates for Claude", url: "http://supply.madebyoversight.com/?collection=all" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2F%3Fcollection%3Dall?w=800" },
+      { title: "Oversight Supply: Components", desc: "300 React components", url: "http://supply.madebyoversight.com/components" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2Fcomponents?w=800" },
+      { title: "Shipframe", desc: "App Store & Play Store screenshot maker", url: "http://getshipframe.com" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fgetshipframe.com?w=800" },
+      { title: "Form", desc: "Turn a logo into a liquid-metal motion loop", url: "https://github.com/youraipulse/Form" , img: "https://opengraph.githubassets.com/1/youraipulse/Form" },
+      { title: "ArtCraft", desc: "Creative apps suite", url: "https://getartcraft.com/apps" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fgetartcraft.com%2Fapps?w=800" },
+      { title: "Ductus", desc: "Turn your handwriting into a font", url: "https://ductus.sorenblank.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fductus.sorenblank.com?w=800" },
+      { title: "Klipku", desc: "Free auto clipper, no watermark", url: "https://github.com/creative273/klipku" , img: "https://opengraph.githubassets.com/1/creative273/klipku" },
+      { title: "CapCraft", desc: "Open-source CapCut alternative for Android", url: "https://github.com/artcraft-android/capcraft-android" , img: "https://opengraph.githubassets.com/1/artcraft-android/capcraft-android" },
+      { title: "Gaming Clip", desc: "Free open-source gaming clipper", url: "https://github.com/iyansr/gaming-clip" , img: "https://opengraph.githubassets.com/1/iyansr/gaming-clip" },
+      { title: "AutoClip", desc: "Auto-cut podcasts into short clips", url: "https://jibsgo.biz.id/git-trends" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fjibsgo.biz.id%2Fgit-trends?w=800" },
+      { title: "Concat", desc: "Open-source auto-clipping app", url: "https://github.com/jub0t/concat" , img: "https://opengraph.githubassets.com/1/jub0t/concat" },
+      { title: "OpenScreen", desc: "Open-source screen recorder", url: "https://github.com/siddharthvaddem/openscreen" , img: "https://opengraph.githubassets.com/1/siddharthvaddem/openscreen" },
+      { title: "VoiceStudio", desc: "Open-source voice AI studio", url: "https://github.com/debpalash/VoiceStudio" , img: "https://opengraph.githubassets.com/1/debpalash/VoiceStudio" },
+      { title: "80 Level: Valorant Hush", desc: "Spine 2D + After Effects animation breakdown", url: "https://80.lv/articles/how-valorant-s-hush-was-animated-using-spine-2d-after-effects" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2F80.lv%2Farticles%2Fhow-valorant-s-hush-was-animated-using-spine-2d-after-effects?w=800" },
+      { title: "Prompt Studio", desc: "Free AI prompts, nothing paid", url: "https://www.promptstudio.my.id/" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fwww.promptstudio.my.id%2F?w=800" },
+      { title: "NexaBot", desc: "AI generator", url: "https://nexabot.id" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fnexabot.id?w=800" },
+      { title: "3D House Prompt", desc: "AI 3D house showcase + prompt", url: "https://3d-house-prompt.tiiny.co" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2F3d-house-prompt.tiiny.co?w=800" },
+      { title: "ChatGPT Academics", desc: "12 months free ChatGPT Business for researchers", url: "https://chatgpt.com/academics" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fchatgpt.com%2Facademics?w=800" },
+      { title: "Humanizer ID", desc: "Indonesian text humanizer skill", url: "https://github.com/apissaj/humanizer-id" , img: "https://opengraph.githubassets.com/1/apissaj/humanizer-id" },
+      { title: "OhMyGame", desc: "Open-source AI game studio", url: "https://github.com/WhiteTowerAI/ohmygame" , img: "https://opengraph.githubassets.com/1/WhiteTowerAI/ohmygame" },
+      { title: "Woday", desc: "Calendar planner with AI suggestions", url: "https://woday.app" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fwoday.app?w=800" },
+      { title: "NotchOwl", desc: "Mac notch app", url: "https://notchowl.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fnotchowl.com?w=800" },
+      { title: "LumaBar", desc: "Smart dock for Windows with live widgets", url: "https://lumabar.xyz" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Flumabar.xyz?w=800" },
+      { title: "TryDesk", desc: "Free open-source remote desktop, no account", url: "https://trydesk.ai.id" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Ftrydesk.ai.id?w=800" },
+      { title: "Termixgo", desc: "AI coding assistants in one VPS terminal", url: "https://termixgo.99apps.id" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Ftermixgo.99apps.id?w=800" },
+      { title: "Josjis Panel", desc: "Lightweight VPS panel, 30MB RAM", url: "https://github.com/mroyyan/josjis" , img: "https://opengraph.githubassets.com/1/mroyyan/josjis" },
+      { title: "Coolify", desc: "Open-source self-hosted PaaS", url: "https://github.com/coollabsio/coolify" , img: "https://opengraph.githubassets.com/1/coollabsio/coolify" },
+      { title: "Cultiv", desc: "TikTok AI affiliate platform", url: "https://github.com/bhottu/cultiv-tiktok-ai-affiliate-platform" , img: "https://opengraph.githubassets.com/1/bhottu/cultiv-tiktok-ai-affiliate-platform" },
+      { title: "Bang Story", desc: "Open-source story app", url: "https://github.com/bangtutorial/bang-story" , img: "https://opengraph.githubassets.com/1/bangtutorial/bang-story" },
+      { title: "OpenCode Hop", desc: "OpenCode helper tool", url: "https://github.com/TkgJamuKeliling/opencode-hop" , img: "https://opengraph.githubassets.com/1/TkgJamuKeliling/opencode-hop" },
+      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos", img: "https://opengraph.githubassets.com/1/hirmiwin/kopipos" }
     ],
     prompts: [
       { title: "Arah Desain Logo dari Brief", tag: "Branding", text: "Act as a senior brand designer. Based on this brief: [paste the brief here], propose 3 distinct logo directions. For each direction give: the core concept in one sentence, the visual style, a typography suggestion, a color palette with hex codes, and one risk to avoid. Keep it practical for a small business — no generic corporate look." },
@@ -2557,7 +2560,7 @@ if('IntersectionObserver' in window){
   function domainOf(u){ try{ return new URL(u).hostname.replace(/^www\./, ""); }catch(e){ return String(u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, ""); } }
   function norm(v){
     var o = { links: [], prompts: [] };
-    (Array.isArray(v.links) ? v.links : []).forEach(function(l){ if(l && l.url) o.links.push({ title: l.title || domainOf(l.url), desc: l.desc || "", url: l.url }); });
+    (Array.isArray(v.links) ? v.links : []).forEach(function(l){ if(l && l.url) o.links.push({ title: l.title || domainOf(l.url), desc: l.desc || "", url: l.url, img: l.img || "" }); });
     (Array.isArray(v.prompts) ? v.prompts : []).forEach(function(p){ if(p && p.text) o.prompts.push({ title: p.title || "", tag: p.tag || "", text: p.text }); });
     return o;
   }
@@ -2567,7 +2570,8 @@ if('IntersectionObserver' in window){
     h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.links) + '</h3><span>' + String(data.links.length).padStart(2, "0") + '</span></div>';
     if(data.links.length){
       h += '<div class="vl-grid">' + data.links.map(function(l){
-        return '<a class="vl-card" href="' + esc(l.url) + '" target="_blank" rel="noopener"><span class="arr-ic" aria-hidden="true">' + ARR + '</span><b>' + esc(l.title) + '</b>' + (l.desc ? '<p>' + esc(l.desc) + '</p>' : '') + '<span class="vl-dom">' + esc(domainOf(l.url)) + '</span></a>';
+        var thumb = l.img ? '<span class="vl-thumb"><img src="' + esc(l.img) + '" alt="' + esc(l.title) + '" loading="lazy" onerror="this.parentNode.remove()"></span>' : '';
+        return '<a class="vl-card" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + thumb + '<span class="vl-body"><span class="arr-ic" aria-hidden="true">' + ARR + '</span><b>' + esc(l.title) + '</b>' + (l.desc ? '<p>' + esc(l.desc) + '</p>' : '') + '<span class="vl-dom">' + esc(domainOf(l.url)) + '</span></span></a>';
       }).join("") + '</div>';
     } else h += '<div class="vl-empty">' + esc(t.empty) + '</div>';
     h += '</div>';
@@ -2928,40 +2932,40 @@ function defaultValuable(){
   // publik; diganti dari tab "Valuable" lalu tersimpan ke Supabase.
   return {
     links: [
-      { title: "Lucide", desc: "1,500+ open-source icons", url: "http://lucide.dev" },
-      { title: "Remix Icon", desc: "Open-source icon library", url: "https://remixicon.com" },
-      { title: "Oversight Supply: Sections", desc: "70+ interactive web sections", url: "http://supply.madebyoversight.com/sections" },
-      { title: "Oversight Supply: Templates", desc: "170+ website templates for Claude", url: "http://supply.madebyoversight.com/?collection=all" },
-      { title: "Oversight Supply: Components", desc: "300 React components", url: "http://supply.madebyoversight.com/components" },
-      { title: "Shipframe", desc: "App Store & Play Store screenshot maker", url: "http://getshipframe.com" },
-      { title: "Form", desc: "Turn a logo into a liquid-metal motion loop", url: "https://github.com/youraipulse/Form" },
-      { title: "ArtCraft", desc: "Creative apps suite", url: "https://getartcraft.com/apps" },
-      { title: "Ductus", desc: "Turn your handwriting into a font", url: "https://ductus.sorenblank.com" },
-      { title: "Klipku", desc: "Free auto clipper, no watermark", url: "https://github.com/creative273/klipku" },
-      { title: "CapCraft", desc: "Open-source CapCut alternative for Android", url: "https://github.com/artcraft-android/capcraft-android" },
-      { title: "Gaming Clip", desc: "Free open-source gaming clipper", url: "https://github.com/iyansr/gaming-clip" },
-      { title: "AutoClip", desc: "Auto-cut podcasts into short clips", url: "https://jibsgo.biz.id/git-trends" },
-      { title: "Concat", desc: "Open-source auto-clipping app", url: "https://github.com/jub0t/concat" },
-      { title: "OpenScreen", desc: "Open-source screen recorder", url: "https://github.com/siddharthvaddem/openscreen" },
-      { title: "VoiceStudio", desc: "Open-source voice AI studio", url: "https://github.com/debpalash/VoiceStudio" },
-      { title: "80 Level: Valorant Hush", desc: "Spine 2D + After Effects animation breakdown", url: "https://80.lv/articles/how-valorant-s-hush-was-animated-using-spine-2d-after-effects" },
-      { title: "Prompt Studio", desc: "Free AI prompts, nothing paid", url: "https://www.promptstudio.my.id/" },
-      { title: "NexaBot", desc: "AI generator", url: "https://nexabot.id" },
-      { title: "3D House Prompt", desc: "AI 3D house showcase + prompt", url: "https://3d-house-prompt.tiiny.co" },
-      { title: "ChatGPT Academics", desc: "12 months free ChatGPT Business for researchers", url: "https://chatgpt.com/academics" },
-      { title: "Humanizer ID", desc: "Indonesian text humanizer skill", url: "https://github.com/apissaj/humanizer-id" },
-      { title: "OhMyGame", desc: "Open-source AI game studio", url: "https://github.com/WhiteTowerAI/ohmygame" },
-      { title: "Woday", desc: "Calendar planner with AI suggestions", url: "https://woday.app" },
-      { title: "NotchOwl", desc: "Mac notch app", url: "https://notchowl.com" },
-      { title: "LumaBar", desc: "Smart dock for Windows with live widgets", url: "https://lumabar.xyz" },
-      { title: "TryDesk", desc: "Free open-source remote desktop, no account", url: "https://trydesk.ai.id" },
-      { title: "Termixgo", desc: "AI coding assistants in one VPS terminal", url: "https://termixgo.99apps.id" },
-      { title: "Josjis Panel", desc: "Lightweight VPS panel, 30MB RAM", url: "https://github.com/mroyyan/josjis" },
-      { title: "Coolify", desc: "Open-source self-hosted PaaS", url: "https://github.com/coollabsio/coolify" },
-      { title: "Cultiv", desc: "TikTok AI affiliate platform", url: "https://github.com/bhottu/cultiv-tiktok-ai-affiliate-platform" },
-      { title: "Bang Story", desc: "Open-source story app", url: "https://github.com/bangtutorial/bang-story" },
-      { title: "OpenCode Hop", desc: "OpenCode helper tool", url: "https://github.com/TkgJamuKeliling/opencode-hop" },
-      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos" }
+      { title: "Lucide", desc: "1,500+ open-source icons", url: "http://lucide.dev" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Flucide.dev?w=800" },
+      { title: "Remix Icon", desc: "Open-source icon library", url: "https://remixicon.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fremixicon.com?w=800" },
+      { title: "Oversight Supply: Sections", desc: "70+ interactive web sections", url: "http://supply.madebyoversight.com/sections" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2Fsections?w=800" },
+      { title: "Oversight Supply: Templates", desc: "170+ website templates for Claude", url: "http://supply.madebyoversight.com/?collection=all" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2F%3Fcollection%3Dall?w=800" },
+      { title: "Oversight Supply: Components", desc: "300 React components", url: "http://supply.madebyoversight.com/components" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2Fcomponents?w=800" },
+      { title: "Shipframe", desc: "App Store & Play Store screenshot maker", url: "http://getshipframe.com" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fgetshipframe.com?w=800" },
+      { title: "Form", desc: "Turn a logo into a liquid-metal motion loop", url: "https://github.com/youraipulse/Form" , img: "https://opengraph.githubassets.com/1/youraipulse/Form" },
+      { title: "ArtCraft", desc: "Creative apps suite", url: "https://getartcraft.com/apps" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fgetartcraft.com%2Fapps?w=800" },
+      { title: "Ductus", desc: "Turn your handwriting into a font", url: "https://ductus.sorenblank.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fductus.sorenblank.com?w=800" },
+      { title: "Klipku", desc: "Free auto clipper, no watermark", url: "https://github.com/creative273/klipku" , img: "https://opengraph.githubassets.com/1/creative273/klipku" },
+      { title: "CapCraft", desc: "Open-source CapCut alternative for Android", url: "https://github.com/artcraft-android/capcraft-android" , img: "https://opengraph.githubassets.com/1/artcraft-android/capcraft-android" },
+      { title: "Gaming Clip", desc: "Free open-source gaming clipper", url: "https://github.com/iyansr/gaming-clip" , img: "https://opengraph.githubassets.com/1/iyansr/gaming-clip" },
+      { title: "AutoClip", desc: "Auto-cut podcasts into short clips", url: "https://jibsgo.biz.id/git-trends" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fjibsgo.biz.id%2Fgit-trends?w=800" },
+      { title: "Concat", desc: "Open-source auto-clipping app", url: "https://github.com/jub0t/concat" , img: "https://opengraph.githubassets.com/1/jub0t/concat" },
+      { title: "OpenScreen", desc: "Open-source screen recorder", url: "https://github.com/siddharthvaddem/openscreen" , img: "https://opengraph.githubassets.com/1/siddharthvaddem/openscreen" },
+      { title: "VoiceStudio", desc: "Open-source voice AI studio", url: "https://github.com/debpalash/VoiceStudio" , img: "https://opengraph.githubassets.com/1/debpalash/VoiceStudio" },
+      { title: "80 Level: Valorant Hush", desc: "Spine 2D + After Effects animation breakdown", url: "https://80.lv/articles/how-valorant-s-hush-was-animated-using-spine-2d-after-effects" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2F80.lv%2Farticles%2Fhow-valorant-s-hush-was-animated-using-spine-2d-after-effects?w=800" },
+      { title: "Prompt Studio", desc: "Free AI prompts, nothing paid", url: "https://www.promptstudio.my.id/" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fwww.promptstudio.my.id%2F?w=800" },
+      { title: "NexaBot", desc: "AI generator", url: "https://nexabot.id" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fnexabot.id?w=800" },
+      { title: "3D House Prompt", desc: "AI 3D house showcase + prompt", url: "https://3d-house-prompt.tiiny.co" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2F3d-house-prompt.tiiny.co?w=800" },
+      { title: "ChatGPT Academics", desc: "12 months free ChatGPT Business for researchers", url: "https://chatgpt.com/academics" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fchatgpt.com%2Facademics?w=800" },
+      { title: "Humanizer ID", desc: "Indonesian text humanizer skill", url: "https://github.com/apissaj/humanizer-id" , img: "https://opengraph.githubassets.com/1/apissaj/humanizer-id" },
+      { title: "OhMyGame", desc: "Open-source AI game studio", url: "https://github.com/WhiteTowerAI/ohmygame" , img: "https://opengraph.githubassets.com/1/WhiteTowerAI/ohmygame" },
+      { title: "Woday", desc: "Calendar planner with AI suggestions", url: "https://woday.app" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fwoday.app?w=800" },
+      { title: "NotchOwl", desc: "Mac notch app", url: "https://notchowl.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fnotchowl.com?w=800" },
+      { title: "LumaBar", desc: "Smart dock for Windows with live widgets", url: "https://lumabar.xyz" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Flumabar.xyz?w=800" },
+      { title: "TryDesk", desc: "Free open-source remote desktop, no account", url: "https://trydesk.ai.id" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Ftrydesk.ai.id?w=800" },
+      { title: "Termixgo", desc: "AI coding assistants in one VPS terminal", url: "https://termixgo.99apps.id" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Ftermixgo.99apps.id?w=800" },
+      { title: "Josjis Panel", desc: "Lightweight VPS panel, 30MB RAM", url: "https://github.com/mroyyan/josjis" , img: "https://opengraph.githubassets.com/1/mroyyan/josjis" },
+      { title: "Coolify", desc: "Open-source self-hosted PaaS", url: "https://github.com/coollabsio/coolify" , img: "https://opengraph.githubassets.com/1/coollabsio/coolify" },
+      { title: "Cultiv", desc: "TikTok AI affiliate platform", url: "https://github.com/bhottu/cultiv-tiktok-ai-affiliate-platform" , img: "https://opengraph.githubassets.com/1/bhottu/cultiv-tiktok-ai-affiliate-platform" },
+      { title: "Bang Story", desc: "Open-source story app", url: "https://github.com/bangtutorial/bang-story" , img: "https://opengraph.githubassets.com/1/bangtutorial/bang-story" },
+      { title: "OpenCode Hop", desc: "OpenCode helper tool", url: "https://github.com/TkgJamuKeliling/opencode-hop" , img: "https://opengraph.githubassets.com/1/TkgJamuKeliling/opencode-hop" },
+      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos", img: "https://opengraph.githubassets.com/1/hirmiwin/kopipos" }
     ],
     prompts: [
       { title: "Arah Desain Logo dari Brief", tag: "Branding", text: "Act as a senior brand designer. Based on this brief: [paste the brief here], propose 3 distinct logo directions. For each direction give: the core concept in one sentence, the visual style, a typography suggestion, a color palette with hex codes, and one risk to avoid. Keep it practical for a small business — no generic corporate look." },
@@ -3184,11 +3188,11 @@ function listEd(k){
 }
 /* ---------- editor halaman Valuable Link (S.valuable.links / .prompts) ---------- */
 var VLF = {
-  links: [["title", "Judul"], ["desc", "Deskripsi singkat", "area"], ["url", "URL", "url"]],
+  links: [["title", "Judul"], ["desc", "Deskripsi singkat", "area"], ["url", "URL", "url"], ["img", "Gambar (URL)", "url"]],
   prompts: [["title", "Judul"], ["tag", "Tag / kategori (opsional)"], ["text", "Teks prompt", "area"]]
 };
 var VLBLANK = {
-  links: { title: "Link baru", desc: "", url: "https://" },
+  links: { title: "Link baru", desc: "", url: "https://", img: "" },
   prompts: { title: "Prompt baru", tag: "", text: "" }
 };
 function vCtl(sub, i, n){
