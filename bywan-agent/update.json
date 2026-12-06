@@ -1,0 +1,6 @@
+{
+  "version": "3.1.0",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v3.1.0/BywanAgent-Setup-3.1.0.exe",
+  "sha256": "b0aae3981a7cc1b626798a536d1508e99de1b0ad348160007f2a3abc90bab49e",
+  "notes": "Satu jendela: tab agent tertanam, daftar agent popup, token tiap agent di bawah namanya (diisi manual di Pengaturan). Terinstall di Programs. Login pakai email/kode sekali per tab."
+}
