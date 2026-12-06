@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v3.5.0/BywanAgent-Setup-3.5.0.exe",
   "sha256": "a7acd46649850e29072e795728f24be5ddff85f6f28234c086ca6ab5ca026a70",
   "notes": "Ikon B pixel, tombol ikon baru.",
-  "apk_version": "1.6.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v1.6.0/BywanAgent-1.6.0.apk",
-  "apk_sha256": "2405949e16a7442283eb9f390be60779e199402f23298a4f4e42579e070276d9"
+  "apk_version": "1.7.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v1.7.0/BywanAgent-1.7.0.apk",
+  "apk_sha256": "30ff652628a9ed62edb5140214c9fee11e3a11259df467c60e5918d880533136"
 }
