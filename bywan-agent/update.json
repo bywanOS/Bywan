@@ -2,5 +2,8 @@
   "version": "3.3.0",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v3.3.0/BywanAgent-Setup-3.3.0.exe",
   "sha256": "9474bb58030a1fd91ffc6c83be55fb324a36f6568336479540f057026b5268e9",
-  "notes": "Layar hitam saat daftar agent/Pengaturan dibuka diperbaiki: halaman tetap terlihat di samping panel. Gemini agent ke-7, token di bawah nama agent."
+  "notes": "Layar hitam saat daftar agent/Pengaturan dibuka diperbaiki: halaman tetap terlihat di samping panel. Gemini agent ke-7, token di bawah nama agent.",
+  "apk_version": "1.3.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v1.3.0/BywanAgent-1.3.0.apk",
+  "apk_sha256": "72788625da85e6daa05d3082c2188be557ef6e3e43f1500a7dccfb88c4085746"
 }
