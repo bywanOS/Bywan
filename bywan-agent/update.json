@@ -1,9 +1,9 @@
 {
-  "version": "3.6.0",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v3.6.0/BywanAgent-Setup-3.6.0.exe",
-  "sha256": "9d5c49ba67c5b779d69057d8f30882108be57cb485603ae2f1dc8c7bcec5a653",
-  "notes": "Notifikasi agent pop-out dan dot.",
-  "apk_version": "2.0.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.0.0/BywanAgent-2.0.0.apk",
-  "apk_sha256": "ff1be6a46d087f384d3b6b77c2846d20b92c2eb9c490df19334882a6b6734670"
+  "version": "3.7.0",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v3.7.0/BywanAgent-Setup-3.7.0.exe",
+  "sha256": "d8086dcbb1e88e2fcd950cb4d969960493770981b461bedcfa84f49513754d17",
+  "notes": "Tambah akun AI custom.",
+  "apk_version": "2.1.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.1.0/BywanAgent-2.1.0.apk",
+  "apk_sha256": "3644eba1912d2d589ea417705e1a4209a4077669d63147f2b81fe5140becf897"
 }
