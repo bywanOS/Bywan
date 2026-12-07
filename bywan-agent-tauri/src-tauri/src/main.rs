@@ -123,7 +123,7 @@ impl Default for Persisted {
             legacy_roster: false,
             account_names: HashMap::new(),
             account_avatars: HashMap::new(),
-            account_auto_avatars: HashMap::new(),
+            account_auto_avatars: HashMap::new(),            auto_avatar_epoch: 1,
             talk_url: default_talk_url(),
             talk_anon_key: String::new(),
         }
