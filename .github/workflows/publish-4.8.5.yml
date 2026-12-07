@@ -1,0 +1,17 @@
+name: Publish Bywan Agent 4.8.5
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BywanAgent-Setup-4.8.5
+          run-id: 47836177042
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v4.8.5 BywanAgent-Setup-4.8.5.exe BywanAgent-Setup-4.8.5.exe.sha256 --repo bywanOS/Bywan --title "Bywan Agent 4.8.5" --notes "Talk UI rapi tema autosync" --latest
