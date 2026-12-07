@@ -11,11 +11,11 @@ jobs:
       - name: Download installer artifact
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 47801903190 --repo bywanOS/Bywan --name BywanAgent-Windows --dir dist
+        run: gh run download 47801903190 --repo bywanOS/Bywan --name BywanAgent-Setup-4.7.0 --dir dist
       - name: Publish release v4.7.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la dist
-          cat dist/BywanAgent-Setup-4.7.0.exe.sha256
+          cd dist && sha256sum BywanAgent-Setup-4.7.0.exe | tee BywanAgent-Setup-4.7.0.exe.sha256 && cd ..
           gh release create v4.7.0 dist/BywanAgent-Setup-4.7.0.exe dist/BywanAgent-Setup-4.7.0.exe.sha256 --repo bywanOS/Bywan --target 3d5b4f4d63983cadb11926948141bfb790d1a40f --title "Bywan Agent 4.7.0" --notes "Ikon tombol Grup dicabut" --latest
