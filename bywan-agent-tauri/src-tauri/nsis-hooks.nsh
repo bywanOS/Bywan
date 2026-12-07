@@ -10,6 +10,13 @@
 
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Bywan Agent"
+  ; WAJIB: template Tauri menjalankan "SetOutPath $INSTDIR" SEBELUM
+  ; hook ini, jadi mengubah $INSTDIR saja tidak memindahkan tujuan
+  ; salin file (run5: exe mendarat di default $LOCALAPPDATA\Bywan
+  ; Agent). SetOutPath ulang di sini mengarahkan File berikutnya,
+  ; WriteUninstaller, shortcut, dan registry ke folder Programs.
+  CreateDirectory "$INSTDIR"
+  SetOutPath "$INSTDIR"
   ; Tutup app lama kalau sedang jalan (update dari dalam app: updater
   ; Electron menjalankan installer /S lalu app lama keluar sendiri;
   ; taskkill memastikan file exe tidak terkunci saat ditimpa).
