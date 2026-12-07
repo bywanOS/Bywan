@@ -2,8 +2,8 @@
   "version": "4.5.0",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.5.0/BywanAgent-Setup-4.5.0.exe",
   "sha256": "db2f8d7ad17f89b0db9ff42edf4bf6d415a31d058c11a6d0086243844ccce382",
-  "notes": "Avatar auto, ikon resmi.",
-  "apk_version": "2.10.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.10.0/BywanAgent-2.10.0.apk",
-  "apk_sha256": "ea8cfed26318a524cff0321c2572699ba53e65f1c359950ea21c643ebf0c132d"
+  "notes": "Bywan Talk Nebula",
+  "apk_version": "2.11.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.11.0/BywanAgent-2.11.0.apk",
+  "apk_sha256": "8888fb71e82de1d346f52d33c2e1fc3e1ead67378a23d60c819049383d51e9b2"
 }
