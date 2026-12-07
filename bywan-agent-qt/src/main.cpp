@@ -595,9 +595,9 @@ private:
                           {"shortRole", a.shortRole}, {"url", a.url}, {"service", a.service},
                           {"custom", a.custom}, {"created", views_.contains(a.id)},
                           {"unread", unread.contains(a.id)}};
-            o["manualAvatar"] = avatars.contains(a.id) ? avatars[a.id] : QJsonValue::Null;
+            o["manualAvatar"] = avatars.contains(a.id) ? QJsonValue(avatars[a.id]) : QJsonValue(QJsonValue::Null);
             o["autoAvatar"] = autoAvatars.contains(a.id)
-                                  ? autoAvatars[a.id].toObject()["data_url"] : QJsonValue::Null;
+                                  ? QJsonValue(autoAvatars[a.id].toObject()["data_url"]) : QJsonValue(QJsonValue::Null);
             o["avatar"] = avatars.contains(a.id) ? avatars[a.id] : o["autoAvatar"];
             accountsJson.append(o);
         }
