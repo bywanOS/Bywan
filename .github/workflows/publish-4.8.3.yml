@@ -1,0 +1,25 @@
+name: Publish Bywan Agent 4.8.3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BywanAgent-Setup-4.8.3
+          path: dist
+          github-token: ${{ github.token }}
+          run-id: 47811360425
+      - name: Publish release v4.8.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create v4.8.3 dist/* --repo "$GITHUB_REPOSITORY" --title "Bywan Agent 4.8.3" --notes "Login Talk fix tema autosync" --latest
