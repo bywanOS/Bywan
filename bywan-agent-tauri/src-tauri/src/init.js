@@ -115,7 +115,8 @@
     lastTitleCheckAt = nowMs;
     if (restoring || document.title.startsWith(NOTIFY)
         || document.title.startsWith(SHORTCUT)
-        || document.title.startsWith(AVATAR)) return;
+        || document.title.startsWith(AVATAR)
+        || document.title.startsWith('__BYWAN_LINK__')) return;
     const badge = parseTitleBadge(document.title);
     if (badge.count > lastCount || (badge.marked && !lastMarked)) {
       signal(NOTIFY, { kind: 'badge', count: badge.count, marked: badge.marked });
@@ -546,6 +547,82 @@
       if (!document.hidden) scheduleAvatarCheck(1000);
     });
   }
+
+
+  // --- Menu konteks link (klik kanan) ----------------------------------
+  // Link http/https: menu sendiri Buka di browser eksternal / Buka
+  // di app / Salin link. Aksi dikirim sinyal judul ke Rust; salin
+  // dikerjakan di halaman. Ctrl/Cmd+klik link = browser eksternal.
+  const LINK = '__BYWAN_LINK__';
+  let linkMenu = null;
+  const closeLinkMenu = () => { if (linkMenu) { linkMenu.remove(); linkMenu = null; } };
+  const linkOf = (event) => {
+    const a = event.target && event.target.closest
+      ? event.target.closest('a[href]') : null;
+    if (!a) return null;
+    try {
+      const url = new URL(a.href, location.href);
+      return /^https?:$/.test(url.protocol) ? url.href : null;
+    } catch (e) { return null; }
+  };
+  document.addEventListener('contextmenu', (event) => {
+    const url = linkOf(event);
+    closeLinkMenu();
+    if (!url) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    menu.style.cssText = 'position:fixed;z-index:2147483647;min-width:240px;'
+      + 'background:#111;color:#fff;border:1px solid #333;'
+      + 'box-shadow:0 12px 32px rgba(0,0,0,.45);padding:6px;'
+      + 'font:14px system-ui,sans-serif';
+    const head = document.createElement('div');
+    head.textContent = url;
+    head.style.cssText = 'padding:6px 10px;color:#aaa;font-size:12px;'
+      + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px';
+    menu.append(head);
+    const item = (label, action) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.style.cssText = 'display:block;width:100%;text-align:left;'
+        + 'background:none;border:0;color:#fff;padding:10px;cursor:pointer;'
+        + 'font:inherit';
+      btn.addEventListener('mouseenter', () => { btn.style.background = '#e10600'; });
+      btn.addEventListener('mouseleave', () => { btn.style.background = 'none'; });
+      btn.addEventListener('click', () => {
+        closeLinkMenu();
+        if (action === 'copy') {
+          if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+        } else {
+          signal(LINK, { action, url });
+        }
+      });
+      menu.append(btn);
+    };
+    item('Buka di browser eksternal', 'external');
+    item('Buka di app', 'inapp');
+    item('Salin link', 'copy');
+    document.documentElement.append(menu);
+    const rect = menu.getBoundingClientRect();
+    menu.style.left = Math.min(event.clientX, innerWidth - rect.width - 8) + 'px';
+    menu.style.top = Math.min(event.clientY, innerHeight - rect.height - 8) + 'px';
+    linkMenu = menu;
+  }, true);
+  document.addEventListener('click', (event) => {
+    if (linkMenu && !linkMenu.contains(event.target)) closeLinkMenu();
+    const url = (event.ctrlKey || event.metaKey) ? linkOf(event) : null;
+    if (url) {
+      event.preventDefault();
+      event.stopPropagation();
+      signal(LINK, { action: 'external', url });
+    }
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeLinkMenu();
+  }, true);
+  window.addEventListener('scroll', closeLinkMenu, true);
 
   // Shortcut app: Ctrl+1..9 tab, Ctrl+, Pengaturan, Ctrl +/-/0 zoom.
   window.addEventListener('keydown', (event) => {
