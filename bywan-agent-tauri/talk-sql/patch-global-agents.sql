@@ -56,7 +56,7 @@ begin
   select owner_id into v_owner from public.rooms where id = p_room_id;
   if v_owner is null then return 0; end if;
   with canonical as (
-    select distinct on (m.token_hash)
+    select distinct on (lower(btrim(m.name)))
       m.name, m.division, m.role, m.token_hash, m.token_prefix,
       m.avatar_url, m.is_active, m.status, m.status_note, m.last_seen_at
     from public.members m
@@ -65,7 +65,7 @@ begin
       and m.kind = 'agent'
       and m.token_hash is not null
       and m.room_id <> p_room_id
-    order by m.token_hash, m.is_active desc, m.created_at asc
+    order by lower(btrim(m.name)), m.is_active desc, m.last_seen_at desc nulls last, m.created_at asc
   ), inserted as (
     insert into public.members (
       room_id, name, kind, division, role, token_hash, token_prefix,
@@ -78,6 +78,7 @@ begin
       select 1 from public.members x
       where x.room_id = p_room_id
         and lower(btrim(x.name)) = lower(btrim(c.name)))
+    on conflict do nothing
     returning 1
   )
   select count(*) into v_count from inserted;
@@ -209,13 +210,13 @@ begin
   select c.name, c.division, c.role, c.avatar_url, c.is_active,
          coalesce(here.invite_status, 'none')
   from (
-    select distinct on (m.token_hash)
+    select distinct on (lower(btrim(m.name)))
       m.name, m.division, m.role, m.avatar_url, m.is_active, m.token_hash
     from public.members m
     join public.rooms r on r.id = m.room_id
     where r.owner_id = auth.uid()
       and m.kind = 'agent' and m.token_hash is not null
-    order by m.token_hash, m.is_active desc, m.created_at asc
+    order by lower(btrim(m.name)), m.is_active desc, m.last_seen_at desc nulls last, m.created_at asc
   ) c
   left join public.members here
     on here.room_id = p_room_id and here.token_hash = c.token_hash
@@ -256,7 +257,7 @@ begin
       using errcode = '22023';
   end if;
   select * into v_existing from public.members
-  where room_id = p_room_id and token_hash = v_src.token_hash limit 1;
+  where room_id = p_room_id and (token_hash = v_src.token_hash or lower(btrim(name)) = lower(btrim(v_src.name))) limit 1;
   if found then
     return jsonb_build_object('ok', true, 'name', v_src.name,
       'room_status', v_existing.invite_status, 'already', true);
@@ -267,7 +268,8 @@ begin
   values (p_room_id, v_src.name, 'agent', v_src.division, v_src.role,
     v_src.token_hash, v_src.token_prefix, v_src.avatar_url,
     v_src.is_active, 'invited', v_src.status, v_src.status_note,
-    v_src.last_seen_at);
+    v_src.last_seen_at)
+  on conflict do nothing;
   return jsonb_build_object('ok', true, 'name', v_src.name,
     'room_status', 'invited', 'already', false);
 end;
