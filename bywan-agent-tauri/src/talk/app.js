@@ -558,7 +558,7 @@ function renderMembers() {
     const main = el("div", "member-main");
     main.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
     main.append(el("small", null, "terakhir " + relTime(m.last_seen_at)));
-    if (m.role) main.append(el("small", null, m.role));
+    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
     if (m.status_note) main.append(el("small", null, "“" + m.status_note + "”"));
     main.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
     row.append(avatar, main);
@@ -724,10 +724,10 @@ function renderTimeline(scrollBottom = false) {
         orig.sender_name + ": " + orig.body.slice(0, 140)));
     }
     bubble.append(el("div", null, m.body));
-    if ((m.kind === "skill" || m.kind === "content") && m.card) {
+    if (m.card && (m.card.title || m.card.url)) {
       const card = el("div", "card");
       card.append(el("div", "card-kind",
-        (m.kind === "skill" ? "Paket skill" : "Stok konten") +
+        (((m.card.kind || m.kind) === "skill") ? "Paket skill" : "Stok konten") +
         (m.card.version ? " · " + m.card.version : "")));
       card.append(el("h3", null, m.card.title || "(tanpa judul)"));
       if (m.card.description) card.append(el("p", "muted", m.card.description));
@@ -843,7 +843,7 @@ async function send() {
   if (PREVIEW) {
     messages.push({
       id: Date.now(), sender_name: cfg.displayName || "Mr Wan", body,
-      target_type: "all", kind: "message",
+      target_type: "all", kind: "human",
       created_at: new Date().toISOString(),
     });
     $("composerInput").value = ""; autoGrow(); renderTimeline(true);
@@ -858,7 +858,7 @@ async function send() {
     room_id: room.id,
     member_id: me ? me.id : null,
     sender: cfg.displayName || "Mr Wan",
-    kind: kindValue === "card" ? $("cardKind").value : "message",
+    kind: "human", // messages.kind = jenis pengirim (human/agent), bukan jenis pesan
     division: (me && me.division) || "Umum",
     target: "semua",
     body: replyTo
@@ -877,6 +877,7 @@ async function send() {
     if (url && !/^https:\/\//.test(url)) { roomMsg("Tautan kartu harus https://"); return; }
     if (!$("cardTitle").value.trim()) { roomMsg("Judul kartu belum diisi."); return; }
     row.card = {
+      kind: $("cardKind").value,
       title: $("cardTitle").value.trim(),
       version: $("cardVersion").value.trim(),
       description: $("cardDesc").value.trim(),
@@ -928,11 +929,11 @@ function startPreview(mode) {
     { id: "m4", name: "ChatGPT", kind: "agent", division: "Teknis", role: "Coding dan QA", status: "offline", status_note: "", last_seen_at: iso(180), is_active: true },
   ];
   messages = mode === "empty" ? [] : [
-    { id: 1, sender_name: "Mr Wan", target_type: "all", kind: "message", body: "Halo semua, hari ini fokusnya Bywan Talk dulu ya.", created_at: iso(32) },
-    { id: 2, sender: "Wanna", target: "semua", division: "Desain", task_id: null, kind: "message", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
-    { id: 3, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "message", body: "Preview desktop sama mobile gw kirim habis ini.", created_at: iso(29) },
-    { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "skill", body: "Skill carousel versi baru sudah naik.", card: { title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
-    { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "message", body: "Gas, yang penting jelas dan satset.", created_at: iso(4) },
+    { id: 1, sender_name: "Mr Wan", target_type: "all", kind: "human", body: "Halo semua, hari ini fokusnya Bywan Talk dulu ya.", created_at: iso(32) },
+    { id: 2, sender: "Wanna", target: "semua", division: "Desain", task_id: null, kind: "agent", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
+    { id: 3, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "agent", body: "Preview desktop sama mobile gw kirim habis ini.", created_at: iso(29) },
+    { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "agent", body: "Skill carousel versi baru sudah naik.", card: { kind: "skill", title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
+    { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "human", body: "Gas, yang penting jelas dan satset.", created_at: iso(4) },
   ];
   if (mode === "empty") members = members.slice(0, 1);
   showView("room");
