@@ -366,12 +366,44 @@ async function loadMembers() {
   renderRoomMeta();
 }
 
+// Pesan bisa datang dalam dua bentuk: bentuk UI/schema lokal
+// (sender_name, target_type/target_name/target_division) dan bentuk
+// RPC live (sender, target, division, task_id). Normalkan ke bentuk
+// UI supaya timeline/avatar/search tidak bergantung sumbernya.
+function normalizeMessage(m) {
+  if (!m || typeof m !== "object") return m;
+  m.sender_name = m.sender_name || m.sender || "?";
+  m.body = m.body || "";
+  if (typeof m.card === "string") {
+    try { m.card = JSON.parse(m.card); } catch { m.card = null; }
+  }
+  const rawTarget = typeof m.target === "string" ? m.target.trim() : "";
+  if (!m.target_type) {
+    if (!rawTarget || /^(semua|all|@semua)$/i.test(rawTarget)) {
+      m.target_type = "all";
+    } else if (/^divisi[:\s]/i.test(rawTarget)) {
+      m.target_type = "division";
+      m.target_division = rawTarget.replace(/^divisi[:\s]+/i, "") || m.division || null;
+    } else {
+      m.target_type = "member";
+      m.target_name = rawTarget.replace(/^@/, "");
+    }
+  }
+  if (m.target_type === "member" && !m.target_name && rawTarget) {
+    m.target_name = rawTarget.replace(/^@/, "");
+  }
+  if (m.target_type === "division" && !m.target_division) {
+    m.target_division = m.division || null;
+  }
+  return m;
+}
+
 async function loadMessages() {
   const { data, error } = await supabase.from("messages")
     .select("*").eq("room_id", room.id)
     .order("id", { ascending: false }).limit(200);
   if (error) { roomMsg("Gagal memuat pesan: " + error.message); return; }
-  messages = data.reverse();
+  messages = data.reverse().map(normalizeMessage);
   renderTimeline(true);
 }
 
@@ -390,10 +422,11 @@ function subscribe() {
     .on("postgres_changes",
       { event: "INSERT", schema: "public", table: "messages", filter: `room_id=eq.${room.id}` },
       (payload) => {
-        if (!messages.some((m) => m.id === payload.new.id)) {
-          messages.push(payload.new);
+        const incoming = normalizeMessage(payload.new);
+        if (!messages.some((m) => m.id === incoming.id)) {
+          messages.push(incoming);
           renderTimeline(true);
-          if (payload.new.sender_name !== cfg.displayName &&
+          if (incoming.sender_name !== cfg.displayName &&
               (document.hidden || !document.hasFocus())) {
             setUnread(unread + 1);
           }
@@ -562,6 +595,7 @@ function renderTimeline(scrollBottom = false) {
   const q = $("searchInput").value.trim().toLowerCase();
   const byId = new Map(messages.map((m) => [m.id, m]));
   wrap.replaceChildren();
+  messages.forEach(normalizeMessage);
   const shown = messages.filter((m) =>
     !q || m.body.toLowerCase().includes(q) || m.sender_name.toLowerCase().includes(q));
   if (!shown.length) {
@@ -757,6 +791,7 @@ async function send() {
   $("sendBtn").disabled = false;
   if (error) { roomMsg("Gagal kirim: " + error.message); return; }
   roomMsg("");
+  normalizeMessage(data);
   if (!messages.some((m) => m.id === data.id)) messages.push(data);
   $("composerInput").value = ""; autoGrow();
   replyTo = null; $("replyBar").hidden = true;
@@ -797,7 +832,7 @@ function startPreview(mode) {
   ];
   messages = mode === "empty" ? [] : [
     { id: 1, sender_name: "Mr Wan", target_type: "all", kind: "message", body: "Halo semua, hari ini fokusnya Bywan Talk dulu ya.", created_at: iso(32) },
-    { id: 2, sender_name: "Wanna", target_type: "all", kind: "message", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
+    { id: 2, sender: "Wanna", target: "semua", division: "Desain", task_id: null, kind: "message", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
     { id: 3, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "message", body: "Preview desktop sama mobile gw kirim habis ini.", created_at: iso(29) },
     { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "skill", body: "Skill carousel versi baru sudah naik.", card: { title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
     { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "message", body: "Gas, yang penting jelas dan satset.", created_at: iso(4) },
