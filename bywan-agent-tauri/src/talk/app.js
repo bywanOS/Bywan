@@ -169,7 +169,7 @@ function applyFragmentConfig() {
       const j = JSON.parse(atob(b64[1].replace(/-/g, "+").replace(/_/g, "/")));
       const u = (j.url || "").trim().replace(/\/$/, "");
       if (u && !/^https:\/\/.+\.supabase\.co$/.test(u)) { setupMsg("Link setup tidak valid."); return; }
-      cfg = { url: u || cfg.url || "", anonKey: (j.anonKey || j.key || "").trim() || cfg.anonKey || "", displayName: cfg.displayName || "Mr Wan" };
+      cfg = { url: u || cfg.url || "", anonKey: (j.anonKey || j.key || "").trim() || cfg.anonKey || "", displayName: cfg.displayName || "Mr Wan", lastRoomId: cfg.lastRoomId || "" };
       saveCfg();
       const ts = themeIndex(j.themeStyle ?? j.style, THEME_STYLES,
         THEME_STYLES.map(([, label]) => label));
@@ -224,6 +224,7 @@ function applyFragmentConfig() {
     url: url || cfg.url || "",
     anonKey: anonKey || cfg.anonKey || "",
     displayName: displayName || cfg.displayName || "Mr Wan",
+    lastRoomId: cfg.lastRoomId || "",
   };
   saveCfg();
 }
@@ -448,10 +449,30 @@ async function enterRooms() {
   if (!rooms.length) { showView("empty"); $("firstRoomName").focus(); return; }
   showView("room");
   renderRoomList();
-  await openRoom(rooms[0].id);
+  // Ruang yang dibuka: terakhir dipakai; kalau belum ada / sudah
+  // hilang, ruang dengan agent terbanyak. JANGAN rooms[0]: ruang
+  // kosong lama (sisa percobaan) bisa jadi yang tertua, lalu Talk
+  // kelihatan seperti agent-nya tidak tersimpan padahal agent ada
+  // di ruang lain.
+  let pick = rooms.find((r) => r.id === cfg.lastRoomId);
+  if (!pick) {
+    const { data: ms } = await supabase.from("members")
+      .select("room_id,kind").eq("kind", "agent");
+    const count = {};
+    for (const m of ms || []) count[m.room_id] = (count[m.room_id] || 0) + 1;
+    pick = [...rooms].sort((a, b) =>
+      (count[b.id] || 0) - (count[a.id] || 0))[0];
+  }
+  await openRoom(pick.id);
 }
 
 async function createRoom(name) {
+  // Nama sama = ruang yang sama, pakai lagi. Tanpa ini tiap
+  // "buat ruang" melahirkan ruang kosong baru dan agent di ruang
+  // lama kelihatan hilang.
+  const existing = rooms.find((r) =>
+    r.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (existing) { showView("room"); renderRoomList(); await openRoom(existing.id); return existing; }
   const { data, error } = await supabase.from("rooms")
     .insert({ name }).select().single();
   if (error) throw new Error("Gagal buat ruang: " + error.message);
@@ -504,6 +525,7 @@ $("createRoomBtn").onclick = async () => {
 async function openRoom(roomId) {
   room = rooms.find((r) => r.id === roomId);
   if (!room) return;
+  cfg.lastRoomId = room.id; saveCfg();
   renderRoomList();
   $("roomTitle").textContent = room.name;
   replyTo = null; $("replyBar").hidden = true;
@@ -1195,7 +1217,7 @@ function emptyState(q) {
   if (!agents.length) {
     box.append(el("h3", null, "Ruangnya jadi. Sekarang tambah agent"),
       el("p", null, "Agent pertama dapat token buat bridge-nya. " +
-        "Setelah itu broadcast pertamamu ke @Semua langsung nyampe ke mereka."));
+        "Setelah itu pesan pertamamu ke @Semua langsung nyampe ke mereka."));
     const row = el("div", "row");
     const add = el("button", "primary", "Tambah agent pertama");
     add.type = "button";
@@ -1205,18 +1227,8 @@ function emptyState(q) {
     return box;
   }
   box.append(el("h3", null, "Belum ada pesan"),
-    el("p", null, "Broadcast pertamamu ke @Semua mulai dari composer di bawah. " +
-      "Agent membalas di jadwal ceknya masing-masing."));
-  const row = el("div", "row");
-  const example = el("button", "ghost", "Isi contoh broadcast");
-  example.type = "button";
-  example.onclick = () => {
-    targetValue = "all"; renderTargets();
-    $("composerInput").value = "Halo semua, cek tugas masing-masing ya.";
-    autoGrow(); $("composerInput").focus();
-  };
-  row.append(example);
-  box.append(row);
+    el("p", null, "Kirim pesan ke @Semua, per divisi, atau per agent " +
+      "dari kotak pesan di bawah. Agent membalas di jadwal ceknya masing-masing."));
   return box;
 }
 
