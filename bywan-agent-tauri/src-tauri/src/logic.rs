@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.5.0";
+pub const VERSION: &str = "4.6.0";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -14,6 +14,15 @@ pub const INSTALL_DIR_SUFFIX: &str = "Programs\\Bywan Agent";
 pub const EXE_NAME: &str = "Bywan Agent.exe";
 /// Argumen silent yang dipakai updater Electron sekarang dan updater Tauri.
 pub const SILENT_ARG: &str = "/S";
+/// Agent bawaan Bywan Talk (ruang grup realtime), selalu urutan pertama.
+/// Grup lama (panel snapshot Space) tetap ada sesudahnya selama transisi.
+pub const TALK_ID: &str = "talk";
+pub const TALK_PAGE_URL: &str = "https://bywan.my.id/bywan-talk/";
+/// Prefill Project URL Supabase Mr Wan saja (bukan rahasia). Anon/
+/// publishable key TIDAK di-hardcode: diisi sekali di Pengaturan,
+/// tersimpan di state, tampil ter-mask. Pengguna lain mengganti
+/// URL+key dengan proyek Supabase mereka sendiri.
+pub const DEFAULT_TALK_SUPABASE_URL: &str = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
 /// Keputusan popup/navigasi berdasarkan skema URL.
 /// - InApp: http/https/about/blob dibuka di popup dalam app dengan
@@ -78,10 +87,28 @@ fn account(
     }
 }
 
-/// Roster bawaan instalasi baru (generik): satu Muse + Crosswalk.
-/// Layanan lain ditambah sendiri lewat tombol + (preset).
+/// Agent Grup/Talk bawaan: halaman Bywan Talk ter-host, profil
+/// WebView2 sendiri "talk" (sesi login pemilik Talk terpisah dari
+/// semua agent lain). URL halaman tetap; config Supabase diteruskan
+/// sekali lewat fragment saat webview dibuat/config berubah
+/// (talk_launch_url), tidak pernah jadi bagian URL tersimpan.
+pub fn talk_account() -> Account {
+    account(
+        TALK_ID,
+        "Grup / Talk",
+        "Ruang grup agent realtime",
+        "Ruang grup",
+        TALK_PAGE_URL,
+        "talk",
+        "talk",
+    )
+}
+
+/// Roster bawaan instalasi baru: Grup/Talk pertama, lalu satu Muse +
+/// Crosswalk generik. Layanan lain ditambah sendiri lewat tombol +.
 pub fn fresh_builtin_accounts() -> Vec<Account> {
     vec![
+        talk_account(),
         account(
             "muse",
             "Muse",
@@ -106,8 +133,11 @@ pub fn fresh_builtin_accounts() -> Vec<Account> {
 /// Roster bawaan pengguna lama (state file sudah ada sebelum v4.1.0):
 /// dipertahankan persis — id, nama, peran, URL, dan folder sesi tidak
 /// disentuh migrasi. Grup+Wanna berbagi profil "wanna" seperti semula.
+/// Satu-satunya tambahan v4.6.0: Grup/Talk di urutan pertama; Grup lama
+/// tetap ada sesudahnya selama masa transisi.
 pub fn legacy_builtin_accounts() -> Vec<Account> {
     vec![
+        talk_account(),
         account(
             "grup",
             "Grup",
@@ -223,6 +253,11 @@ pub fn sanitize_builtin_ids(value: &[String], legacy: bool) -> Vec<String> {
             fresh_builtin_ids()
         }
     } else {
+        // Migrasi v4.6.0: roster tersimpan dari versi lama belum punya
+        // "talk"; sisipkan di urutan pertama, urutan/sesi lain persis.
+        // Talk bawaan tidak bisa dihapus dari UI, jadi selalu hadir.
+        out.retain(|id| id != TALK_ID);
+        out.insert(0, TALK_ID.to_string());
         out
     }
 }
@@ -874,7 +909,7 @@ fn has_scheme(raw: &str) -> bool {
 pub fn sanitize_service(value: &str) -> String {
     match value {
         "muse" | "claude" | "chatgpt" | "gemini" | "whatsapp" | "crosswalk" | "perplexity"
-        | "grok" => value.to_string(),
+        | "grok" | "talk" => value.to_string(),
         _ => "custom".into(),
     }
 }
@@ -888,6 +923,14 @@ pub fn service_for_url(url: &str) -> String {
                 .map(|h| h.trim_start_matches("www.").to_string())
         })
         .unwrap_or_default();
+    if host == "bywan.my.id" {
+        let path = url::Url::parse(url)
+            .map(|u| u.path().to_string())
+            .unwrap_or_default();
+        if path.starts_with("/bywan-talk") {
+            return "talk".into();
+        }
+    }
     match host.as_str() {
         "muse.ai" => "muse",
         "claude.ai" => "claude",
@@ -972,6 +1015,99 @@ pub fn shortcut_hint(count: usize) -> String {
     }
     hint += " Login tiap tab sekali, sesi tersimpan di laptop ini.";
     hint
+}
+
+// --- Bywan Talk config --------------------------------------------------
+//
+// Project URL + anon/publishable key Supabase disimpan di state app
+// (Pengaturan -> Bywan Talk), tidak di-hardcode. Key hanya pernah
+// keluar dari proses utama sebagai fragment sekali pakai ke halaman
+// Talk (talk_launch_url); halaman menyimpannya di localStorage profil
+// "talk" lalu menghapus fragment dari URL. Public state ke shell hanya
+// membawa bentuk ter-mask (mask_talk_key), tidak pernah key mentah.
+
+/// Validasi config Talk: URL harus https://<ref>.supabase.co, key
+/// anon/publishable non-kosong tanpa spasi. service_role/secret key
+/// ditolak tegas: itu kredensial admin, tidak pernah masuk aplikasi.
+pub fn validate_talk_config(url: &str, anon_key: &str) -> Result<(String, String), String> {
+    let clean_url = url.trim().trim_end_matches('/').to_string();
+    let parsed = url::Url::parse(&clean_url)
+        .map_err(|_| "Project URL harus bentuk https://xxxx.supabase.co".to_string())?;
+    let host_ok = parsed
+        .host_str()
+        .is_some_and(|h| h.ends_with(".supabase.co") && h.len() > ".supabase.co".len());
+    if parsed.scheme() != "https" || !host_ok || parsed.path() != "/" {
+        return Err("Project URL harus bentuk https://xxxx.supabase.co".into());
+    }
+    let key = anon_key.trim().to_string();
+    if key.is_empty() {
+        return Err("Anon/publishable key belum diisi.".into());
+    }
+    if key.chars().any(|c| c.is_whitespace()) || key.len() > 512 {
+        return Err("Anon/publishable key tidak terbaca.".into());
+    }
+    if key.starts_with("sb_secret_") || key.contains("service_role") {
+        return Err("Itu secret/service_role key. Pakai anon/publishable key saja.".into());
+    }
+    Ok((clean_url, key))
+}
+
+/// Bentuk tampil key di Pengaturan: ter-mask, hanya 4 karakter
+/// terakhir untuk memastikan key mana yang tersimpan.
+pub fn mask_talk_key(anon_key: &str) -> String {
+    let key = anon_key.trim();
+    if key.is_empty() {
+        return String::new();
+    }
+    let tail: String = key
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    format!("••••••••{tail}")
+}
+
+fn base64_url_encode(bytes: &[u8]) -> String {
+    base64_encode(bytes)
+        .replace('+', "-")
+        .replace('/', "_")
+        .trim_end_matches('=')
+        .to_string()
+}
+
+/// URL muat tab Talk. Config lengkap -> fragment sekali pakai
+/// `#bywan-talk-config=<base64url JSON {url, anonKey}>`; halaman Talk
+/// membacanya sekali, menyimpan ke localStorage profilnya, lalu
+/// menghapus fragment (history.replaceState) jadi reload/riwayat
+/// tidak membawa key. Config belum lengkap -> halaman polos, yang
+/// menampilkan form setup-nya sendiri.
+pub fn talk_launch_url(supabase_url: &str, anon_key: &str) -> String {
+    match validate_talk_config(supabase_url, anon_key) {
+        Ok((url, key)) => {
+            let payload = serde_json::json!({ "url": url, "anonKey": key }).to_string();
+            format!(
+                "{TALK_PAGE_URL}#bywan-talk-config={}",
+                base64_url_encode(payload.as_bytes())
+            )
+        }
+        Err(_) => TALK_PAGE_URL.to_string(),
+    }
+}
+
+/// URL yang boleh masuk riwayat navigasi shell: fragment config Talk
+/// tidak pernah disimpan di riwayat (key tidak ikut tercatat).
+pub fn history_url(account_id: &str, url: &str) -> String {
+    if account_id == TALK_ID {
+        match url.split_once('#') {
+            Some((base, _)) => base.to_string(),
+            None => url.to_string(),
+        }
+    } else {
+        url.to_string()
+    }
 }
 
 // --- Tema ---------------------------------------------------------------
@@ -1096,7 +1232,13 @@ pub const THEMES: &[Theme] = &[
 /// Lapis gaya tema: bentuk panel/sudut/blur/huruf, terpisah dari lapis
 /// warna (THEMES). Kombinasi gaya x warna bebas; ganti satu lapis tidak
 /// mereset lapis lain karena keduanya field persisten terpisah.
-pub const THEME_STYLES: [&str; 4] = ["Bywan", "Rounded", "Liquid Glass", "Android Modern"];
+pub const THEME_STYLES: [&str; 5] = [
+    "Bywan",
+    "Rounded",
+    "Liquid Glass",
+    "Android Modern",
+    "Nebula",
+];
 
 pub fn sanitize_theme_style(value: i64) -> usize {
     if value >= 0 && (value as usize) < THEME_STYLES.len() {
@@ -1455,8 +1597,12 @@ mod tests {
     #[test]
     fn roster_grup_wanna_satu_profil_lainnya_terpisah() {
         let accounts = legacy_builtin_accounts();
-        assert_eq!(accounts.len(), 8);
-        assert_eq!(accounts[0].profile, accounts[1].profile);
+        // v4.6.0: Talk pertama (profil sendiri), Grup lama tetap ada.
+        assert_eq!(accounts.len(), 9);
+        assert_eq!(accounts[0].id, "talk");
+        assert_eq!(accounts[0].profile, "talk");
+        assert_eq!(accounts[1].id, "grup");
+        assert_eq!(accounts[1].profile, accounts[2].profile);
         let mut profiles: Vec<&str> = accounts[1..].iter().map(|a| a.profile.as_str()).collect();
         profiles.sort();
         profiles.dedup();
@@ -1498,11 +1644,11 @@ mod tests {
         let names = std::collections::HashMap::new();
         assert_eq!(
             merge_accounts(&legacy_builtin_ids(), true, &names, &records).len(),
-            9
+            10
         );
         assert_eq!(
             merge_accounts(&fresh_builtin_ids(), false, &names, &records).len(),
-            3
+            4
         );
     }
 
@@ -1515,14 +1661,23 @@ mod tests {
     }
 
     #[test]
-    fn gaya_tema_empat_dan_terpisah_dari_warna() {
+    fn gaya_tema_lima_dan_terpisah_dari_warna() {
+        // Nebula ditambah di akhir (indeks 4): indeks gaya lama tidak
+        // bergeser, pilihan tersimpan pengguna lama tetap sama.
         assert_eq!(
             THEME_STYLES,
-            ["Bywan", "Rounded", "Liquid Glass", "Android Modern"]
+            [
+                "Bywan",
+                "Rounded",
+                "Liquid Glass",
+                "Android Modern",
+                "Nebula"
+            ]
         );
         assert_eq!(sanitize_theme_style(0), 0);
         assert_eq!(sanitize_theme_style(3), 3);
-        assert_eq!(sanitize_theme_style(4), 0);
+        assert_eq!(sanitize_theme_style(4), 4);
+        assert_eq!(sanitize_theme_style(5), 0);
         assert_eq!(sanitize_theme_style(-1), 0);
         // Lapis warna tetap 10 dan tidak ikut berubah oleh gaya.
         assert_eq!(THEMES.len(), 10);
@@ -1579,15 +1734,21 @@ mod tests {
     }
 
     #[test]
-    fn roster_baru_hanya_muse_dan_crosswalk_generik() {
+    fn roster_baru_talk_muse_dan_crosswalk_generik() {
         let accounts = fresh_builtin_accounts();
-        assert_eq!(accounts.len(), 2);
-        assert_eq!(accounts[0].id, "muse");
-        assert_eq!(accounts[0].name, "Muse");
-        assert_eq!(accounts[0].profile, "muse");
-        assert_eq!(accounts[1].id, "crosswalk");
-        assert_eq!(accounts[1].name, "Crosswalk");
-        assert!(!accounts[1].url.contains("bywanbridge"));
+        assert_eq!(accounts.len(), 3);
+        assert_eq!(accounts[0].id, "talk");
+        assert_eq!(accounts[0].name, "Grup / Talk");
+        assert_eq!(accounts[0].url, "https://bywan.my.id/bywan-talk/");
+        assert_eq!(accounts[0].profile, "talk");
+        assert_eq!(accounts[0].service, "talk");
+        assert!(!accounts[0].custom);
+        assert_eq!(accounts[1].id, "muse");
+        assert_eq!(accounts[1].name, "Muse");
+        assert_eq!(accounts[1].profile, "muse");
+        assert_eq!(accounts[2].id, "crosswalk");
+        assert_eq!(accounts[2].name, "Crosswalk");
+        assert!(!accounts[2].url.contains("bywanbridge"));
         assert!(accounts
             .iter()
             .all(|a| !["grup", "wanna", "allfaa"].contains(&a.id.as_str())));
@@ -1599,7 +1760,9 @@ mod tests {
         names.insert("wanna".to_string(), "Desainku".to_string());
         names.insert("grup".to_string(), "Ruangku".to_string());
         let accounts = merge_accounts(&legacy_builtin_ids(), true, &names, &[]);
-        assert_eq!(accounts.len(), 8);
+        assert_eq!(accounts.len(), 9);
+        assert_eq!(accounts[0].id, "talk");
+        assert_eq!(accounts[1].id, "grup");
         let wanna = accounts.iter().find(|a| a.id == "wanna").unwrap();
         assert_eq!(wanna.name, "Desainku");
         assert_eq!(wanna.profile, "wanna");
@@ -1642,12 +1805,58 @@ mod tests {
         assert_eq!(sanitize_service("whatsapp"), "whatsapp");
         assert_eq!(sanitize_service("aneh"), "custom");
         // Sanitasi roster: duplikat/id asing dibuang, kosong -> default.
+        // Talk selalu disisipkan pertama (migrasi roster lama),
+        // urutan tersimpan sesudahnya dipertahankan persis.
         assert_eq!(
             sanitize_builtin_ids(&["muse".into(), "muse".into(), "x".into()], false),
-            ["muse"]
+            ["talk", "muse"]
+        );
+        assert_eq!(
+            sanitize_builtin_ids(&["grup".into(), "wanna".into(), "whatsapp".into()], true),
+            ["talk", "grup", "wanna", "whatsapp"]
+        );
+        assert_eq!(
+            sanitize_builtin_ids(&["wanna".into(), "talk".into()], true),
+            ["talk", "wanna"]
         );
         assert_eq!(sanitize_builtin_ids(&[], false), fresh_builtin_ids());
         assert_eq!(sanitize_builtin_ids(&[], true), legacy_builtin_ids());
+    }
+
+    #[test]
+    fn talk_config_validasi_mask_dan_fragment_sekali() {
+        let (url, key) =
+            validate_talk_config("https://abc.supabase.co/", "sb_publishable_1234567890").unwrap();
+        assert_eq!(url, "https://abc.supabase.co");
+        assert_eq!(key, "sb_publishable_1234567890");
+        assert!(validate_talk_config("http://abc.supabase.co", "k").is_err());
+        assert!(validate_talk_config("https://contoh.ai", "k").is_err());
+        assert!(validate_talk_config("https://abc.supabase.co", "").is_err());
+        assert!(validate_talk_config("https://abc.supabase.co", "ada spasi").is_err());
+        // Secret/service_role tidak pernah masuk aplikasi.
+        assert!(validate_talk_config("https://abc.supabase.co", "sb_secret_xyz").is_err());
+        // Mask: hanya 4 karakter terakhir yang tampil.
+        assert_eq!(mask_talk_key("sb_publishable_1234567890"), "••••••••7890");
+        assert_eq!(mask_talk_key(""), "");
+        // Fragment sekali pakai: key tidak tampil mentah di URL,
+        // config belum lengkap -> halaman polos tanpa fragment.
+        let launch = talk_launch_url("https://abc.supabase.co", "sb_publishable_1234567890");
+        assert!(launch.starts_with("https://bywan.my.id/bywan-talk/#bywan-talk-config="));
+        assert!(!launch.contains("sb_publishable"));
+        assert_eq!(talk_launch_url("", ""), TALK_PAGE_URL);
+        assert_eq!(
+            talk_launch_url(DEFAULT_TALK_SUPABASE_URL, ""),
+            TALK_PAGE_URL
+        );
+        // Riwayat shell tidak mencatat fragment config Talk;
+        // fragment agent lain (Crosswalk) tidak disentuh.
+        assert_eq!(history_url("talk", &launch), TALK_PAGE_URL);
+        assert_eq!(
+            history_url("crosswalk", "https://crosswalk.to/me#cw=bywanbridge"),
+            "https://crosswalk.to/me#cw=bywanbridge"
+        );
+        assert_eq!(service_for_url(TALK_PAGE_URL), "talk");
+        assert_eq!(sanitize_service("talk"), "talk");
     }
 
     #[test]

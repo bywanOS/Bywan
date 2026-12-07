@@ -77,6 +77,19 @@ struct Persisted {
     /// data URL gambar kecil + hash dedupe + asal deteksi.
     #[serde(default)]
     account_auto_avatars: HashMap<String, AutoAvatarRecord>,
+    /// Bywan Talk: Project URL Supabase (prefill URL Mr Wan, bisa
+    /// diganti proyek sendiri) + anon/publishable key. Key hanya di
+    /// state file lokal ini; ke shell hanya bentuk ter-mask, ke
+    /// halaman Talk hanya fragment sekali pakai. State lama tanpa
+    /// field ini: URL prefill, key kosong (diisi di Pengaturan).
+    #[serde(default = "default_talk_url")]
+    talk_url: String,
+    #[serde(default)]
+    talk_anon_key: String,
+}
+
+fn default_talk_url() -> String {
+    DEFAULT_TALK_SUPABASE_URL.to_string()
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -106,6 +119,8 @@ impl Default for Persisted {
             account_names: HashMap::new(),
             account_avatars: HashMap::new(),
             account_auto_avatars: HashMap::new(),
+            talk_url: default_talk_url(),
+            talk_anon_key: String::new(),
         }
     }
 }
@@ -256,6 +271,22 @@ fn load_persisted(app: &AppHandle) -> Persisted {
     persisted.account_avatars = sanitize_account_avatars(&persisted.account_avatars, &valid);
     persisted.account_auto_avatars = sanitize_auto_avatars(&persisted.account_auto_avatars, &valid);
     persisted.unread = sanitize_unread(&persisted.unread, &valid);
+    // Config Talk tersimpan dibersihkan: URL tidak valid kembali ke
+    // prefill, key kotor (spasi/secret) dibuang, tidak pernah dipakai.
+    persisted.talk_url = persisted.talk_url.trim().trim_end_matches('/').to_string();
+    if persisted.talk_url.is_empty() {
+        persisted.talk_url = default_talk_url();
+    }
+    persisted.talk_anon_key = persisted.talk_anon_key.trim().to_string();
+    if !persisted.talk_anon_key.is_empty()
+        && validate_talk_config(&persisted.talk_url, &persisted.talk_anon_key).is_err()
+    {
+        if validate_talk_config(DEFAULT_TALK_SUPABASE_URL, &persisted.talk_anon_key).is_ok() {
+            persisted.talk_url = default_talk_url();
+        } else {
+            persisted.talk_anon_key = String::new();
+        }
+    }
     persisted
 }
 
@@ -313,6 +344,14 @@ fn public_state(
             "name": t.name,
             "swatch": resolve_theme(i, dark),
         })).collect::<Vec<_>>(),
+        // Talk: URL + key ter-mask saja; key mentah tidak pernah
+        // dikirim ke shell (Pengaturan menampilkan mask-nya).
+        "talk": {
+            "url": inner.persisted.talk_url,
+            "anonKeyMasked": mask_talk_key(&inner.persisted.talk_anon_key),
+            "configured": validate_talk_config(
+                &inner.persisted.talk_url, &inner.persisted.talk_anon_key).is_ok(),
+        },
         "unread": inner.persisted.unread,
         "hasUnread": !inner.persisted.unread.is_empty(),
         "presets": presets(),
@@ -1250,7 +1289,17 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
     let size = window.inner_size().map_err(|e| e.to_string())?;
     let profile_dir = profiles_dir(app).join(&account.profile);
     let _ = std::fs::create_dir_all(&profile_dir);
-    let url: url::Url = account.url.parse().map_err(|_| "URL agent tidak valid.")?;
+    // Tab Talk: config Supabase diteruskan sekali lewat fragment
+    // saat webview dibuat (halaman menyimpannya lalu menghapus
+    // fragment). URL tersimpan account tetap halaman polos.
+    let launch_url = if account.id == TALK_ID {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        talk_launch_url(&inner.persisted.talk_url, &inner.persisted.talk_anon_key)
+    } else {
+        account.url.clone()
+    };
+    let url: url::Url = launch_url.parse().map_err(|_| "URL agent tidak valid.")?;
 
     let app_nav = app.clone();
     let account_nav = account.clone();
@@ -1270,7 +1319,7 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
     // INIT_SCRIPT polos tanpa host, jadi tidak pernah melaporkan.
     // Halaman library/artifact Muse (mis. panel Grup) bukan halaman
     // agent: avatar di sana milik peserta lain, jadi tidak dideteksi.
-    let avatar_host = if url.path().starts_with("/library/") {
+    let avatar_host = if account.id == TALK_ID || url.path().starts_with("/library/") {
         String::new()
     } else {
         url.host_str().unwrap_or_default().to_string()
@@ -1292,7 +1341,8 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
                     .history
                     .entry(account_nav.id.clone())
                     .or_insert_with(|| (Vec::new(), 0));
-                let url_text = url.to_string();
+                // Fragment config Talk tidak masuk riwayat shell.
+                let url_text = history_url(&account_nav.id, url.as_str());
                 if entry.0.get(entry.1) != Some(&url_text) {
                     entry.0.truncate(entry.1 + 1);
                     entry.0.push(url_text);
@@ -1992,6 +2042,65 @@ fn set_theme_style(app: AppHandle, index: i64) -> serde_json::Value {
     serde_json::json!({ "ok": true, "themeStyle": style })
 }
 
+/// Simpan config Bywan Talk dari Pengaturan. anon_key kosong/null =
+/// key tersimpan dipertahankan (shell tidak pernah menerima key
+/// mentah, jadi form tidak bisa mengirim balik yang lama);
+/// clear_anon_key menghapusnya. Sesudah simpan, tab Talk yang sudah
+/// hidup dimuat ulang sekali dengan fragment config baru; yang belum
+/// hidup menerimanya saat webview dibuat.
+#[tauri::command]
+fn set_talk_config(
+    app: AppHandle,
+    url: String,
+    anon_key: Option<String>,
+    clear_anon_key: bool,
+) -> serde_json::Value {
+    let launch = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let key = if clear_anon_key {
+            String::new()
+        } else {
+            match anon_key.as_deref().map(str::trim) {
+                Some(k) if !k.is_empty() => k.to_string(),
+                _ => inner.persisted.talk_anon_key.clone(),
+            }
+        };
+        if key.is_empty() && !clear_anon_key {
+            // Belum ada key: simpan URL saja, Talk menampilkan form
+            // setup-nya sampai key diisi.
+            let clean_url = url.trim().trim_end_matches('/').to_string();
+            if validate_talk_config(&clean_url, "sb_publishable_placeholder").is_err() {
+                return serde_json::json!({
+                    "ok": false,
+                    "error": "Project URL harus bentuk https://xxxx.supabase.co",
+                });
+            }
+            inner.persisted.talk_url = clean_url;
+        } else if clear_anon_key {
+            inner.persisted.talk_url = url.trim().trim_end_matches('/').to_string();
+            inner.persisted.talk_anon_key = String::new();
+        } else {
+            match validate_talk_config(&url, &key) {
+                Ok((clean_url, clean_key)) => {
+                    inner.persisted.talk_url = clean_url;
+                    inner.persisted.talk_anon_key = clean_key;
+                }
+                Err(error) => return serde_json::json!({ "ok": false, "error": error }),
+            }
+        }
+        save_persisted(&app, &inner);
+        talk_launch_url(&inner.persisted.talk_url, &inner.persisted.talk_anon_key)
+    };
+    if let Some(webview) = app.get_webview(&agent_label(TALK_ID)) {
+        if let Ok(parsed) = launch.parse::<url::Url>() {
+            let _ = webview.navigate(parsed);
+        }
+    }
+    push_state(&app);
+    serde_json::json!({ "ok": true })
+}
+
 fn parse_color(hex: &str) -> Option<tauri::window::Color> {
     let value = u32::from_str_radix(hex.trim_start_matches('#'), 16).ok()?;
     Some(tauri::window::Color(
@@ -2342,6 +2451,7 @@ fn main() {
             close_agent,
             set_theme,
             set_theme_style,
+            set_talk_config,
             open_download,
             check_update,
             apply_update,
