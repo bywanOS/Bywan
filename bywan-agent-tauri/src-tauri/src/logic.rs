@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.8.4";
+pub const VERSION: &str = "4.8.5";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
