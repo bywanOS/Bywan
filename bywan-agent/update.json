@@ -1,8 +1,8 @@
 {
-  "version": "4.8.1",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.1/BywanAgent-Setup-4.8.1.exe",
-  "sha256": "b5953ed656f7f1446492df5360b43cf67709512f42c346cdf9d9032733488062",
-  "notes": "Ikon konsisten rounded Talk lokal",
+  "version": "4.8.3",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.3/BywanAgent-Setup-4.8.3.exe",
+  "sha256": "970723a2814b2979186d31e698eaf1bd9f8392e8f2156a2ba9339a8e42153a64",
+  "notes": "Login Talk fix tema autosync",
   "apk_version": "2.13.3",
   "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.3/BywanAgent-2.13.3.apk",
   "apk_sha256": "4e09edb7c856325e40c4cf5197d87f1c43e9fb0534ddd43b99a43e19647faf46"
