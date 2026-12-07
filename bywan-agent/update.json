@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.0/BywanAgent-Setup-4.8.0.exe",
   "sha256": "129006fb25f30f0a838781be96ffcee280c956c9c32f313e97ce8f5a85061e73",
   "notes": "Talk lokal ikon tanpa kotak",
-  "apk_version": "2.13.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.0/BywanAgent-2.13.0.apk",
-  "apk_sha256": "730c15c6f81b7419df0ad43871630e5e1536926a5aec0f69641f3ec61b5ff11b"
+  "apk_version": "2.13.1",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.1/BywanAgent-2.13.1.apk",
+  "apk_sha256": "a1f5542d6e0efbaa947e494ace12c9cd290455f33e3135759d5eca950e38bb99"
 }
