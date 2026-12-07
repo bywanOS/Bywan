@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.3.0";
+pub const VERSION: &str = "4.4.0";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -272,6 +272,57 @@ pub fn sanitize_account_names(
         .iter()
         .filter(|(id, _)| valid_ids.contains(id))
         .filter_map(|(id, name)| validate_name(name).ok().map(|clean| (id.clone(), clean)))
+        .collect()
+}
+
+// --- Avatar agent -------------------------------------------------------
+
+/// Batas panjang data URL avatar. UI mengecilkan gambar jadi persegi
+/// maks 256px (WebP/JPEG) sebelum kirim, jadi hasil normal jauh di
+/// bawah batas ini; batasnya menjaga state.json tidak membengkak
+/// oleh kiriman di luar jalur UI.
+pub const MAX_AVATAR_DATA_URL_LEN: usize = 512 * 1024;
+
+/// Avatar tersimpan hanya data URL gambar raster base64
+/// (png/jpeg/webp). SVG ditolak: bisa membawa script. Selain itu
+/// ditolak supaya state tidak jadi tempat titip muatan sembarang.
+pub fn validate_avatar_data_url(value: &str) -> Result<String, String> {
+    let clean = value.trim();
+    if clean.len() > MAX_AVATAR_DATA_URL_LEN {
+        return Err("Gambar avatar terlalu besar.".into());
+    }
+    let payload = [
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/webp;base64,",
+    ]
+    .iter()
+    .find_map(|prefix| clean.strip_prefix(prefix))
+    .ok_or_else(|| "Avatar harus gambar PNG, JPEG, atau WebP.".to_string())?;
+    if payload.is_empty()
+        || !payload
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
+    {
+        return Err("Data gambar avatar tidak terbaca.".into());
+    }
+    Ok(clean.to_string())
+}
+
+/// Avatar valid saja, untuk id yang masih ada di roster. State lama
+/// tanpa field avatar menghasilkan map kosong (ikon merek tampil).
+pub fn sanitize_account_avatars(
+    value: &std::collections::HashMap<String, String>,
+    valid_ids: &[String],
+) -> std::collections::HashMap<String, String> {
+    value
+        .iter()
+        .filter(|(id, _)| valid_ids.contains(id))
+        .filter_map(|(id, avatar)| {
+            validate_avatar_data_url(avatar)
+                .ok()
+                .map(|clean| (id.clone(), clean))
+        })
         .collect()
 }
 
@@ -892,19 +943,20 @@ pub fn clamp_button_pos(pos: Option<(i32, i32)>, content_w: i32, content_h: i32)
 
 pub fn overlay_bounds(content: Rect, kind: &str, anchor: (i32, i32)) -> Rect {
     let margin = 12;
-    if kind == "settings" {
-        let width = 460.min((content.width - margin * 2).max(300));
-        let height = 744.min((content.height - margin * 2).max(240));
-        return Rect {
-            x: content.x + content.width - width - margin,
-            y: content.y + margin,
-            width,
-            height,
-        };
-    }
-    // 360: nama agent + subjudul tidak terpotong seperti popup 300 lama.
-    let width = 360.min((content.width - margin * 2).max(280));
-    let height = 704.min((content.height - margin * 2).max(240));
+    // Daftar agent dan Pengaturan berbagi jangkar kiri-atas yang sama
+    // relatif tombol melayang: pindah agents<->settings tidak melompat
+    // (dulu Pengaturan menempel kanan-atas). Lebar/tinggi boleh beda;
+    // posisi hanya digeser kalau panelnya keluar jendela (clamp).
+    // Tinggi sama untuk kedua panel: clamp bawah pun menghasilkan y
+    // yang sama, jadi tidak ada lompatan vertikal sama sekali. Isi
+    // keduanya scroll di dalam panel.
+    let height = 744.min((content.height - margin * 2).max(240));
+    let width = if kind == "settings" {
+        460.min((content.width - margin * 2).max(300))
+    } else {
+        // 360: nama agent + subjudul tidak terpotong seperti popup 300 lama.
+        360.min((content.width - margin * 2).max(280))
+    };
     let x = (content.x + anchor.0).clamp(
         content.x + margin,
         (content.x + content.width - width - margin).max(content.x + margin),
@@ -1086,15 +1138,15 @@ mod tests {
         assert_eq!(INSTALL_DIR_SUFFIX, "Programs\\Bywan Agent");
         assert_eq!(EXE_NAME, "Bywan Agent.exe");
         let data = serde_json::json!({
-            "version": "4.3.0",
-            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.3.0/BywanAgent-Setup-4.3.0.exe",
+            "version": "4.4.0",
+            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.4.0/BywanAgent-Setup-4.4.0.exe",
             "sha256": "a".repeat(64),
             "notes": "Versi ringan Tauri"
         });
         let manifest = parse_manifest(&data).unwrap();
         assert_eq!(compare_versions(&manifest.version, "3.9.0"), Some(1));
         assert!(parse_manifest(&serde_json::json!({
-            "version": "4.3.0", "zip_url": "https://x/y.zip",
+            "version": "4.4.0", "zip_url": "https://x/y.zip",
             "sha256": "a".repeat(64)
         }))
         .is_none());
@@ -1188,6 +1240,51 @@ mod tests {
         let popout = popout_bounds(content, (12, 750));
         assert_eq!(popout.width, 380);
         assert!(popout.y + popout.height <= content.y + content.height);
+        // Pengaturan sejangkar dengan daftar agent: kiri-atas sama,
+        // tidak melompat ke kanan saat pindah agents<->settings.
+        let settings = overlay_bounds(content, "settings", (12, 12));
+        assert_eq!(settings.width, 460);
+        assert_eq!((settings.x, settings.y), (overlay.x, overlay.y));
+        assert_eq!(settings.height, overlay.height);
+        // Jangkar dekat kanan/bawah: clamp di dalam jendela saja.
+        for kind in ["agents", "settings"] {
+            let clamped = overlay_bounds(content, kind, (1200, 750));
+            assert!(clamped.x >= content.x + 12);
+            assert!(clamped.x + clamped.width <= content.x + content.width - 12);
+            assert!(clamped.y >= content.y + 12);
+            assert!(clamped.y + clamped.height <= content.y + content.height - 12);
+        }
+    }
+
+    #[test]
+    fn avatar_data_url_validasi_dan_sanitasi() {
+        let ok = "data:image/webp;base64,UklGRg==";
+        assert_eq!(validate_avatar_data_url(ok).unwrap(), ok);
+        assert!(validate_avatar_data_url("data:image/png;base64,iVBORw0=").is_ok());
+        assert!(validate_avatar_data_url("data:image/jpeg;base64,/9j/4AAQ").is_ok());
+        // SVG/script, URL luar, dan base64 kotor ditolak.
+        assert!(validate_avatar_data_url("data:image/svg+xml;base64,PHN2Zz4=").is_err());
+        assert!(validate_avatar_data_url("https://contoh.ai/avatar.png").is_err());
+        assert!(validate_avatar_data_url("data:image/png;base64,abc def").is_err());
+        assert!(validate_avatar_data_url("data:image/png;base64,").is_err());
+        let big = format!(
+            "data:image/png;base64,{}",
+            "A".repeat(MAX_AVATAR_DATA_URL_LEN)
+        );
+        assert!(validate_avatar_data_url(&big).is_err());
+        // Sanitasi: hanya id roster + avatar valid yang bertahan;
+        // state lama tanpa avatar = map kosong.
+        let mut stored = std::collections::HashMap::new();
+        stored.insert("muse".to_string(), ok.to_string());
+        stored.insert("hantu".to_string(), ok.to_string());
+        stored.insert("claude".to_string(), "bukan-gambar".to_string());
+        let clean = sanitize_account_avatars(&stored, &["muse".into(), "claude".into()]);
+        assert_eq!(clean.len(), 1);
+        assert_eq!(clean.get("muse").map(String::as_str), Some(ok));
+        assert!(
+            sanitize_account_avatars(&std::collections::HashMap::new(), &["muse".into()])
+                .is_empty()
+        );
     }
 
     #[test]

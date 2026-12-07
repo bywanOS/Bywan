@@ -61,6 +61,12 @@ struct Persisted {
     /// tidak berubah, jadi sesi aman.
     #[serde(default)]
     account_names: HashMap<String, String>,
+    /// Avatar custom per id agent: data URL gambar kecil (maks 256px,
+    /// dikecilkan UI) hasil unggahan di form edit. State lama tanpa
+    /// field ini tetap terbaca (default kosong = ikon merek); rename
+    /// tidak menyentuhnya karena kuncinya id, bukan nama.
+    #[serde(default)]
+    account_avatars: HashMap<String, String>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -88,6 +94,7 @@ impl Default for Persisted {
             builtin_ids: None,
             legacy_roster: false,
             account_names: HashMap::new(),
+            account_avatars: HashMap::new(),
         }
     }
 }
@@ -230,6 +237,7 @@ fn load_persisted(app: &AppHandle) -> Persisted {
             .unwrap_or_else(|| "muse".into());
     }
     let valid: Vec<String> = roster.iter().map(|a| a.id.clone()).collect();
+    persisted.account_avatars = sanitize_account_avatars(&persisted.account_avatars, &valid);
     persisted.unread = sanitize_unread(&persisted.unread, &valid);
     persisted
 }
@@ -296,6 +304,7 @@ fn public_state(
             "id": a.id, "name": a.name, "role": a.role,
             "shortRole": a.short_role, "url": a.url,
             "service": a.service, "custom": a.custom,
+            "avatar": inner.persisted.account_avatars.get(&a.id),
             "created": created.contains(&a.id),
             "unread": inner.persisted.unread.contains(&a.id),
         })).collect::<Vec<_>>(),
@@ -440,9 +449,15 @@ fn show_popout(
         return;
     }
     position_popout(app);
+    let avatar = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        inner.persisted.account_avatars.get(&account.id).cloned()
+    };
     let payload = serde_json::json!({
         "id": account.id,
         "agentName": account.name,
+        "avatar": avatar,
         "title": title,
         "body": body,
         "downloadId": download.map(|d| d.0),
@@ -1425,6 +1440,44 @@ async fn rename_account(
     Ok(serde_json::json!({ "ok": true, "id": id }))
 }
 
+/// Pasang/hapus avatar custom agent apa pun (bawaan termasuk Muse,
+/// dan custom), dari form edit. Avatar data URL gambar kecil hasil
+/// kecilkan UI; None/kosong = hapus, kembali ke ikon merek. Kuncinya
+/// id agent, jadi rename/restart tidak menghilangkan avatar dan sesi
+/// login tidak disentuh.
+#[tauri::command]
+async fn set_account_avatar(
+    app: AppHandle,
+    id: String,
+    avatar: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let clean = match avatar.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(value) => match validate_avatar_data_url(value) {
+            Ok(v) => Some(v),
+            Err(error) => return Ok(serde_json::json!({ "ok": false, "error": error })),
+        },
+    };
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        if find_account(&inner, &id).is_none() {
+            return Ok(serde_json::json!({ "ok": false, "error": "Agent tidak ditemukan." }));
+        }
+        match clean {
+            Some(value) => {
+                inner.persisted.account_avatars.insert(id.clone(), value);
+            }
+            None => {
+                inner.persisted.account_avatars.remove(&id);
+            }
+        }
+        save_persisted(&app, &inner);
+    }
+    push_state(&app);
+    Ok(serde_json::json!({ "ok": true, "id": id }))
+}
+
 #[tauri::command]
 async fn delete_custom_account(
     app: AppHandle,
@@ -1464,6 +1517,7 @@ async fn delete_custom_account(
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
         inner.persisted.custom_accounts.retain(|r| r.id != id);
+        inner.persisted.account_avatars.remove(&id);
         inner.persisted.unread.retain(|u| u != &id);
         inner.persisted.zoom.remove(&id);
         save_persisted(&app, &inner);
@@ -1989,6 +2043,7 @@ fn main() {
             add_custom_account,
             update_custom_account,
             rename_account,
+            set_account_avatar,
             delete_custom_account,
             nav,
             open_external,
