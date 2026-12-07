@@ -124,7 +124,6 @@ impl Default for Persisted {
             account_names: HashMap::new(),
             account_avatars: HashMap::new(),
             account_auto_avatars: HashMap::new(),
-            auto_avatar_epoch: 1,
             talk_url: default_talk_url(),
             talk_anon_key: String::new(),
         }
@@ -1329,6 +1328,7 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
             &inner.persisted.talk_anon_key,
             inner.persisted.theme_style,
             inner.persisted.theme,
+            &talk_avatars(&inner),
         )
     } else {
         account.url.clone()
@@ -2050,6 +2050,23 @@ fn close_agent(app: AppHandle, id: String) -> serde_json::Value {
 /// tanpa menunggu webview dibuat ulang. Sesi/config Talk ada di
 /// localStorage profilnya, jadi reload tidak mengulang login.
 /// Lock dilepas sebelum navigate (pola set_talk_config).
+/// Peta nama agent -> avatar efektif (data URL) untuk autosync
+/// foto ke Talk lewat fragment talk_launch_url. Talk sendiri
+/// yang mencocokkan nama ke anggotanya.
+fn talk_avatars(inner: &Inner) -> std::collections::HashMap<String, String> {
+    accounts(inner)
+        .iter()
+        .filter(|a| a.id != TALK_ID)
+        .filter_map(|a| {
+            effective_avatar(
+                inner.persisted.account_avatars.get(&a.id),
+                inner.persisted.account_auto_avatars.get(&a.id),
+            )
+            .map(|data| (a.name.clone(), data.clone()))
+        })
+        .collect()
+}
+
 fn reload_talk_webview(app: &AppHandle) {
     let launch = {
         let state = app.state::<AppState>();
@@ -2059,6 +2076,7 @@ fn reload_talk_webview(app: &AppHandle) {
             &inner.persisted.talk_anon_key,
             inner.persisted.theme_style,
             inner.persisted.theme,
+            &talk_avatars(&inner),
         )
     };
     if let Some(webview) = app.get_webview(&agent_label(TALK_ID)) {
@@ -2154,6 +2172,7 @@ fn set_talk_config(
             &inner.persisted.talk_anon_key,
             inner.persisted.theme_style,
             inner.persisted.theme,
+            &talk_avatars(&inner),
         )
     };
     if let Some(webview) = app.get_webview(&agent_label(TALK_ID)) {

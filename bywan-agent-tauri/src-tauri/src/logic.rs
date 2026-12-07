@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.8.5";
+pub const VERSION: &str = "4.8.6";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -1084,14 +1084,27 @@ pub fn talk_launch_url(
     anon_key: &str,
     theme_style: usize,
     theme: usize,
+    avatars: &std::collections::HashMap<String, String>,
 ) -> String {
     let style = sanitize_theme_style(theme_style as i64);
     let color = sanitize_theme_index(theme as i64);
+    // Avatar agent (nama -> data URL efektif, manual menang atas
+    // otomatis) ikut fragment: Talk meng-uploadnya ke bucket
+    // talk-avatars dan menyimpannya sebagai foto anggota yang
+    // namanya cocok (autosync foto). Hanya data URL gambar valid.
+    let clean_avatars: std::collections::HashMap<&str, &str> = avatars
+        .iter()
+        .filter(|(name, data)| {
+            !name.trim().is_empty() && validate_avatar_data_url(data).is_ok()
+        })
+        .map(|(name, data)| (name.as_str(), data.as_str()))
+        .collect();
     match validate_talk_config(supabase_url, anon_key) {
         Ok((url, key)) => {
             let payload = serde_json::json!({
                 "url": url, "anonKey": key,
                 "themeStyle": style, "theme": color,
+                "avatars": clean_avatars,
             })
             .to_string();
             format!(
@@ -1854,21 +1867,21 @@ mod tests {
         assert_eq!(mask_talk_key(""), "");
         // Fragment sekali pakai: key tidak tampil mentah di URL,
         // config belum lengkap -> halaman polos tanpa fragment.
-        let launch = talk_launch_url("https://abc.supabase.co", "sb_publishable_1234567890", 4, 3);
+        let launch = talk_launch_url("https://abc.supabase.co", "sb_publishable_1234567890", 4, 3, &Default::default());
         assert!(launch.starts_with("http://tauri.localhost/talk/index.html#bywan-talk-config="));
         assert!(!launch.contains("sb_publishable"));
         // Config belum lengkap: tema app tetap dikirim lewat fragment.
         assert_eq!(
-            talk_launch_url("", "", 2, 5),
+            talk_launch_url("", "", 2, 5, &Default::default()),
             format!("{TALK_PAGE_URL}#themeStyle=2&theme=5")
         );
         assert_eq!(
-            talk_launch_url(DEFAULT_TALK_SUPABASE_URL, "", 0, 0),
+            talk_launch_url(DEFAULT_TALK_SUPABASE_URL, "", 0, 0, &Default::default()),
             format!("{TALK_PAGE_URL}#themeStyle=0&theme=0")
         );
         // Indeks tema di luar rentang disanitasi, bukan diteruskan mentah.
         assert_eq!(
-            talk_launch_url("", "", 99, 99),
+            talk_launch_url("", "", 99, 99, &Default::default()),
             format!("{TALK_PAGE_URL}#themeStyle=0&theme=0")
         );
         // Riwayat shell tidak mencatat fragment config Talk;
