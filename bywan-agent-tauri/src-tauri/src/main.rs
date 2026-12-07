@@ -41,6 +41,7 @@ struct Persisted {
     notifications: bool,
     unread: Vec<String>,
     theme: usize,
+    theme_style: usize,
     custom_accounts: Vec<CustomRecord>,
 }
 
@@ -63,6 +64,7 @@ impl Default for Persisted {
             notifications: true,
             unread: Vec::new(),
             theme: 0,
+            theme_style: 0,
             custom_accounts: Vec::new(),
         }
     }
@@ -154,6 +156,7 @@ fn load_persisted(app: &AppHandle) -> Persisted {
         .unwrap_or_default();
     persisted.custom_accounts = sanitize_custom_accounts(&persisted.custom_accounts);
     persisted.theme = sanitize_theme_index(persisted.theme as i64);
+    persisted.theme_style = sanitize_theme_style(persisted.theme_style as i64);
     let roster = merge_accounts(&persisted.custom_accounts);
     if !roster.iter().any(|a| a.id == persisted.active_id) {
         persisted.active_id = "grup".into();
@@ -200,6 +203,8 @@ fn public_state(app: &AppHandle, inner: &Inner) -> serde_json::Value {
         "overlayKind": inner.overlay_kind,
         "notificationsEnabled": inner.persisted.notifications,
         "theme": inner.persisted.theme,
+        "themeStyle": inner.persisted.theme_style,
+        "themeStyles": THEME_STYLES,
         "themeColors": theme_colors(app, inner),
         "themes": THEMES.iter().enumerate().map(|(i, t)| serde_json::json!({
             "name": t.name,
@@ -1295,6 +1300,21 @@ fn set_theme(app: AppHandle, index: i64) -> serde_json::Value {
     serde_json::json!({ "ok": true, "theme": theme, "themeColors": colors })
 }
 
+/// Ganti lapis gaya saja; warna (theme) tidak disentuh, dan sebaliknya
+/// set_theme tidak menyentuh gaya. Kombinasi tersimpan di dua field.
+#[tauri::command]
+fn set_theme_style(app: AppHandle, index: i64) -> serde_json::Value {
+    let style = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.persisted.theme_style = sanitize_theme_style(index);
+        save_persisted(&app, &inner);
+        inner.persisted.theme_style
+    };
+    push_state(&app);
+    serde_json::json!({ "ok": true, "themeStyle": style })
+}
+
 fn parse_color(hex: &str) -> Option<tauri::window::Color> {
     let value = u32::from_str_radix(hex.trim_start_matches('#'), 16).ok()?;
     Some(tauri::window::Color(
@@ -1485,11 +1505,15 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     // Overlay daftar agent/Pengaturan melayang di atas halaman.
+    // Transparan seperti tombol/pop-out supaya sudut membulat dan panel
+    // Liquid Glass tembus ke halaman; fokus/blur/posisi tidak berubah.
     tauri::WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
         .parent(&main)?
         .title("Bywan Agent")
-        .inner_size(300.0, 648.0)
+        .inner_size(300.0, 704.0)
         .decorations(false)
+        .transparent(true)
+        .shadow(false)
         .resizable(false)
         .minimizable(false)
         .maximizable(false)
@@ -1592,6 +1616,7 @@ fn main() {
             move_button,
             set_notifications,
             set_theme,
+            set_theme_style,
             open_download,
             check_update,
             apply_update,

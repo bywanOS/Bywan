@@ -364,6 +364,19 @@ pub const THEMES: &[Theme] = &[
     },
 ];
 
+/// Lapis gaya tema: bentuk panel/sudut/blur/huruf, terpisah dari lapis
+/// warna (THEMES). Kombinasi gaya x warna bebas; ganti satu lapis tidak
+/// mereset lapis lain karena keduanya field persisten terpisah.
+pub const THEME_STYLES: [&str; 4] = ["Bywan Kaku", "Rounded", "Liquid Glass", "Android Modern"];
+
+pub fn sanitize_theme_style(value: i64) -> usize {
+    if value >= 0 && (value as usize) < THEME_STYLES.len() {
+        value as usize
+    } else {
+        0
+    }
+}
+
 pub fn sanitize_theme_index(value: i64) -> usize {
     if value >= 0 && (value as usize) < THEMES.len() {
         value as usize
@@ -638,7 +651,7 @@ pub fn overlay_bounds(content: Rect, kind: &str, anchor: (i32, i32)) -> Rect {
         };
     }
     let width = 300.min((content.width - margin * 2).max(260));
-    let height = 648.min((content.height - margin * 2).max(240));
+    let height = 704.min((content.height - margin * 2).max(240));
     let x = (content.x + anchor.0).clamp(
         content.x + margin,
         (content.x + content.width - width - margin).max(content.x + margin),
@@ -658,7 +671,7 @@ pub fn overlay_bounds(content: Rect, kind: &str, anchor: (i32, i32)) -> Rect {
 pub fn popout_bounds(content: Rect, anchor: (i32, i32)) -> Rect {
     let margin = 12;
     let width = 320.min((content.width - margin * 2).max(240));
-    let height = 84;
+    let height = 96;
     let x = (content.x + anchor.0).clamp(
         content.x + margin,
         (content.x + content.width - width - margin).max(content.x + margin),
@@ -726,6 +739,21 @@ mod tests {
         assert_eq!(resolve_theme(9, true).bg, "#000000");
         assert_eq!(resolve_theme(9, false).bg, "#ffffff");
         assert_eq!(sanitize_theme_index(99), 0);
+    }
+
+    #[test]
+    fn gaya_tema_empat_dan_terpisah_dari_warna() {
+        assert_eq!(
+            THEME_STYLES,
+            ["Bywan Kaku", "Rounded", "Liquid Glass", "Android Modern"]
+        );
+        assert_eq!(sanitize_theme_style(0), 0);
+        assert_eq!(sanitize_theme_style(3), 3);
+        assert_eq!(sanitize_theme_style(4), 0);
+        assert_eq!(sanitize_theme_style(-1), 0);
+        // Lapis warna tetap 10 dan tidak ikut berubah oleh gaya.
+        assert_eq!(THEMES.len(), 10);
+        assert_eq!(sanitize_theme_index(9), 9);
     }
 
     #[test]
