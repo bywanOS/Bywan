@@ -36,7 +36,16 @@ const floatImg = document.getElementById('btn-float-img');
 function renderAvatar(state) {
   const active = state && Array.isArray(state.accounts)
     ? state.accounts.find((a) => a.id === state.activeId) : null;
-  const src = (active && active.manualAvatar) || 'button-icon.png';
+  const rounded = state && Number.isInteger(state.themeStyle)
+    && state.themeStyle > 0;
+  const src = (active && active.manualAvatar)
+    || (rounded ? 'button-icon-rounded.png' : 'button-icon.png');
+  // Tint HANYA hitam/putih dari luminansi latar halaman aktif:
+  // latar terang -> hitam, gelap/merah/ungu -> putih. Tanpa
+  // blend/inversi warna (tidak ada tosca di atas merah).
+  const lum = state && typeof state.pageBgLum === 'number'
+    ? state.pageBgLum : 0;
+  floatImg.classList.toggle('on-light', !(active && active.manualAvatar) && lum > 550);
   if (floatImg.dataset.src !== src) {
     floatImg.dataset.src = src;
     floatImg.src = src;

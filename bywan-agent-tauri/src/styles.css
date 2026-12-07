@@ -936,13 +936,14 @@ body.float-window { overflow: hidden; background: transparent; }
   cursor: pointer; touch-action: none;
 }
 .float-btn img {
-  /* Gambar ikon kiriman Mr Wan apa adanya (54x45), rasio utuh,
-     tanpa kotak/filter tambahan di luar gambarnya sendiri. */
-  width: 44px; height: auto; display: block; pointer-events: none;
+  /* Ukuran glyph PERSIS sama di semua latar/tema: kanvas 54x45
+     ditampilkan 44x36.67px, tanpa blend/outline/bayangan yang
+     mengubah ukuran tampak. Tint hitam/putih saja. */
+  width: 44px; height: 36.67px; object-fit: contain;
+  display: block; pointer-events: none;
   image-rendering: pixelated;
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55));
 }
-.float-btn:hover img { transform: scale(1.06); }
+.float-btn img.on-light { filter: brightness(0); }
 /* Avatar agent aktif di tombol melayang: foto utuh, bukan pixel art. */
 .float-btn img.has-avatar {
   width: 40px; height: 40px; object-fit: cover;
