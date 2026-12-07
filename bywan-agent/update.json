@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v3.9.0/BywanAgent-Setup-3.9.0.exe",
   "sha256": "4afb027ac788c43a6e491833e23cd4bab6f0adb41b6a8eeeb2160618d9eefbc6",
   "notes": "Tema, download, ikon tanpa titik.",
-  "apk_version": "2.4.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.4.0/BywanAgent-2.4.0.apk",
-  "apk_sha256": "33809c0e069472538595010cc330455c26314652ee59bab535bd58be086e774c"
+  "apk_version": "2.5.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.5.0/BywanAgent-2.5.0.apk",
+  "apk_sha256": "4dd09a827b29351143f102542e0cb4bad15a22548d8b9fb0bb94e8bbd8e79857"
 }
