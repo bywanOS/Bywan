@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.2.0";
+pub const VERSION: &str = "4.3.0";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -14,6 +14,30 @@ pub const INSTALL_DIR_SUFFIX: &str = "Programs\\Bywan Agent";
 pub const EXE_NAME: &str = "Bywan Agent.exe";
 /// Argumen silent yang dipakai updater Electron sekarang dan updater Tauri.
 pub const SILENT_ARG: &str = "/S";
+
+/// Keputusan popup/navigasi berdasarkan skema URL.
+/// - InApp: http/https/about/blob dibuka di popup dalam app dengan
+///   sesi agent yang sama. `about:blank` WAJIB in-app: halaman
+///   koneksi/OAuth membuka about:blank lalu mengarahkannya sendiri;
+///   melemparnya ke OS memicu dialog Windows "Get an app to open
+///   this 'about' link" dan halaman melapor pop-up diblokir.
+/// - External: hanya skema yang memang disengaja pengguna
+///   (mailto/tel/sms) yang boleh ke aplikasi luar.
+/// - Deny: skema lain ditolak diam-diam, tidak pernah ke OS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UrlAction {
+    InApp,
+    External,
+    Deny,
+}
+
+pub fn url_action(scheme: &str) -> UrlAction {
+    match scheme {
+        "http" | "https" | "about" | "blob" => UrlAction::InApp,
+        "mailto" | "tel" | "sms" => UrlAction::External,
+        _ => UrlAction::Deny,
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Account {
@@ -1062,15 +1086,15 @@ mod tests {
         assert_eq!(INSTALL_DIR_SUFFIX, "Programs\\Bywan Agent");
         assert_eq!(EXE_NAME, "Bywan Agent.exe");
         let data = serde_json::json!({
-            "version": "4.2.0",
-            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.2.0/BywanAgent-Setup-4.2.0.exe",
+            "version": "4.3.0",
+            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.3.0/BywanAgent-Setup-4.3.0.exe",
             "sha256": "a".repeat(64),
             "notes": "Versi ringan Tauri"
         });
         let manifest = parse_manifest(&data).unwrap();
         assert_eq!(compare_versions(&manifest.version, "3.9.0"), Some(1));
         assert!(parse_manifest(&serde_json::json!({
-            "version": "4.2.0", "zip_url": "https://x/y.zip",
+            "version": "4.3.0", "zip_url": "https://x/y.zip",
             "sha256": "a".repeat(64)
         }))
         .is_none());
@@ -1181,5 +1205,18 @@ mod tests {
             vec!["b".to_string(), "c".to_string()]
         );
         assert!(memory_saver_candidates("a", &idle[..2], &[]).is_empty());
+    }
+
+    #[test]
+    fn popup_about_blank_tetap_di_app() {
+        assert_eq!(url_action("about"), UrlAction::InApp);
+        assert_eq!(url_action("https"), UrlAction::InApp);
+        assert_eq!(url_action("http"), UrlAction::InApp);
+        assert_eq!(url_action("blob"), UrlAction::InApp);
+        assert_eq!(url_action("mailto"), UrlAction::External);
+        assert_eq!(url_action("tel"), UrlAction::External);
+        assert_eq!(url_action("ms-windows-store"), UrlAction::Deny);
+        assert_eq!(url_action("data"), UrlAction::Deny);
+        assert_eq!(url_action("javascript"), UrlAction::Deny);
     }
 }

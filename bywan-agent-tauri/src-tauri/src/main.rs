@@ -20,7 +20,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::webview::{
+    DownloadEvent, NewWindowFeatures, NewWindowResponse, PageLoadEvent, WebviewBuilder,
+};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
     WebviewUrl, WindowEvent,
@@ -844,6 +846,99 @@ fn percent_decode(text: &str) -> String {
 
 // --- Webview agent ------------------------------------------------------
 
+/// Popup (window.open / target=_blank / halaman koneksi) dari agent:
+/// http/https/about/blob dibuat sebagai jendela popup di dalam app
+/// dengan environment + folder sesi agent yang sama, jadi sesi login
+/// ikut dan hubungan opener tetap hidup (halaman yang membuka
+/// about:blank lalu mengarahkannya sendiri tetap bekerja).
+/// mailto/tel/sms sengaja ke aplikasi luar; skema lain ditolak
+/// diam-diam. TIDAK PERNAH melempar about:/skema asing ke OS —
+/// itu yang memicu dialog Windows "Get an app to open this
+/// 'about' link" dan laporan "allow pop-ups" dari halaman.
+fn handle_new_window(
+    app: &AppHandle,
+    account: &Account,
+    profile_dir: &PathBuf,
+    url: url::Url,
+    features: NewWindowFeatures,
+) -> NewWindowResponse {
+    match url_action(url.scheme()) {
+        UrlAction::External => {
+            open_path_external(std::path::Path::new(url.as_str()));
+            return NewWindowResponse::Deny;
+        }
+        UrlAction::Deny => return NewWindowResponse::Deny,
+        UrlAction::InApp => {}
+    }
+    let seq = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.popup_seq += 1;
+        inner.popup_seq
+    };
+    let app_dl = app.clone();
+    let account_dl = account.clone();
+    let app_title = app.clone();
+    let account_title = account.clone();
+    let app_popup = app.clone();
+    let account_popup = account.clone();
+    let profile_popup = profile_dir.clone();
+    #[allow(unused_mut)]
+    let mut builder = tauri::WebviewWindowBuilder::new(
+        app,
+        format!("popup-{}-{seq}", account.id),
+        WebviewUrl::External(url),
+    )
+    .window_features(features)
+    .title("Bywan Agent")
+    .inner_size(520.0, 680.0)
+    .data_directory(profile_dir.clone())
+    .initialization_script(INIT_SCRIPT)
+    .on_navigation(move |url| match url_action(url.scheme()) {
+        UrlAction::InApp => true,
+        UrlAction::External => {
+            open_path_external(std::path::Path::new(url.as_str()));
+            false
+        }
+        UrlAction::Deny => false,
+    })
+    .on_new_window(move |url, features| {
+        handle_new_window(&app_popup, &account_popup, &profile_popup, url, features)
+    })
+    .on_document_title_changed(move |_window, title| {
+        if let Some(signal) = parse_signal_message(&title) {
+            handle_signal(&app_title, &account_title.id, signal);
+        }
+    })
+    .on_download(move |_webview, event| {
+        match event {
+            DownloadEvent::Requested { url, destination } => {
+                handle_download_request(&app_dl, &account_dl, &url, destination);
+            }
+            DownloadEvent::Finished { path, success, .. } => {
+                handle_download_finished(&app_dl, &account_dl, path, success);
+            }
+            _ => {}
+        }
+        true
+    });
+    #[cfg(windows)]
+    {
+        let environment = {
+            let state = app.state::<AppState>();
+            let inner = lock(&state);
+            inner.environments.get(&account.id).cloned()
+        };
+        if let Some(environment) = environment {
+            builder = builder.with_environment(environment.0);
+        }
+    }
+    match builder.build() {
+        Ok(window) => NewWindowResponse::Create { window },
+        Err(_) => NewWindowResponse::Deny,
+    }
+}
+
 fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String> {
     // Lazy: hanya agent yang dibuka yang dibuat (startup hanya aktif).
     // add_child WebView2 wajib thread utama; command async berjalan di
@@ -902,8 +997,7 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
         .initialization_script(INIT_SCRIPT)
         .auto_resize()
         .on_navigation(move |url| {
-            let scheme = url.scheme();
-            if scheme == "http" || scheme == "https" || scheme == "about" {
+            if url_action(url.scheme()) == UrlAction::InApp {
                 let state = app_nav.state::<AppState>();
                 let mut inner = lock(&state);
                 let entry = inner
@@ -920,8 +1014,11 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
                 push_state(&app_nav);
                 true
             } else {
-                // Skema lain (mailto:, tel:, aplikasi lain) dibuka di luar.
-                open_path_external(std::path::Path::new(url.as_str()));
+                // Hanya mailto/tel/sms yang sengaja ke aplikasi luar;
+                // skema lain ditolak, tidak pernah dilempar ke OS.
+                if url_action(url.scheme()) == UrlAction::External {
+                    open_path_external(std::path::Path::new(url.as_str()));
+                }
                 false
             }
         })
@@ -965,65 +1062,7 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
             true
         })
         .on_new_window(move |url, features| {
-            if url.scheme() != "http" && url.scheme() != "https" {
-                open_path_external(std::path::Path::new(url.as_str()));
-                return NewWindowResponse::Deny;
-            }
-            // Popup login/tautan baru tetap di app dengan folder sesi
-            // agent yang sama, sesi tidak bocor ke agent lain.
-            let seq = {
-                let state = app_popup.state::<AppState>();
-                let mut inner = lock(&state);
-                inner.popup_seq += 1;
-                inner.popup_seq
-            };
-            let app_dl = app_popup.clone();
-            let account_dl = account_popup.clone();
-            let app_title = app_popup.clone();
-            let account_title = account_popup.clone();
-            #[allow(unused_mut)]
-            let mut builder = tauri::WebviewWindowBuilder::new(
-                &app_popup,
-                format!("popup-{}-{seq}", account_popup.id),
-                WebviewUrl::External("about:blank".parse().unwrap()),
-            )
-            .window_features(features)
-            .title("Bywan Agent")
-            .inner_size(520.0, 680.0)
-            .data_directory(profile_popup.clone())
-            .initialization_script(INIT_SCRIPT)
-            .on_document_title_changed(move |_window, title| {
-                if let Some(signal) = parse_signal_message(&title) {
-                    handle_signal(&app_title, &account_title.id, signal);
-                }
-            })
-            .on_download(move |_webview, event| {
-                match event {
-                    DownloadEvent::Requested { url, destination } => {
-                        handle_download_request(&app_dl, &account_dl, &url, destination);
-                    }
-                    DownloadEvent::Finished { path, success, .. } => {
-                        handle_download_finished(&app_dl, &account_dl, path, success);
-                    }
-                    _ => {}
-                }
-                true
-            });
-            #[cfg(windows)]
-            {
-                let environment = {
-                    let state = app_popup.state::<AppState>();
-                    let inner = lock(&state);
-                    inner.environments.get(&account_popup.id).cloned()
-                };
-                if let Some(environment) = environment {
-                    builder = builder.with_environment(environment.0);
-                }
-            }
-            match builder.build() {
-                Ok(window) => NewWindowResponse::Create { window },
-                Err(_) => NewWindowResponse::Deny,
-            }
+            handle_new_window(&app_popup, &account_popup, &profile_popup, url, features)
         });
 
     let webview = window
