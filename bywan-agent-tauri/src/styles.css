@@ -936,10 +936,10 @@ body.float-window { overflow: hidden; background: transparent; }
   cursor: pointer; touch-action: none;
 }
 .float-btn img {
-  width: 34px; height: auto; display: block; pointer-events: none;
+  /* Gambar ikon kiriman Mr Wan apa adanya (54x45), rasio utuh,
+     tanpa kotak/filter tambahan di luar gambarnya sendiri. */
+  width: 44px; height: auto; display: block; pointer-events: none;
   image-rendering: pixelated;
-  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.85))
-    drop-shadow(0 1px 3px rgb(0 0 0 / 0.45));
 }
 .float-btn:hover img { transform: scale(1.06); }
 /* Avatar agent aktif di tombol melayang: foto utuh, bukan pixel art. */
