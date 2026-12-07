@@ -123,7 +123,7 @@ impl Default for Persisted {
             legacy_roster: false,
             account_names: HashMap::new(),
             account_avatars: HashMap::new(),
-            account_auto_avatars: HashMap::new(),            auto_avatar_epoch: 1,
+            account_auto_avatars: HashMap::new(),
             talk_url: default_talk_url(),
             talk_anon_key: String::new(),
         }
@@ -1306,7 +1306,12 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
     let launch_url = if account.id == TALK_ID {
         let state = app.state::<AppState>();
         let inner = lock(&state);
-        talk_launch_url(&inner.persisted.talk_url, &inner.persisted.talk_anon_key)
+        talk_launch_url(
+            &inner.persisted.talk_url,
+            &inner.persisted.talk_anon_key,
+            inner.persisted.theme_style,
+            inner.persisted.theme,
+        )
     } else {
         account.url.clone()
     };
@@ -2022,6 +2027,29 @@ fn close_agent(app: AppHandle, id: String) -> serde_json::Value {
     serde_json::json!({ "ok": close_agent_webview(&app, &id) })
 }
 
+/// Muat ulang tab Talk yang sudah hidup dengan fragment config +
+/// tema terbaru, supaya tema Talk langsung mengikuti tema app
+/// tanpa menunggu webview dibuat ulang. Sesi/config Talk ada di
+/// localStorage profilnya, jadi reload tidak mengulang login.
+/// Lock dilepas sebelum navigate (pola set_talk_config).
+fn reload_talk_webview(app: &AppHandle) {
+    let launch = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        talk_launch_url(
+            &inner.persisted.talk_url,
+            &inner.persisted.talk_anon_key,
+            inner.persisted.theme_style,
+            inner.persisted.theme,
+        )
+    };
+    if let Some(webview) = app.get_webview(&agent_label(TALK_ID)) {
+        if let Ok(parsed) = launch.parse::<url::Url>() {
+            let _ = webview.navigate(parsed);
+        }
+    }
+}
+
 #[tauri::command]
 fn set_theme(app: AppHandle, index: i64) -> serde_json::Value {
     let (theme, colors) = {
@@ -2035,6 +2063,7 @@ fn set_theme(app: AppHandle, index: i64) -> serde_json::Value {
         let _ = window.set_background_color(parse_color(&colors.bg));
     }
     push_state(&app);
+    reload_talk_webview(&app);
     serde_json::json!({ "ok": true, "theme": theme, "themeColors": colors })
 }
 
@@ -2050,6 +2079,7 @@ fn set_theme_style(app: AppHandle, index: i64) -> serde_json::Value {
         inner.persisted.theme_style
     };
     push_state(&app);
+    reload_talk_webview(&app);
     serde_json::json!({ "ok": true, "themeStyle": style })
 }
 
@@ -2101,7 +2131,12 @@ fn set_talk_config(
             }
         }
         save_persisted(&app, &inner);
-        talk_launch_url(&inner.persisted.talk_url, &inner.persisted.talk_anon_key)
+        talk_launch_url(
+            &inner.persisted.talk_url,
+            &inner.persisted.talk_anon_key,
+            inner.persisted.theme_style,
+            inner.persisted.theme,
+        )
     };
     if let Some(webview) = app.get_webview(&agent_label(TALK_ID)) {
         if let Ok(parsed) = launch.parse::<url::Url>() {
