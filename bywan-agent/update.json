@@ -1,9 +1,9 @@
 {
-  "version": "4.8.5",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.5/BywanAgent-Setup-4.8.5.exe",
-  "sha256": "c1525b911670a2cc5a2cd27d4719f2720373092a963bbf8c42c85848f8df6f60",
-  "notes": "Talk UI rapi tema autosync",
-  "apk_version": "2.13.6",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.6/BywanAgent-2.13.6.apk",
-  "apk_sha256": "4251d77612d926286564e346bb5b40e3d81c4990a319d4ec5bebe7509b728e12"
+  "version": "4.8.6",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.6/BywanAgent-Setup-4.8.6.exe",
+  "sha256": "06d094ca0952af9b38e263c1aadb4406fe39ec88e1c7037847b6b179b7447433",
+  "notes": "Talk edit agent ruang foto logo Muse",
+  "apk_version": "2.13.7",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.7/BywanAgent-2.13.7.apk",
+  "apk_sha256": "2827053fe56d8cb85722509382e200825bda1e52175459621dbd58b524218f65"
 }
