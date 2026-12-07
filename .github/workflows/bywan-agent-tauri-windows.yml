@@ -67,6 +67,79 @@ jobs:
           Write-Host "SHA256 installer: $sha"
           $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.8.5.exe.sha256"
 
+      # RP-39 Receipts, Please: screenshot harus render build asli,
+      # bukan replika. Jalankan exe hasil build, tangkap jendelanya,
+      # upload sebagai artifact buat ACC manusia sebelum publish.
+      - name: Screenshot build asli (RP-39)
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/*.exe" |
+            Where-Object { $_.Name -notmatch 'setup|uninstall' } | Select-Object -First 1
+          if (-not $exe) { throw "Exe build tidak ketemu buat screenshot" }
+          Write-Host "Screenshot dari exe asli: $($exe.FullName)"
+          $proc = Start-Process $exe.FullName -PassThru
+          try {
+            # Tunggu jendela utama muncul (maks 30 detik).
+            $deadline = (Get-Date).AddSeconds(30)
+            do {
+              Start-Sleep -Milliseconds 500
+              $proc.Refresh()
+            } while ($proc.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline -and -not $proc.HasExited)
+            if ($proc.HasExited) { throw "App keluar sebelum jendela muncul (exit $($proc.ExitCode))" }
+            if ($proc.MainWindowHandle -eq 0) { throw "Jendela utama tidak muncul dalam 30 detik" }
+            Start-Sleep -Seconds 5  # beri WebView waktu render
+            Add-Type -AssemblyName System.Drawing
+            Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class WinRect {
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            public struct RECT { public int Left, Top, Right, Bottom; }
+          }
+          "@
+            [WinRect]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
+            Start-Sleep -Milliseconds 800
+            $rect = New-Object WinRect+RECT
+            if (-not [WinRect]::GetWindowRect($proc.MainWindowHandle, [ref]$rect)) {
+              throw "GetWindowRect gagal"
+            }
+            $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
+            if ($w -lt 200 -or $h -lt 200) { throw "Jendela terlalu kecil buat screenshot: ${w}x${h}" }
+            New-Item -ItemType Directory -Force "screenshots" | Out-Null
+            $bmp = New-Object System.Drawing.Bitmap($w, $h)
+            $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+            $gfx.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmp.Size)
+            $out = Join-Path (Get-Location) "screenshots\bywan-agent-ci.png"
+            $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+            # Tolak screenshot kosong/seragam (desktop terkunci di runner):
+            # sampel grid piksel, wajib ada variasi warna nyata.
+            $colors = @{}
+            for ($x = 0; $x -lt $w; $x += [math]::Max(1, [int]($w / 20))) {
+              for ($y = 0; $y -lt $h; $y += [math]::Max(1, [int]($h / 20))) {
+                $colors[$bmp.GetPixel($x, $y).ToArgb()] = $true
+              }
+            }
+            $gfx.Dispose(); $bmp.Dispose()
+            Write-Host "Screenshot asli: $out (${w}x${h}, $($colors.Count) warna sampel)"
+            if ($colors.Count -lt 8) {
+              throw "Screenshot nyaris seragam ($($colors.Count) warna) - kemungkinan desktop runner kosong/terkunci, bukan render app"
+            }
+          } finally {
+            if (-not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+      - name: Upload screenshot build asli
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: bywan-agent-screenshot-asli
+          path: bywan-agent-tauri/screenshots/bywan-agent-ci.png
+          if-no-files-found: error
+
       - name: Uji silent /S mengganti Electron di folder Programs yang sama
         timeout-minutes: 5
         shell: pwsh
