@@ -1,8 +1,8 @@
 {
-  "version": "4.4.0",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.4.0/BywanAgent-Setup-4.4.0.exe",
-  "sha256": "8b906f5874b60c80c0069ad51a408323f73be4fa3465be89cfed977deba8d91a",
-  "notes": "Ikon brand, avatar, antislop.",
+  "version": "4.5.0",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.5.0/BywanAgent-Setup-4.5.0.exe",
+  "sha256": "db2f8d7ad17f89b0db9ff42edf4bf6d415a31d058c11a6d0086243844ccce382",
+  "notes": "Avatar auto, ikon resmi.",
   "apk_version": "2.10.0",
   "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.10.0/BywanAgent-2.10.0.apk",
   "apk_sha256": "ea8cfed26318a524cff0321c2572699ba53e65f1c359950ea21c643ebf0c132d"
