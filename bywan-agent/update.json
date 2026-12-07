@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.6.0/BywanAgent-Setup-4.6.0.exe",
   "sha256": "33aeb7b7008c409cda9abecfa2dd25655b2ecce49fc882748bcc24864a7bd272",
   "notes": "Bywan Talk Nebula",
-  "apk_version": "2.11.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.11.0/BywanAgent-2.11.0.apk",
-  "apk_sha256": "8888fb71e82de1d346f52d33c2e1fc3e1ead67378a23d60c819049383d51e9b2"
+  "apk_version": "2.12.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.12.0/BywanAgent-2.12.0.apk",
+  "apk_sha256": "076f7f0c548f1db5b6de369fb20f91b18125e82e88aa95cab5b2823321d80de9"
 }
