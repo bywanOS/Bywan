@@ -1,1 +1,1 @@
-{"description":"Bywan Agent versi ringan Tauri 2 (pengganti Electron 112 MB)","devDependencies":{"@tauri-apps/cli":"^2.0.0"},"name":"bywan-agent-tauri","private":true,"scripts":{"build":"tauri build","dev":"tauri dev","tauri":"tauri"},"version":"4.8.6"}
+{"description":"Bywan Agent versi ringan Tauri 2 (pengganti Electron 112 MB)","devDependencies":{"@tauri-apps/cli":"^2.0.0"},"name":"bywan-agent-tauri","private":true,"scripts":{"build":"tauri build","dev":"tauri dev","tauri":"tauri"},"version":"4.8.7"}
