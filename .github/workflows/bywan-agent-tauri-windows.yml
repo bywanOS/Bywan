@@ -55,17 +55,17 @@ jobs:
         timeout-minutes: 2
         shell: pwsh
         run: |
-          $installer = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_4.8.7_x64-setup.exe" | Select-Object -First 1
+          $installer = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*_4.8.8_x64-setup.exe" | Select-Object -First 1
           if (-not $installer) { throw "Installer NSIS tidak ketemu" }
-          Copy-Item $installer.FullName "BywanAgent-Setup-4.8.7.exe"
-          $sizeMb = [math]::Round((Get-Item "BywanAgent-Setup-4.8.7.exe").Length / 1MB, 2)
+          Copy-Item $installer.FullName "BywanAgent-Setup-4.8.8.exe"
+          $sizeMb = [math]::Round((Get-Item "BywanAgent-Setup-4.8.8.exe").Length / 1MB, 2)
           Write-Host "Ukuran installer: $sizeMb MB"
-          if ((Get-Item "BywanAgent-Setup-4.8.7.exe").Length -ge 20MB) {
+          if ((Get-Item "BywanAgent-Setup-4.8.8.exe").Length -ge 20MB) {
             throw "Installer $sizeMb MB, target di bawah 20 MB"
           }
-          $sha = (Get-FileHash "BywanAgent-Setup-4.8.7.exe" -Algorithm SHA256).Hash.ToLower()
+          $sha = (Get-FileHash "BywanAgent-Setup-4.8.8.exe" -Algorithm SHA256).Hash.ToLower()
           Write-Host "SHA256 installer: $sha"
-          $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.8.7.exe.sha256"
+          $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.8.8.exe.sha256"
 
       # RP-39 Receipts, Please: screenshot harus render build asli,
       # bukan replika, dan yang ditampilkan pop-out daftar agent,
@@ -185,7 +185,7 @@ jobs:
         shell: pwsh
         run: |
           $installDir = Join-Path $env:LOCALAPPDATA "Programs\Bywan Agent"
-          Write-Host "SHA256 installer: $((Get-FileHash '.\BywanAgent-Setup-4.8.7.exe' -Algorithm SHA256).Hash.ToLower())"
+          Write-Host "SHA256 installer: $((Get-FileHash '.\BywanAgent-Setup-4.8.8.exe' -Algorithm SHA256).Hash.ToLower())"
           function Show-InstallDiagnostics {
             Write-Host "== Diagnostik lokasi install =="
             foreach ($dir in @(
@@ -240,7 +240,7 @@ jobs:
           }
 
           # Persis cara updater Electron sekarang: spawn installer /S.
-          Invoke-SilentWithTimeout ".\BywanAgent-Setup-4.8.7.exe" 120 "Installer /S"
+          Invoke-SilentWithTimeout ".\BywanAgent-Setup-4.8.8.exe" 120 "Installer /S"
 
           # Verifikasi exe/shortcut/registry selagi app hasil relaunch
           # jalan, lalu bunuh app itu apa pun hasil verifikasinya
@@ -267,7 +267,7 @@ jobs:
 
             $uninstall = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent"
             if ($uninstall.InstallLocation -ne $installDir) { throw "InstallLocation salah: $($uninstall.InstallLocation)" }
-            if ($uninstall.DisplayVersion -ne "4.8.7") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
+            if ($uninstall.DisplayVersion -ne "4.8.8") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
             if ($uninstall.QuietUninstallString -notmatch 'uninstall\.exe" /S') { throw "QuietUninstallString salah" }
 
             # Mode diam harus menjalankan app lagi (tunggu maks 15 detik).
@@ -298,7 +298,7 @@ jobs:
         timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
-          name: BywanAgent-Setup-4.8.7
+          name: BywanAgent-Setup-4.8.8
           path: |
-            bywan-agent-tauri/BywanAgent-Setup-4.8.7.exe
-            bywan-agent-tauri/BywanAgent-Setup-4.8.7.exe.sha256
+            bywan-agent-tauri/BywanAgent-Setup-4.8.8.exe
+            bywan-agent-tauri/BywanAgent-Setup-4.8.8.exe.sha256
