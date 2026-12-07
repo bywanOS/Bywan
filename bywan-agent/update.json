@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.1/BywanAgent-Setup-4.0.1.exe",
   "sha256": "a30243b2817bd10eb32f95c6af4cd3548f1628ef7791818941a4e1c4b615ceb3",
   "notes": "Fix hang",
-  "apk_version": "2.5.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.5.0/BywanAgent-2.5.0.apk",
-  "apk_sha256": "4dd09a827b29351143f102542e0cb4bad15a22548d8b9fb0bb94e8bbd8e79857"
+  "apk_version": "2.6.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.6.0/BywanAgent-2.6.0.apk",
+  "apk_sha256": "2964e77956685b0f19d1b0a8821dc64eaac581e484009b53097cd947de180fa7"
 }
