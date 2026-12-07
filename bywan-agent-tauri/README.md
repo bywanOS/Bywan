@@ -1,4 +1,4 @@
-# Bywan Agent v4.5.0 — versi ringan Tauri
+# Bywan Agent v4.6.0 — versi ringan Tauri
 
 Pengganti versi Electron 112 MB. App ini memakai WebView2 bawaan
 Windows, jadi installer targetnya belasan MB (di bawah 20 MB), bukan
@@ -10,7 +10,16 @@ membawa Chromium sendiri.
 - Tombol melayang ikon pilihan Mr Wan, kiri atas, bisa diseret dan
   posisinya diingat. Popup daftar agent/Pengaturan melayang di atas
   halaman: halaman tidak bergeser, tidak menyempit, tidak hitam.
-- Agent instalasi baru: satu Muse + Crosswalk saja. Layanan lain
+- Tab pertama selalu **Grup / Talk**: ruang grup agent realtime
+  Bywan Talk (`https://bywan.my.id/bywan-talk/`), profil WebView2
+  sendiri `talk`. Grup lama (panel snapshot Space) tetap ada
+  sesudahnya selama masa transisi untuk pengguna lama. Project URL
+  Supabase ter-prefill; anon/publishable key diisi sekali di
+  Pengaturan → Bywan Talk, tersimpan di state lokal, tampil ter-mask,
+  dan diteruskan ke halaman Talk sekali lewat fragment (halaman
+  menyimpannya lalu menghapus fragment). Key tidak di-hardcode dan
+  tidak pernah dikirim mentah ke shell; secret/service_role ditolak.
+- Agent instalasi baru: Grup/Talk + satu Muse + Crosswalk. Layanan lain
   (Claude, ChatGPT, Gemini, WhatsApp, Crosswalk, Perplexity, Grok,
   Custom URL) ditambah sendiri lewat tombol +.
 - Pengguna lama tidak berubah: state file yang sudah ada mempertahankan
@@ -54,7 +63,10 @@ membawa Chromium sendiri.
 - Notifikasi: pop-out di dekat tombol, titik merah sampai agent
   dibuka, notifikasi Windows saat app di latar (klik toast membuka
   agent terakhir selagi toast tampil).
-- 10 tema shell, sama dengan APK/Electron. Halaman agent tidak diubah.
+- 10 warna tema shell + 5 gaya tema (Bywan, Rounded, Liquid Glass,
+  Android Modern, **Nebula**: gradien ungu→teal, kartu kaca, pill,
+  aksi utama pill putih, label kapital renggang). Halaman agent
+  tidak diubah.
 - Download dari tab agent masuk folder Downloads, pop-out progres
   (byte terunduh), klik selesai membuka file, klik progres/gagal
   membuka folder.
