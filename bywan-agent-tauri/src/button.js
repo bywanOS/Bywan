@@ -28,19 +28,20 @@ btn.addEventListener('pointerup', () => {
   if (!wasDrag) window.bywanAgent.toggleOverlay('agents');
 });
 
-// Avatar agent aktif (manual, atau otomatis dari halamannya)
-// menggantikan ikon bawaan tombol; tanpa avatar kembali ke
-// button-icon.png pilihan Mr Wan.
+// Hanya avatar MANUAL agent aktif yang menggantikan ikon bawaan
+// tombol. Avatar otomatis hanya untuk daftar/pop-out: deteksi
+// halaman bisa salah ambil ikon generik (mis. jam) dan tombol
+// melayang adalah identitas app pilihan Mr Wan.
 const floatImg = document.getElementById('btn-float-img');
 function renderAvatar(state) {
   const active = state && Array.isArray(state.accounts)
     ? state.accounts.find((a) => a.id === state.activeId) : null;
-  const src = (active && active.avatar) || 'button-icon.png';
+  const src = (active && active.manualAvatar) || 'button-icon.png';
   if (floatImg.dataset.src !== src) {
     floatImg.dataset.src = src;
     floatImg.src = src;
   }
-  floatImg.classList.toggle('has-avatar', !!(active && active.avatar));
+  floatImg.classList.toggle('has-avatar', !!(active && active.manualAvatar));
 }
 
 // Titik merah selama ada agent yang belum dikunjungi.
