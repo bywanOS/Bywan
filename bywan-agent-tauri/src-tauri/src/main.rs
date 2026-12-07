@@ -76,6 +76,30 @@ struct DownloadRecord {
     state: String,
 }
 
+/// Pembungkus environment WebView2 supaya bisa disimpan di `AppState`
+/// (yang wajib `Send + Sync` untuk state Tauri), padahal antarmuka COM
+/// `ICoreWebView2Environment` sendiri tidak `Send`.
+#[cfg(windows)]
+#[derive(Clone)]
+struct SendEnv(webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment);
+
+// SAFETY: nilai ini hanya pernah disentuh di thread utama/UI.
+// - Satu-satunya tempat memasukkan: closure `with_webview`, yang oleh
+//   Tauri dijalankan di thread utama.
+// - Satu-satunya tempat membaca/mengkloning: handler `on_new_window`,
+//   yang dipanggil WebView2 dari event `NewWindowRequested` di thread
+//   UI yang sama; hasil kloning langsung diserahkan ke
+//   `with_environment` dan dibuang di thread itu juga.
+// - Nilai lama yang tergantikan dibuang di closure `with_webview`
+//   (thread utama), dan sisa map dibuang saat aplikasi berhenti di
+//   thread utama. Tidak ada jalur yang memakai, mengkloning, atau
+//   membuang environment ini dari thread lain; `Mutex` di `AppState`
+//   hanya menjaga map-nya, bukan memindahkan pemakaian COM-nya.
+#[cfg(windows)]
+unsafe impl Send for SendEnv {}
+#[cfg(windows)]
+unsafe impl Sync for SendEnv {}
+
 struct Inner {
     persisted: Persisted,
     overlay_kind: Option<String>,
@@ -92,8 +116,7 @@ struct Inner {
     /// Environment WebView2 per agent, supaya popup login memakai
     /// environment yang sama dengan webview pembukanya (syarat Windows).
     #[cfg(windows)]
-    environments:
-        HashMap<String, webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment>,
+    environments: HashMap<String, SendEnv>,
 }
 
 struct AppState(Mutex<Inner>);
@@ -852,7 +875,7 @@ fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String
                     lock(&state).environments.get(&account_popup.id).cloned()
                 };
                 if let Some(environment) = environment {
-                    builder = builder.with_environment(environment);
+                    builder = builder.with_environment(environment.0);
                 }
             }
             match builder.build() {
@@ -877,7 +900,7 @@ fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String
             let state = handle.state::<AppState>();
             lock(&state)
                 .environments
-                .insert(account_id, platform.environment());
+                .insert(account_id, SendEnv(platform.environment()));
         });
     }
     let zoom = {
