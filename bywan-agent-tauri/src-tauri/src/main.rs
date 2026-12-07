@@ -861,7 +861,7 @@ fn handle_new_window(
     profile_dir: &PathBuf,
     url: url::Url,
     features: NewWindowFeatures,
-) -> NewWindowResponse {
+) -> NewWindowResponse<tauri::Wry> {
     match url_action(url.scheme()) {
         UrlAction::External => {
             open_path_external(std::path::Path::new(url.as_str()));
