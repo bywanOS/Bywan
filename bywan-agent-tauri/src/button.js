@@ -36,21 +36,21 @@ const floatImg = document.getElementById('btn-float-img');
 function renderAvatar(state) {
   const active = state && Array.isArray(state.accounts)
     ? state.accounts.find((a) => a.id === state.activeId) : null;
-  const rounded = state && Number.isInteger(state.themeStyle)
-    && state.themeStyle > 0;
+  // Huruf B saja (glyph transparan dari ikon app resmi), tanpa
+  // kotak/wadah/background. Tint HANYA hitam/putih dari
+  // luminansi latar halaman aktif: terang -> hitam,
+  // gelap/merah/ungu -> putih.
+  const manual = !!(active && active.manualAvatar);
   const src = (active && active.manualAvatar)
-    || (rounded ? 'button-icon-rounded.png' : 'button-icon.png');
-  // Tint HANYA hitam/putih dari luminansi latar halaman aktif:
-  // latar terang -> hitam, gelap/merah/ungu -> putih. Tanpa
-  // blend/inversi warna (tidak ada tosca di atas merah).
+    || 'assets/brand/bywan-b-glyph.png';
   const lum = state && typeof state.pageBgLum === 'number'
     ? state.pageBgLum : 0;
-  floatImg.classList.toggle('on-light', !(active && active.manualAvatar) && lum > 550);
+  floatImg.classList.toggle('on-light', !manual && lum > 550);
   if (floatImg.dataset.src !== src) {
     floatImg.dataset.src = src;
     floatImg.src = src;
   }
-  floatImg.classList.toggle('has-avatar', !!(active && active.manualAvatar));
+  floatImg.classList.toggle('has-avatar', manual);
 }
 
 // Titik merah selama ada agent yang belum dikunjungi.
