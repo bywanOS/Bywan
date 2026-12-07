@@ -1,4 +1,4 @@
-# Bywan Agent v4.0.2 — versi ringan Tauri
+# Bywan Agent v4.1.0 — versi ringan Tauri
 
 Pengganti versi Electron 112 MB. App ini memakai WebView2 bawaan
 Windows, jadi installer targetnya belasan MB (di bawah 20 MB), bukan
@@ -10,12 +10,24 @@ membawa Chromium sendiri.
 - Tombol melayang ikon pilihan Mr Wan, kiri atas, bisa diseret dan
   posisinya diingat. Popup daftar agent/Pengaturan melayang di atas
   halaman: halaman tidak bergeser, tidak menyempit, tidak hitam.
-- Agent: Grup, Wanna, ALLFAA, Claude, ChatGPT, Crosswalk, Gemini,
-  WhatsApp (web.whatsapp.com, sesi sendiri, login QR sekali).
-  Grup+Wanna berbagi sesi; agent lain folder data WebView2 sendiri.
-- Tambah/edit/hapus agent custom (maksimal 30), tiap custom sesi
-  login terpisah; edit tidak mengganti sesi, hapus bisa sekalian
-  menghapus data sesinya.
+- Agent instalasi baru: satu Muse + Crosswalk saja. Layanan lain
+  (Claude, ChatGPT, Gemini, WhatsApp, Crosswalk, Perplexity, Grok,
+  Custom URL) ditambah sendiri lewat tombol +.
+- Pengguna lama tidak berubah: state file yang sudah ada mempertahankan
+  roster lamanya persis (Grup, Wanna, ALLFAA, Claude, ChatGPT,
+  Crosswalk, Gemini, WhatsApp + custom), termasuk sesi dan nama;
+  Grup+Wanna tetap berbagi sesi, agent lain folder data WebView2 sendiri.
+- Semua agent bisa diganti namanya (termasuk bawaan; URL bawaan
+  terkunci), tersimpan tanpa menyentuh sesi. Tambah/edit/hapus agent
+  custom (maksimal 30), tiap custom sesi login terpisah; edit tidak
+  mengganti sesi, hapus bisa sekalian menghapus data sesinya.
+- Ikon agent adalah tanda merek layanannya (Muse, Claude, ChatGPT,
+  Gemini, WhatsApp, Crosswalk), vektor lokal tanpa hotlink.
+- Popup daftar agent/Pengaturan, pop-out, dan tombol melayang
+  transparan dengan sudut terpotong mengikuti gaya tema (Bywan radius
+  0 tetap tajam; Rounded/Liquid Glass/Android Modern membulat bersih).
+  Tombol melayang hanya tanda ikonnya, tanpa kotak. Navigasi kaki
+  popup ikon saja.
 - Notifikasi: pop-out di dekat tombol, titik merah sampai agent
   dibuka, notifikasi Windows saat app di latar (klik toast membuka
   agent terakhir selagi toast tampil).
@@ -74,7 +86,7 @@ cargo test --manifest-path src-tauri/Cargo.toml logic
 
 Installer keluar di
 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`,
-namanya di-rename workflow menjadi `BywanAgent-Setup-4.0.2.exe`
+namanya di-rename workflow menjadi `BywanAgent-Setup-4.1.0.exe`
 supaya cocok pola manifest. Unsigned: SmartScreen bisa muncul,
 More info > Run anyway.
 
