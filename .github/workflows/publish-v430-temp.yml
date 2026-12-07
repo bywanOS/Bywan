@@ -1,0 +1,23 @@
+name: Publish v4.3.0
+on:
+  push:
+    branches: [publish-v430]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BywanAgent-Setup-4.3.0
+          run-id: 47775086076
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish release v4.3.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la
+          cat BywanAgent-Setup-4.3.0.exe.sha256
+          gh release create v4.3.0 BywanAgent-Setup-4.3.0.exe BywanAgent-Setup-4.3.0.exe.sha256 --repo bywanOS/Bywan --title "Bywan Agent 4.3.0" --notes "Popup koneksi" --latest
