@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{
@@ -113,6 +113,8 @@ struct Inner {
     downloads: HashMap<String, DownloadRecord>,
     download_seq: u64,
     popup_seq: u64,
+    main_thread_id: Option<std::thread::ThreadId>,
+    last_bounds_save: Option<Instant>,
     history: HashMap<String, (Vec<String>, usize)>,
     loading: HashMap<String, bool>,
     /// Environment WebView2 per agent, supaya popup login memakai
@@ -167,9 +169,13 @@ fn load_persisted(app: &AppHandle) -> Persisted {
 }
 
 fn save_persisted(app: &AppHandle, inner: &Inner) {
+    save_persisted_data(app, &inner.persisted);
+}
+
+fn save_persisted_data(app: &AppHandle, persisted: &Persisted) {
     let dir = data_dir(app);
     let _ = std::fs::create_dir_all(&dir);
-    if let Ok(text) = serde_json::to_string_pretty(&inner.persisted) {
+    if let Ok(text) = serde_json::to_string_pretty(persisted) {
         let _ = std::fs::write(state_file(app), text);
     }
 }
@@ -185,7 +191,12 @@ fn theme_colors(app: &AppHandle, inner: &Inner) -> Theme {
     resolve_theme(inner.persisted.theme, system_dark(app))
 }
 
-fn public_state(app: &AppHandle, inner: &Inner) -> serde_json::Value {
+fn public_state(
+    app: &AppHandle,
+    inner: &Inner,
+    dark: bool,
+    created: &std::collections::HashSet<String>,
+) -> serde_json::Value {
     let roster = accounts(inner);
     let (can_back, can_forward) = inner
         .history
@@ -205,10 +216,10 @@ fn public_state(app: &AppHandle, inner: &Inner) -> serde_json::Value {
         "theme": inner.persisted.theme,
         "themeStyle": inner.persisted.theme_style,
         "themeStyles": THEME_STYLES,
-        "themeColors": theme_colors(app, inner),
+        "themeColors": resolve_theme(inner.persisted.theme, dark),
         "themes": THEMES.iter().enumerate().map(|(i, t)| serde_json::json!({
             "name": t.name,
-            "swatch": resolve_theme(i, system_dark(app)),
+            "swatch": resolve_theme(i, dark),
         })).collect::<Vec<_>>(),
         "unread": inner.persisted.unread,
         "hasUnread": !inner.persisted.unread.is_empty(),
@@ -217,17 +228,29 @@ fn public_state(app: &AppHandle, inner: &Inner) -> serde_json::Value {
         "accounts": roster.iter().map(|a| serde_json::json!({
             "id": a.id, "name": a.name, "role": a.role, "url": a.url,
             "custom": a.custom,
-            "created": app.get_webview(&agent_label(&a.id)).is_some(),
+            "created": created.contains(&a.id),
             "unread": inner.persisted.unread.contains(&a.id),
         })).collect::<Vec<_>>(),
     })
 }
 
 fn push_state(app: &AppHandle) {
+    // Panggilan window/webview di luar lock: handler event window bisa
+    // butuh lock yang sama, memegangnya di sini = deadlock UI.
+    let dark = system_dark(app);
+    let roster_ids: Vec<String> = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        accounts(&inner).iter().map(|a| a.id.clone()).collect()
+    };
+    let created: std::collections::HashSet<String> = roster_ids
+        .into_iter()
+        .filter(|id| app.get_webview(&agent_label(id)).is_some())
+        .collect();
     let payload = {
         let state = app.state::<AppState>();
         let inner = lock(&state);
-        public_state(app, &inner)
+        public_state(app, &inner, dark, &created)
     };
     // Hanya jendela shell lokal, bukan webview agent remote.
     for label in ["button", "overlay", "popout"] {
@@ -420,6 +443,8 @@ fn show_system_notification(app: &AppHandle, account: &Account, title: &str, bod
 }
 
 fn handle_signal(app: &AppHandle, account_id: &str, signal: Signal) {
+    let focused = app_focused(app);
+    let minimized = main_minimized(app);
     let (account, decision, title, body) = {
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
@@ -437,8 +462,8 @@ fn handle_signal(app: &AppHandle, account_id: &str, signal: Signal) {
             inner.persisted.notifications,
             account_id,
             &inner.persisted.active_id.clone(),
-            app_focused(app),
-            main_minimized(app),
+            focused,
+            minimized,
         );
         if !decision.mark {
             return;
@@ -754,6 +779,36 @@ fn percent_decode(text: &str) -> String {
 // --- Webview agent ------------------------------------------------------
 
 fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String> {
+    // Lazy: hanya agent yang dibuka yang dibuat (startup hanya aktif).
+    // add_child WebView2 wajib thread utama; command async berjalan di
+    // thread runtime, jadi lempar ke main dan tunggu hasilnya di sana.
+    let on_main = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        inner
+            .main_thread_id
+            .map(|id| id == std::thread::current().id())
+            .unwrap_or(true)
+    };
+    if !on_main {
+        if app.get_webview(&agent_label(&account.id)).is_some() {
+            return Ok(());
+        }
+        let (tx, rx) = mpsc::channel();
+        let handle = app.clone();
+        let account = account.clone();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(ensure_agent_webview_on_main(&handle, &account));
+        })
+        .map_err(|e| e.to_string())?;
+        return rx
+            .recv_timeout(Duration::from_secs(30))
+            .map_err(|_| "Pembuatan webview agent timeout.".to_string())?;
+    }
+    ensure_agent_webview_on_main(app, account)
+}
+
+fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<(), String> {
     let label = agent_label(&account.id);
     if app.get_webview(&label).is_some() {
         return Ok(());
@@ -805,13 +860,20 @@ fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String
             }
         })
         .on_page_load(move |_webview, payload| {
-            let state = app_load.state::<AppState>();
-            let mut inner = lock(&state);
-            inner.loading.insert(
-                account_load.id.clone(),
-                payload.event() == PageLoadEvent::Started,
-            );
-            push_state(&app_load);
+            // KRITIS: push_state mengambil lock yang sama. Versi 4.0.0
+            // memanggilnya selagi guard hidup = deadlock permanen pada
+            // page-load pertama, jendela "Not Responding".
+            let changed = {
+                let state = app_load.state::<AppState>();
+                let mut inner = lock(&state);
+                let loading = payload.event() == PageLoadEvent::Started;
+                let changed = inner.loading.get(&account_load.id) != Some(&loading);
+                inner.loading.insert(account_load.id.clone(), loading);
+                changed && inner.persisted.active_id == account_load.id
+            };
+            if changed {
+                push_state(&app_load);
+            }
         })
         .on_document_title_changed(move |_webview, title| {
             if let Some(signal) = parse_signal_message(&title) {
@@ -1031,9 +1093,19 @@ fn switch_account_inner(app: &AppHandle, id: &str) -> Result<serde_json::Value, 
 
 #[tauri::command]
 fn get_state(app: AppHandle) -> serde_json::Value {
+    let dark = system_dark(&app);
+    let roster_ids: Vec<String> = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        accounts(&inner).iter().map(|a| a.id.clone()).collect()
+    };
+    let created: std::collections::HashSet<String> = roster_ids
+        .into_iter()
+        .filter(|id| app.get_webview(&agent_label(id)).is_some())
+        .collect();
     let state = app.state::<AppState>();
     let inner = lock(&state);
-    public_state(&app, &inner)
+    public_state(&app, &inner, dark, &created)
 }
 
 #[tauri::command]
@@ -1363,7 +1435,9 @@ fn fetch_manifest() -> Result<Manifest, String> {
 
 #[tauri::command]
 async fn check_update() -> serde_json::Value {
-    match fetch_manifest() {
+    // ureq sinkron: jangan blokir thread runtime/UI.
+    let fetched = tauri::async_runtime::spawn_blocking(fetch_manifest).await;
+    match fetched.unwrap_or_else(|_| Err("Belum bisa cek update.".into())) {
         Ok(manifest) => {
             let available = compare_versions(&manifest.version, VERSION)
                 .map(|c| c > 0)
@@ -1384,9 +1458,10 @@ async fn apply_update(app: AppHandle) -> serde_json::Value {
     // alamat unduhan sendiri. Installer NSIS dijalankan silent /S ke
     // folder Programs yang sama (hook nsis-hooks.nsh), app keluar,
     // installer menimpa dan menjalankan app lagi.
-    let manifest = match fetch_manifest() {
-        Ok(m) => m,
-        Err(error) => return serde_json::json!({ "ok": false, "error": error }),
+    let manifest = match tauri::async_runtime::spawn_blocking(fetch_manifest).await {
+        Ok(Ok(m)) => m,
+        Ok(Err(error)) => return serde_json::json!({ "ok": false, "error": error }),
+        Err(_) => return serde_json::json!({ "ok": false, "error": "Belum bisa cek update." }),
     };
     if compare_versions(&manifest.version, VERSION)
         .map(|c| c <= 0)
@@ -1397,9 +1472,14 @@ async fn apply_update(app: AppHandle) -> serde_json::Value {
             "error": "Sudah versi terbaru, tidak ada yang perlu diupdate.",
         });
     }
-    let bytes = match ureq::get(&manifest.download_url)
-        .call()
-        .and_then(|mut r| r.body_mut().read_to_vec().map_err(ureq::Error::from))
+    let download_url = manifest.download_url.clone();
+    let bytes = match tauri::async_runtime::spawn_blocking(move || {
+        ureq::get(&download_url)
+            .call()
+            .and_then(|mut r| r.body_mut().read_to_vec().map_err(ureq::Error::from))
+    })
+    .await
+    .unwrap_or_else(|_| Err(ureq::Error::Timeout(ureq::Timeout::Global)))
     {
         Ok(b) => b,
         Err(_) => {
@@ -1505,14 +1585,15 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     // Overlay daftar agent/Pengaturan melayang di atas halaman.
-    // Transparan seperti tombol/pop-out supaya sudut membulat dan panel
-    // Liquid Glass tembus ke halaman; fokus/blur/posisi tidak berubah.
+    // OPAQUE (4.0.1): jendela transparan WebView2 di laptop Mr Wan
+    // tampil abu pudar dan ikut hang; latar tema solid lebih aman.
     tauri::WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
         .parent(&main)?
         .title("Bywan Agent")
         .inner_size(300.0, 704.0)
         .decorations(false)
-        .transparent(true)
+        .transparent(false)
+        .background_color(parse_color(&theme.bg).unwrap_or(tauri::window::Color(0, 0, 0, 255)))
         .shadow(false)
         .resizable(false)
         .minimizable(false)
@@ -1545,13 +1626,20 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         find_account(&inner, &inner.persisted.active_id.clone())
             .unwrap_or_else(|| builtin_accounts()[0].clone())
     };
-    ensure_agent_webview(app, &active)?;
-    layout_agent_webviews(app);
-    position_button(app);
-    if let Some(button) = app.get_webview_window("button") {
-        let _ = button.show();
-    }
-    push_state(app);
+    // JANGAN buat child webview agent di dalam setup(): event loop
+    // belum jalan, pembuatan WebView2 bisa menunggu message loop dan
+    // membekukan jendela sejak start. Antrikan ke main thread sesudah
+    // setup selesai; hanya agent aktif yang dibuat (lazy).
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = ensure_agent_webview(&handle, &active);
+        layout_agent_webviews(&handle);
+        position_button(&handle);
+        if let Some(button) = handle.get_webview_window("button") {
+            let _ = button.show();
+        }
+        push_state(&handle);
+    })?;
     Ok(())
 }
 
@@ -1560,21 +1648,38 @@ fn remember_bounds(app: &AppHandle) {
         return;
     };
     let maximized = window.is_maximized().unwrap_or(false);
-    let state = app.state::<AppState>();
-    let mut inner = lock(&state);
-    inner.persisted.maximized = maximized;
-    if !maximized {
-        if let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) {
-            let scale = window.scale_factor().unwrap_or(1.0);
-            inner.persisted.bounds = Some(Bounds {
-                x: (pos.x as f64 / scale) as i32,
-                y: (pos.y as f64 / scale) as i32,
-                width: (size.width as f64 / scale) as u32,
-                height: (size.height as f64 / scale) as u32,
-            });
+    let bounds = if maximized {
+        None
+    } else if let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) {
+        let scale = window.scale_factor().unwrap_or(1.0);
+        Some(Bounds {
+            x: (pos.x as f64 / scale) as i32,
+            y: (pos.y as f64 / scale) as i32,
+            width: (size.width as f64 / scale) as u32,
+            height: (size.height as f64 / scale) as u32,
+        })
+    } else {
+        None
+    };
+    // Resized/Moved beruntun saat drag: tulis file maks 2x/detik,
+    // dan tidak pernah I/O selagi lock dipegang.
+    let snapshot = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        if inner
+            .last_bounds_save
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(500))
+        {
+            return;
         }
-    }
-    save_persisted(app, &inner);
+        inner.last_bounds_save = Some(Instant::now());
+        inner.persisted.maximized = maximized;
+        if bounds.is_some() {
+            inner.persisted.bounds = bounds;
+        }
+        inner.persisted.clone()
+    };
+    save_persisted_data(app, &snapshot);
 }
 
 fn main() {
@@ -1598,6 +1703,8 @@ fn main() {
             downloads: HashMap::new(),
             download_seq: 0,
             popup_seq: 0,
+            main_thread_id: None,
+            last_bounds_save: None,
             history: HashMap::new(),
             loading: HashMap::new(),
             #[cfg(windows)]
@@ -1623,6 +1730,10 @@ fn main() {
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            {
+                let state = handle.state::<AppState>();
+                lock(&state).main_thread_id = Some(std::thread::current().id());
+            }
             // Klik toast Windows membuka agent terakhir yang memberi
             // notifikasi (hanya selagi toast tampil, batas plugin).
             let click_handle = handle.clone();

@@ -67,8 +67,12 @@
     };
   };
   let lastCount = 0;
+  let lastTitleCheckAt = 0;
   let lastMarked = false;
   const checkTitle = () => {
+    const nowMs = Date.now();
+    if (nowMs - lastTitleCheckAt < 250) return;
+    lastTitleCheckAt = nowMs;
     if (restoring || document.title.startsWith(NOTIFY)
         || document.title.startsWith(SHORTCUT)) return;
     const badge = parseTitleBadge(document.title);

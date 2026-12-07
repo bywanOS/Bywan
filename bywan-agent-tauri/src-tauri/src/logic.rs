@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.0.0";
+pub const VERSION: &str = "4.0.1";
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
 /// Folder install yang sama dengan installer Electron, dipaksa hook NSIS.
 pub const INSTALL_DIR_SUFFIX: &str = "Programs\\Bywan Agent";
@@ -791,15 +791,15 @@ mod tests {
         assert_eq!(INSTALL_DIR_SUFFIX, "Programs\\Bywan Agent");
         assert_eq!(EXE_NAME, "Bywan Agent.exe");
         let data = serde_json::json!({
-            "version": "4.0.0",
-            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.0/BywanAgent-Setup-4.0.0.exe",
+            "version": "4.0.1",
+            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.1/BywanAgent-Setup-4.0.1.exe",
             "sha256": "a".repeat(64),
             "notes": "Versi ringan Tauri"
         });
         let manifest = parse_manifest(&data).unwrap();
         assert_eq!(compare_versions(&manifest.version, "3.9.0"), Some(1));
         assert!(parse_manifest(&serde_json::json!({
-            "version": "4.0.0", "zip_url": "https://x/y.zip",
+            "version": "4.0.1", "zip_url": "https://x/y.zip",
             "sha256": "a".repeat(64)
         }))
         .is_none());
