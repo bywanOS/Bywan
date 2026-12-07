@@ -1,4 +1,4 @@
-# Bywan Agent v4.0.1 — versi ringan Tauri
+# Bywan Agent v4.0.2 — versi ringan Tauri
 
 Pengganti versi Electron 112 MB. App ini memakai WebView2 bawaan
 Windows, jadi installer targetnya belasan MB (di bawah 20 MB), bukan
@@ -10,7 +10,8 @@ membawa Chromium sendiri.
 - Tombol melayang ikon pilihan Mr Wan, kiri atas, bisa diseret dan
   posisinya diingat. Popup daftar agent/Pengaturan melayang di atas
   halaman: halaman tidak bergeser, tidak menyempit, tidak hitam.
-- Agent: Grup, Wanna, ALLFAA, Claude, ChatGPT, Crosswalk, Gemini.
+- Agent: Grup, Wanna, ALLFAA, Claude, ChatGPT, Crosswalk, Gemini,
+  WhatsApp (web.whatsapp.com, sesi sendiri, login QR sekali).
   Grup+Wanna berbagi sesi; agent lain folder data WebView2 sendiri.
 - Tambah/edit/hapus agent custom (maksimal 30), tiap custom sesi
   login terpisah; edit tidak mengganti sesi, hapus bisa sekalian
@@ -73,7 +74,7 @@ cargo test --manifest-path src-tauri/Cargo.toml logic
 
 Installer keluar di
 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`,
-namanya di-rename workflow menjadi `BywanAgent-Setup-4.0.1.exe`
+namanya di-rename workflow menjadi `BywanAgent-Setup-4.0.2.exe`
 supaya cocok pola manifest. Unsigned: SmartScreen bisa muncul,
 More info > Run anyway.
 
