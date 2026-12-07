@@ -1,7 +1,9 @@
 'use strict';
 
 // Pop-out notifikasi di dekat tombol melayang. Klik membuka agent-nya;
-// kalau didiamkan, proses utama menyembunyikannya lagi sesudah 4 detik.
+// kalau didiamkan, proses utama menyembunyikannya lagi (4 detik;
+// unduhan selesai/gagal 8 detik, progres maks 20 detik). Tombol
+// \u00d7 menutup dan unduhan itu tidak dimunculkan lagi.
 // Tile ikon: avatar agent (manual/otomatis) kalau ada; selain itu
 // lonceng untuk notifikasi, unduh untuk unduhan + bar progres.
 
@@ -54,6 +56,14 @@ window.bywanAgent.onPopout((payload) => {
   }
   document.getElementById('popout')
     .setAttribute('aria-label', 'Buka ' + payload.agentName + ': ' + payload.title);
+});
+
+document.getElementById('popout-close').addEventListener('click', (event) => {
+  event.stopPropagation();
+  const id = currentDownload ? currentDownload.id : null;
+  currentDownload = null;
+  currentId = null;
+  window.bywanAgent.dismissPopout(id);
 });
 
 document.getElementById('popout').addEventListener('click', () => {

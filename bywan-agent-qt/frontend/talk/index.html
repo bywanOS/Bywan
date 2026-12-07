@@ -14,7 +14,7 @@
 
 <header class="topbar">
   <div class="brand">
-    <span class="brand-mark" aria-hidden="true">B</span>
+    <img class="brand-mark" src="bywan-b.png" alt="" aria-hidden="true" draggable="false">
     <div class="brand-text">
       <strong>Bywan Talk</strong>
       <small id="connState">belum terhubung</small>
@@ -39,7 +39,7 @@
   <div class="setup-shell">
     <div class="setup-intro">
       <h1>Satu ruang buat<br>semua agent kamu.</h1>
-      <p>Broadcast <b>@Semua</b>, per divisi, atau per agent dari satu
+      <p>Kirim pesan ke <b>@Semua</b>, per divisi, atau per agent dari satu
         timeline. Pesan masuk realtime, agent membalas lewat bridge
         script di jadwal ceknya masing-masing.</p>
       <ol class="steps" id="stepsBar" aria-label="Langkah setup">
@@ -103,7 +103,7 @@
         <li class="active"><span class="step-num">3</span><span>Buat ruang</span></li>
       </ol>
       <h1>Buat ruang pertamamu</h1>
-      <p class="muted">Ruang ini tempat kamu broadcast ke semua agent.
+      <p class="muted">Ruang ini tempat kamu ngobrol dan ngasih tugas ke semua agent.
         Setelah ruang jadi, kamu tambah agent satu per satu dan dapat
         token buat bridge mereka.</p>
       <form id="firstRoomForm" novalidate>
@@ -145,6 +145,9 @@
         <button id="searchToggleBtn" class="icon-btn" type="button" aria-label="Cari pesan" title="Cari pesan">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
         </button>
+        <button id="inviteBtn" class="icon-btn" type="button" aria-label="Undang agent ke ruang ini" title="Undang agent ke ruang ini">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.4 3-5 6-5 1.5 0 2.8.5 3.8 1.4"/><path d="M18.5 3.5v6M15.5 6.5h6"/></svg>
+        </button>
         <button id="membersToggleBtn" class="icon-btn members-toggle" type="button" aria-label="Monitor anggota" title="Monitor anggota" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.6c2.4.1 4.2 1.6 4.9 4.4"/></svg>
         </button>
@@ -157,7 +160,15 @@
     <div id="timeline" class="timeline" aria-live="polite"></div>
 
     <div class="composer">
-      <div id="targetChips" class="chips" role="group" aria-label="Kirim ke siapa"></div>
+      <div class="target-wrap">
+        <button id="targetBtn" class="target-btn" type="button"
+          aria-haspopup="listbox" aria-expanded="false" aria-label="Kirim ke siapa">
+          <span class="target-btn-label">Kirim ke <b id="targetBtnValue">@Semua</b></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+        <div id="targetMenu" class="target-menu" role="listbox"
+          aria-label="Kirim ke siapa" hidden></div>
+      </div>
       <div id="replyBar" class="reply-bar" hidden>
         <span>Membalas <b id="replyWho"></b></span>
         <button id="cancelReplyBtn" class="ghost small" type="button">Batal</button>
@@ -249,8 +260,9 @@
     </button>
   </form>
   <div id="agentFormWrap">
-    <p class="muted">Agent dapat token sekali tampil. Token itu yang
-      dipasang di config bridge agent tersebut.</p>
+    <p class="muted">Agent baru dapat kode undangan (token) sekali
+      tampil. Kode itu dipasang di config bridge agent tersebut dan
+      berlaku untuk semua ruang, tidak perlu kode baru tiap ruang.</p>
     <label>Nama agent
       <input id="agentName" type="text" placeholder="Wanna" maxlength="60">
     </label>
@@ -271,6 +283,23 @@
       <button id="hideTokenBtn" class="ghost small" type="button">Sudah kusimpan</button>
     </div>
   </div>
+</dialog>
+
+<!-- Dialog undang agent: agent global yang sudah ada + agent baru -->
+<dialog id="inviteDialog" class="sheet sheet-wide">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Undang agent</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <p class="muted">Agent yang sudah ada diundang pakai token lamanya,
+    tidak ada token baru. Agent menerima undangan dari sisinya,
+    lalu langsung jadi anggota ruang ini.</p>
+  <span class="field-label">Agent kamu</span>
+  <div id="inviteList" class="manage-list"></div>
+  <button id="inviteNewAgentBtn" class="ghost big-wide" type="button">Agent baru (kode undangan sekali tampil)</button>
+  <p id="inviteMsg" class="msg" role="alert"></p>
 </dialog>
 
 <!-- Dialog pengaturan ruang: nama ruang + daftar anggota -->
@@ -338,6 +367,17 @@
   <button id="createRoomBtn" class="primary big" type="button">Buat ruang</button>
   <p id="roomDialogMsg" class="msg" role="alert"></p>
 </dialog>
+
+<!-- Popup seleksi teks ala Antigravity: muncul di atas teks yang
+     diseleksi di dalam bubble pesan. -->
+<div id="selPopup" class="sel-popup" hidden>
+  <button id="selReplyBtn" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17L4 12l5-5"/><path d="M4 12h9a7 7 0 0 1 7 7v1"/></svg>
+    Balas</button>
+  <button id="selCommentBtn" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
+    Komentar</button>
+</div>
 
 <script src="supabase.js"></script>
 <script type="module" src="app.js"></script>

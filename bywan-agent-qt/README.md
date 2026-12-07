@@ -1,4 +1,4 @@
-# Bywan Agent — versi Qt 6 WebEngine (prototipe 5.0.0-qt.1)
+# Bywan Agent — versi Qt 6 WebEngine (prototipe 1.0.0)
 
 Pengganti mesin WebView2 (Tauri) dengan Chromium bersama Qt WebEngine,
 dipilih Mr Wan 2026-12-07. **Belum publish, belum menggantikan versi

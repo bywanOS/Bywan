@@ -62,7 +62,7 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 
-static const char *VERSION = "5.0.0-qt.1";
+static const char *VERSION = "1.0.0";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -227,7 +227,7 @@ public:
         // Hemat memori: tutup view agent tidak aktif >5 menit.
         auto *sweep = new QTimer(this);
         connect(sweep, &QTimer::timeout, this, &MainWindow::memorySweep);
-        sweep->start(60000);
+        sweep->start(15000);
         for (int i = 1; i <= 9; i++) {
             auto *sc = new QShortcut(QKeySequence(QString("Ctrl+%1").arg(i)), this);
             connect(sc, &QShortcut::activated, this, [this, i] {
@@ -272,6 +272,7 @@ private:
     QMap<QString, QWebEngineProfile *> profiles_;
     QMap<QString, qint64> lastUsed_;
     QMap<QString, DownloadRec> downloads_;
+    QSet<QString> dismissedDownloads_; qint64 lastDownloadPopout_=0;
     int downloadSeq_ = 0;
     QString lastNotifyId_;
     QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
@@ -372,6 +373,18 @@ private:
         s->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, a.id == "talk");
         s->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
         page->onCreateWindow = [this, a](QWebEnginePage::WebWindowType) {
+            if (state_["open_links_external"].toBool(false)) {
+                auto *tmp = new AgentPage(profileFor(a), this);
+                connect(tmp, &QWebEnginePage::urlChanged, this, [this,tmp,a](const QUrl&u){
+                    if(u.isEmpty()||u.scheme()=="about") return;
+                    QString host=u.host(), ah=QUrl(a.url).host();
+                    bool login = host.contains("accounts.google")||host.contains("login")||host.contains("auth");
+                    if (host==ah||host.endsWith("."+ah)||login) { switchAccount(a.id); if(views_.contains(a.id)) views_[a.id]->load(u); }
+                    else QDesktopServices::openUrl(u);
+                    tmp->deleteLater();
+                });
+                return static_cast<QWebEnginePage*>(tmp);
+            }
             // Popup (login/OAuth) di jendela sendiri, profil/sesi sama.
             auto *win = new QMainWindow();
             win->setAttribute(Qt::WA_DeleteOnClose);
@@ -423,7 +436,7 @@ private:
         if (!state_["memory_saver"].toBool(true)) return;
         qint64 now = QDateTime::currentSecsSinceEpoch();
         for (auto id : views_.keys())
-            if (id != activeId_ && now - lastUsed_.value(id, now) > 300) closeView(id);
+            if (id != activeId_ && now - lastUsed_.value(id, now) > 90) closeView(id);
     }
     void switchAccount(const QString &id) {
         Account a = findAccount(id);
@@ -528,7 +541,7 @@ private:
         popoutView_->show();
         layoutShell();
         emitTo(popoutView_, "popout", payload);
-        popoutTimer_->start(download.isNull() ? 4000 : 8000);
+        popoutTimer_->start(download.isNull() ? 4000 : (download.toObject()["state"].toString()=="progress" ? 20000 : 8000));
     }
 
     // ----- unduhan -----
@@ -546,6 +559,11 @@ private:
         downloads_[id] = {accountId, QFileInfo(target).fileName(), target, "progress"};
         Account a = findAccount(accountId);
         auto progress = [this, id, a, dl] {
+            if (dismissedDownloads_.contains(id)) return;
+            qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+            bool fin = downloads_[id].state != "progress";
+            if (!fin && nowMs - lastDownloadPopout_ < 1000) return;
+            lastDownloadPopout_ = nowMs;
             QJsonObject d{{"id", id}, {"filename", downloads_[id].filename},
                           {"state", downloads_[id].state},
                           {"received", double(dl->receivedBytes())},
@@ -611,6 +629,7 @@ private:
                 {"overlayKind", overlayKind_.isEmpty() ? QJsonValue::Null : QJsonValue(overlayKind_)},
                 {"notificationsEnabled", state_["notifications"].toBool(true)},
                 {"memorySaverEnabled", state_["memory_saver"].toBool(true)},
+                {"openLinksExternal", state_["open_links_external"].toBool(false)},
                 {"theme", qBound(0, state_["theme"].toInt(), 9)},
                 {"themeStyle", qBound(0, state_["theme_style"].toInt(), 4)},
                 {"themeStyles", styles},
@@ -696,6 +715,8 @@ private:
             state_["memory_saver"] = args["enabled"].toBool();
             saveState(); pushState(); ok(); return;
         }
+        if (cmd == "set_open_links_external") { state_["open_links_external"]=args["enabled"].toBool(); saveState(); pushState(); ok(); return; }
+        if (cmd == "dismiss_popout") { QString did=args["downloadId"].toString(); if(!did.isEmpty()) dismissedDownloads_.insert(did); popoutView_->hide(); ok(); return; }
         if (cmd == "close_agent") { closeView(args["id"].toString()); ok(); return; }
         if (cmd == "set_theme" || cmd == "set_theme_style") {
             state_[cmd == "set_theme" ? "theme" : "theme_style"] = args["index"].toInt();

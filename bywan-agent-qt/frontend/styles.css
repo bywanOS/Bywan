@@ -294,9 +294,6 @@ button:focus-visible, input:focus-visible, select:focus-visible {
    prefers-color-scheme sendiri; color-scheme shell disetel
    theme-apply.js mengikuti terang/gelap tema app. */
 img.brand-icon { object-fit: contain; }
-/* Muse masih gambar ulang sementara (aset resmi belum terambil,
-   fetch muse.ai blocked): fill gradasi dari atribut ikon. */
-.icon .brand-muse { stroke: none; }
 /* Avatar custom agent: memenuhi tile, dipotong mengikuti radius ikon. */
 .avatar-img {
   width: 100%; height: 100%; display: block;
@@ -476,6 +473,9 @@ html[data-style="android"] .agent-row.active .agent-key {
 }
 html:not([data-style="bywan"]) .agent-edit { border-left-color: var(--row-border); }
 .agent-edit:hover { background: var(--row-hover); color: var(--text); }
+/* Pensil diagonal: glyph-nya menyusut optik, 26px supaya bobotnya
+   sama dengan ikon 24px lain (koreksi Mr Wan 2026-12-07). */
+.agent-edit .icon { width: 26px; height: 26px; }
 .agent-row.active .agent-edit {
   color: var(--active-fg);
   border-left-color: color-mix(in srgb, var(--active-fg) 30%, transparent);
@@ -497,7 +497,7 @@ html:not([data-style="bywan"]) .dialog-foot { padding: 4px 12px 14px; }
   background: var(--btn-bg); border: 1px solid var(--btn-border);
   border-radius: var(--radius-btn); color: var(--text);
 }
-.nav-btn .icon { width: 22px; height: 22px; }
+.nav-btn .icon { width: 24px; height: 24px; }
 /* Android: radius besar bukan pill oval untuk tombol nav. */
 html[data-style="android"] .nav-btn { border-radius: 20px; }
 .nav-btn:hover:not(:disabled) { background: var(--row-hover); }
@@ -939,15 +939,21 @@ body.float-window { overflow: hidden; background: transparent; }
   /* Ukuran glyph PERSIS sama di semua latar/tema: kanvas 54x45
      ditampilkan 44x36.67px, tanpa blend/outline/bayangan yang
      mengubah ukuran tampak. Tint hitam/putih saja. */
-  width: 44px; height: 36.67px; object-fit: contain;
+  /* Huruf B saja, transparan, tanpa kotak/background/sudut.
+     Ukuran PERSIS 42px di semua tema/latar. Glyph aslinya
+     hitam: default dibalik jadi putih (latar gelap/merah),
+     .on-light tetap hitam (latar terang). */
+  width: 42px; height: 42px; object-fit: contain;
   display: block; pointer-events: none;
-  image-rendering: pixelated;
+  border-radius: 0; background: transparent;
+  filter: invert(1);
 }
-.float-btn img.on-light { filter: brightness(0); }
+.float-btn img.on-light { filter: none; }
 /* Avatar agent aktif di tombol melayang: foto utuh, bukan pixel art. */
 .float-btn img.has-avatar {
-  width: 40px; height: 40px; object-fit: cover;
+  width: 42px; height: 42px; object-fit: cover;
   border-radius: var(--radius-icon); image-rendering: auto;
+  filter: none;
 }
 .float-dot {
   position: absolute; top: 2px; right: 2px;
@@ -1035,3 +1041,14 @@ html[data-style="glass"] .popout:hover {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+.popout-close {
+  position: absolute; top: 6px; right: 6px;
+  width: 28px; height: 28px; padding: 0;
+  display: grid; place-items: center;
+  background: transparent; border: 0; border-radius: var(--radius-icon);
+  color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.popout-close:hover { color: var(--text); background: var(--row-hover); }
+body.popout-window { position: relative; }
+.popout { padding-right: 40px; }

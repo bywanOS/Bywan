@@ -24,5 +24,9 @@
     <file>frontend/talk/styles.css</file>
     <file>frontend/talk/supabase.js</file>
     <file>frontend/talk/theme-boot.js</file>
+    <file>frontend/assets/brand/bywan-b-glyph.png</file>
+    <file>frontend/assets/brand/bywan-b.png</file>
+    <file>frontend/assets/brand/muse-icon-400x400.png</file>
+    <file>frontend/talk/bywan-b.png</file>
   </qresource>
 </RCC>
