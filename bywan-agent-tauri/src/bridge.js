@@ -1,0 +1,32 @@
+'use strict';
+
+// Jembatan shell lokal ke proses Rust. Hanya jendela shell (tombol,
+// overlay, pop-out) yang memuat file ini; halaman agent remote tidak
+// pernah diberi akses API Tauri.
+(function () {
+  const tauri = window.__TAURI__;
+  const invoke = (cmd, args) => tauri.core.invoke(cmd, args || {});
+  const listen = (event, callback) => {
+    tauri.event.listen(event, (e) => callback(e.payload));
+  };
+  window.bywanAgent = {
+    getState: () => invoke('get_state'),
+    onState: (callback) => listen('state', callback),
+    switchAccount: (id) => invoke('switch_account', { id }),
+    addCustomAccount: (input) => invoke('add_custom_account', { input }),
+    updateCustomAccount: (id, input) => invoke('update_custom_account', { id, input }),
+    deleteCustomAccount: (id, deleteSession) => invoke('delete_custom_account', { id, deleteSession: deleteSession === true }),
+    nav: (action) => invoke('nav', { action }),
+    openExternal: () => invoke('open_external'),
+    toggleOverlay: (kind) => invoke('toggle_overlay', { kind }),
+    moveButton: (dx, dy) => invoke('move_button', { dx, dy }),
+    closeOverlay: () => invoke('close_overlay'),
+    onOverlayKind: (callback) => listen('overlay-kind', callback),
+    setNotifications: (enabled) => invoke('set_notifications', { enabled }),
+    setTheme: (index) => invoke('set_theme', { index }),
+    onPopout: (callback) => listen('popout', callback),
+    openDownload: (id, target) => invoke('open_download', { id, target }),
+    checkUpdate: () => invoke('check_update'),
+    applyUpdate: () => invoke('apply_update'),
+  };
+})();

@@ -1,0 +1,308 @@
+/* Identitas Bywan: hitam pekat, merah solid, radius 0, Plus Jakarta Sans.
+   Merah hanya untuk agent aktif dan aksi utama, supaya aksen tetap aksen. */
+:root {
+  --bg: #000000; --accent: #e61b1b; --text: #ffffff;
+  --muted: #a8a8a8; --surface: #141414; --on-accent: #ffffff;
+  --border: color-mix(in srgb, var(--text) 24%, var(--bg));
+  --border-soft: color-mix(in srgb, var(--text) 15%, var(--bg));
+  --accent-hover: color-mix(in srgb, var(--accent) 82%, #000);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .4; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.topbar {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-soft);
+}
+.icon-btn {
+  width: 40px; height: 40px; flex: 0 0 40px;
+  display: grid; place-items: center;
+  background: transparent; border: 1px solid var(--border); border-radius: 0; color: var(--text);
+}
+.icon-btn svg { width: 16px; height: 16px; }
+.icon-btn:hover:not(:disabled) { background: var(--surface); }
+.active-name { font-size: 16px; font-weight: 800; margin-left: 6px; white-space: nowrap; }
+.topbar-spacer { flex: 1; }
+.ghost {
+  height: 40px; padding: 0 14px;
+  background: transparent; border: 1px solid var(--border); border-radius: 0;
+  color: var(--text); font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.ghost:hover { background: var(--surface); }
+
+.loading-bar { height: 3px; background: var(--accent); }
+.hint {
+  min-height: 44px;
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 12px;
+  background: var(--surface); border-bottom: 1px solid var(--accent);
+  font-size: 13px; line-height: 1.4;
+}
+.hint p { flex: 1; min-width: 0; }
+/* Panel terbuka: teks hint bergeser keluar dari bawah panel, tidak terpotong. */
+body.overlay-agents .hint { padding-left: 336px; }
+body.overlay-settings .hint { padding-right: 484px; }
+.hint .ghost { height: 32px; }
+
+.backdrop {
+  position: fixed; inset: 52px 0 0 0;
+  /* Transparan: halaman di samping panel tetap terlihat apa adanya,
+     backdrop hanya penangkap klik untuk menutup panel. */
+  background: transparent;
+  z-index: 20;
+}
+
+.agent-dialog {
+  position: fixed; top: 60px; left: 12px; z-index: 30;
+  width: 300px; max-width: calc(100vw - 24px);
+  background: var(--bg); border: 1px solid var(--border);
+  max-height: calc(100vh - 76px); overflow-y: auto;
+}
+.brand { display: flex; align-items: center; gap: 12px; padding: 16px; }
+.brand-text { flex: 1; min-width: 0; }
+.brand-mark { width: 14px; height: 14px; background: var(--accent); flex: 0 0 14px; }
+.brand h1 { font-size: 20px; font-weight: 800; line-height: 1; }
+.brand p { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+.agent-list { list-style: none; border-top: 1px solid var(--border-soft); }
+.agent-item {
+  width: 100%; min-height: 56px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 14px;
+  background: transparent; border: 0; border-bottom: 1px solid var(--border-soft);
+  color: var(--text); text-align: left;
+}
+.agent-item:hover { background: var(--surface); }
+.agent-item.active { background: var(--accent); color: var(--on-accent); }
+.agent-item.active:hover { background: var(--accent-hover); }
+.agent-key {
+  flex: 0 0 24px; height: 24px;
+  display: grid; place-items: center;
+  border: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--muted);
+}
+.agent-item.active .agent-key { border-color: color-mix(in srgb, var(--on-accent) 65%, transparent); color: var(--on-accent); }
+.agent-text { flex: 1; min-width: 0; }
+.agent-name { font-size: 15px; font-weight: 800; line-height: 1.25; }
+.agent-role { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.agent-item.active .agent-role { color: color-mix(in srgb, var(--on-accent) 82%, transparent); }
+
+.dialog-foot {
+  padding: 12px 16px 14px;
+  font-size: 12px; line-height: 1.55; color: var(--muted);
+}
+
+.settings {
+  position: fixed; top: 60px; right: 12px; z-index: 30;
+  width: 460px; max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 76px); overflow-y: auto;
+  background: var(--bg); border: 1px solid var(--border);
+  padding: 18px;
+}
+.settings-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.settings h2 { font-size: 17px; font-weight: 800; }
+.settings h3 { font-size: 14px; font-weight: 800; margin-top: 22px; }
+.settings-rows { margin-top: 12px; border-top: 1px solid var(--border-soft); }
+.settings-rows > div {
+  display: flex; gap: 16px; padding: 9px 4px;
+  border-bottom: 1px solid var(--border-soft); font-size: 13px;
+}
+.settings-rows dt { flex: 0 0 120px; color: var(--muted); font-weight: 700; }
+.settings-rows dd { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.note { margin-top: 10px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+
+.open-btn {
+  height: 40px; padding: 0 18px;
+  background: var(--accent); border: 1px solid var(--accent); border-radius: 0;
+  color: var(--on-accent); font-size: 14px; font-weight: 800;
+}
+.open-btn:hover:not(:disabled) { background: var(--accent-hover); }
+.update-actions { display: flex; gap: 8px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
+.update-status { margin-top: 10px; font-size: 13px; line-height: 1.55; }
+.update-actions .update-status { margin-top: 0; }
+.update-notes {
+  margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border-soft);
+  font-size: 13px; line-height: 1.55; color: var(--muted); white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .active-name { font-size: 14px; }
+  #btn-external { display: none; }
+  .hint { padding: 8px 12px; }
+  body.overlay-agents .hint, body.overlay-settings .hint { padding-left: 12px; padding-right: 12px; }
+  .agent-dialog, .settings { left: 8px; right: 8px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+/* Jendela overlay: panel memenuhi jendelanya sendiri, melayang di atas
+   halaman agent tanpa menggeser halaman. */
+body.overlay-window { overflow: hidden; }
+body.overlay-window .agent-dialog,
+body.overlay-window .settings {
+  position: static;
+  width: 100%; max-width: none;
+  height: 100vh; max-height: none;
+  overflow-y: auto;
+}
+
+/* Tombol melayang ikon Bywan, pengganti header. */
+body.float-window { overflow: hidden; background: transparent; }
+.float-btn {
+  width: 49px; height: 49px; padding: 0;
+  /* Ikon tombol dari Bywan sudah punya border abu di dalamnya,
+     jadi tombolnya sendiri tanpa border supaya tidak dobel. */
+  background: var(--bg); border: 0; border-radius: 0;
+  cursor: pointer; touch-action: none;
+}
+.float-btn img {
+  width: 100%; height: 100%; display: block; pointer-events: none;
+  /* Pixel-art tegas ala ikon Claude Code: tanpa blur/smoothing. */
+  image-rendering: pixelated;
+}
+.dialog-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.dialog-nav .ghost { height: 34px; padding: 0 10px; font-size: 12px; }
+
+/* Titik merah belum dibaca: di tombol melayang dan di baris agent.
+   Merah yang sama dengan aksen app, bentuknya titik sesuai namanya. */
+.float-btn { position: relative; }
+.float-dot {
+  position: absolute; top: 3px; right: 3px;
+  width: 13px; height: 13px; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--bg);
+  pointer-events: none;
+}
+.agent-dot {
+  flex: 0 0 11px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--accent);
+}
+.agent-item.active .agent-dot { background: var(--on-accent); }
+
+/* Pop-out notifikasi: kartu hitam radius 0 di dekat tombol melayang,
+   garis merah kiri sebagai penanda belum dibaca. */
+body.popout-window { overflow: hidden; background: transparent; }
+.popout {
+  width: 100%; height: 84px;
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg); color: var(--text); text-align: left;
+  border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 0;
+}
+.popout:hover { background: var(--surface); }
+.popout-dot {
+  flex: 0 0 11px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--accent); margin-top: 4px;
+}
+.popout-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.popout-agent { font-size: 13px; font-weight: 800; line-height: 1.3; }
+.popout-title {
+  font-size: 13px; line-height: 1.35; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.popout-body {
+  font-size: 12px; line-height: 1.4; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Toggle notifikasi di Pengaturan: label bisa diklik penuh. */
+.toggle-row {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 14px; padding: 12px;
+  border: 1px solid var(--border); cursor: pointer;
+  font-size: 13px; font-weight: 700;
+}
+.toggle-row input {
+  width: 20px; height: 20px; flex: 0 0 20px;
+  accent-color: var(--accent); cursor: pointer;
+}
+.toggle-row .toggle-note { display: block; margin-top: 2px; font-weight: 400; color: var(--muted); line-height: 1.45; }
+
+/* Tambah agent custom: tombol + merah di kepala daftar, form di dalam
+   popup yang sama, gaya hitam/merah radius 0 yang sama dengan app. */
+.add-btn {
+  flex: 0 0 40px; width: 40px; height: 40px;
+  display: grid; place-items: center;
+  background: var(--accent); border: 1px solid var(--accent); border-radius: 0;
+  color: var(--on-accent); font-size: 24px; font-weight: 800; line-height: 1;
+}
+.add-btn:hover { background: var(--accent-hover); }
+.agent-row { display: flex; align-items: stretch; }
+.agent-row .agent-item { flex: 1; min-width: 0; width: auto; }
+.agent-edit {
+  flex: 0 0 52px;
+  background: transparent; border: 0; border-bottom: 1px solid var(--border-soft);
+  border-left: 1px solid var(--border-soft); border-radius: 0;
+  color: var(--muted); font-size: 12px; font-weight: 700;
+}
+.agent-edit:hover { background: var(--surface); color: var(--text); }
+.agent-edit.active { background: var(--accent); color: var(--on-accent); border-left-color: color-mix(in srgb, var(--on-accent) 35%, transparent); }
+.agent-edit.active:hover { background: var(--accent-hover); }
+
+.custom-form {
+  border-top: 1px solid var(--border-soft);
+  padding: 16px;
+  display: flex; flex-direction: column;
+}
+.custom-form label {
+  font-size: 12px; font-weight: 800; color: var(--muted);
+  margin: 14px 0 6px;
+}
+.custom-form label:first-child { margin-top: 0; }
+.custom-form input[type="text"],
+.custom-form input[type="url"],
+.custom-form select {
+  height: 44px; padding: 0 12px; width: 100%;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 0;
+  color: var(--text); font: inherit; font-size: 14px;
+}
+.custom-form input::placeholder { color: var(--muted); }
+.custom-form select { cursor: pointer; }
+.form-error {
+  margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--accent); background: var(--surface);
+  color: var(--text); font-size: 13px; line-height: 1.5;
+}
+.form-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.form-actions .open-btn { flex: 1; }
+#custom-delete-zone { margin-top: 22px; border-top: 1px solid var(--border-soft); padding-top: 16px; }
+.danger-btn {
+  height: 40px; padding: 0 14px; width: 100%;
+  background: transparent; border: 1px solid var(--accent); border-radius: 0;
+  color: var(--text); font-size: 13px; font-weight: 800;
+}
+.danger-btn:hover { background: var(--surface); }
+.danger-solid {
+  height: 40px; padding: 0 18px; flex: 1;
+  background: var(--accent); border: 1px solid var(--accent); border-radius: 0;
+  color: var(--on-accent); font-size: 14px; font-weight: 800;
+}
+.danger-solid:hover:not(:disabled) { background: var(--accent-hover); }
+.delete-confirm { margin-top: 14px; font-size: 13px; line-height: 1.55; }
+.delete-session-row { margin-top: 12px; }
+
+/* Pilihan tema di Pengaturan: swatch latar+aksen, centang yang aktif. */
+.theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.theme-btn {
+  min-height: 44px; padding: 8px 10px;
+  display: flex; align-items: center; gap: 9px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 0;
+  color: var(--text); font-size: 13px; font-weight: 700; text-align: left;
+}
+.theme-btn:hover { border-color: var(--accent); }
+.theme-btn.active { border: 2px solid var(--accent); padding: 7px 9px; }
+.theme-swatch { flex: 0 0 22px; width: 22px; height: 22px; border: 1px solid var(--border); }
+.theme-check { margin-left: auto; color: var(--accent); font-weight: 800; }
