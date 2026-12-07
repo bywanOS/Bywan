@@ -1,4 +1,4 @@
-# Bywan Agent v4.2.0 — versi ringan Tauri
+# Bywan Agent v4.3.0 — versi ringan Tauri
 
 Pengganti versi Electron 112 MB. App ini memakai WebView2 bawaan
 Windows, jadi installer targetnya belasan MB (di bawah 20 MB), bukan
@@ -86,7 +86,7 @@ cargo test --manifest-path src-tauri/Cargo.toml logic
 
 Installer keluar di
 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`,
-namanya di-rename workflow menjadi `BywanAgent-Setup-4.2.0.exe`
+namanya di-rename workflow menjadi `BywanAgent-Setup-4.3.0.exe`
 supaya cocok pola manifest. Unsigned: SmartScreen bisa muncul,
 More info > Run anyway.
 
