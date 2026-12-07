@@ -46,6 +46,7 @@ const els = {
   applyUpdateBtn: document.getElementById('btn-apply-update'),
   notificationsToggle: document.getElementById('set-notifications'),
   memorySaverToggle: document.getElementById('set-memory-saver'),
+  openLinksToggle: document.getElementById('set-open-links-external'),
   talkForm: document.getElementById('talk-form'),
   talkUrl: document.getElementById('talk-url'),
   talkKey: document.getElementById('talk-key'),
@@ -273,6 +274,9 @@ function render(state) {
   }
   if (els.memorySaverToggle.checked !== state.memorySaverEnabled) {
     els.memorySaverToggle.checked = state.memorySaverEnabled !== false;
+  }
+  if (els.openLinksToggle.checked !== !!state.openLinksExternal) {
+    els.openLinksToggle.checked = !!state.openLinksExternal;
   }
   els.backBtn.disabled = !state.canGoBack;
   els.forwardBtn.disabled = !state.canGoForward;
@@ -621,6 +625,9 @@ els.notificationsToggle.addEventListener('change', () => {
 });
 els.memorySaverToggle.addEventListener('change', () => {
   window.bywanAgent.setMemorySaver(els.memorySaverToggle.checked);
+});
+els.openLinksToggle.addEventListener('change', () => {
+  window.bywanAgent.setOpenLinksExternal(els.openLinksToggle.checked);
 });
 els.settingsClose.addEventListener('click', () => window.bywanAgent.closeOverlay());
 els.backBtn.addEventListener('click', () => window.bywanAgent.nav('back'));
