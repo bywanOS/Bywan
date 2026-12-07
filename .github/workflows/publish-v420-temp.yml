@@ -1,0 +1,24 @@
+name: Publish v4.2.0 temp
+on:
+  push:
+    branches:
+      - publish-v420
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BywanAgent-Setup-4.2.0
+          run-id: 47773357193
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la
+          sha256sum BywanAgent-Setup-4.2.0.exe | tee BywanAgent-Setup-4.2.0.exe.sha256
+          gh release create v4.2.0 BywanAgent-Setup-4.2.0.exe BywanAgent-Setup-4.2.0.exe.sha256 --repo ${{ github.repository }} --target main --title "v4.2.0" --notes "Hemat memori" --latest
