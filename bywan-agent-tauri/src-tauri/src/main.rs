@@ -39,6 +39,9 @@ struct Persisted {
     zoom: HashMap<String, f64>,
     button_pos: Option<(i32, i32)>,
     notifications: bool,
+    /// Hemat memori: tutup mesin agent tidak aktif >5 menit.
+    #[serde(default = "default_true")]
+    memory_saver: bool,
     unread: Vec<String>,
     theme: usize,
     theme_style: usize,
@@ -75,6 +78,7 @@ impl Default for Persisted {
             zoom: HashMap::new(),
             button_pos: None,
             notifications: true,
+            memory_saver: true,
             unread: Vec::new(),
             theme: 0,
             theme_style: 0,
@@ -133,10 +137,16 @@ struct Inner {
     last_bounds_save: Option<Instant>,
     history: HashMap<String, (Vec<String>, usize)>,
     loading: HashMap<String, bool>,
+    /// Terakhir agent dibuka/ditinggalkan, untuk hemat memori.
+    last_used: HashMap<String, Instant>,
     /// Environment WebView2 per agent, supaya popup login memakai
     /// environment yang sama dengan webview pembukanya (syarat Windows).
     #[cfg(windows)]
     environments: HashMap<String, SendEnv>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 struct AppState(Mutex<Inner>);
@@ -267,6 +277,7 @@ fn public_state(
         "loading": inner.loading.get(&inner.persisted.active_id).copied().unwrap_or(false),
         "overlayKind": inner.overlay_kind,
         "notificationsEnabled": inner.persisted.notifications,
+        "memorySaverEnabled": inner.persisted.memory_saver,
         "theme": inner.persisted.theme,
         "themeStyle": inner.persisted.theme_style,
         "themeStyles": THEME_STYLES,
@@ -1045,6 +1056,67 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
     Ok(())
 }
 
+/// Tutup mesin (webview + environment WebView2) satu agent untuk hemat
+/// memori. Folder sesi tidak disentuh; dibuka lagi = muat ulang dan
+/// login tetap. Agent yang ditutup tidak memberi sinyal notifikasi
+/// sampai dibuka lagi (jujur di Pengaturan).
+fn close_agent_webview(app: &AppHandle, id: &str) -> bool {
+    let Some(webview) = app.get_webview(&agent_label(id)) else {
+        return false;
+    };
+    if webview.close().is_err() {
+        return false;
+    }
+    let state = app.state::<AppState>();
+    let mut inner = lock(&state);
+    inner.loading.remove(id);
+    inner.history.remove(id);
+    #[cfg(windows)]
+    inner.environments.remove(id);
+    drop(inner);
+    push_state(app);
+    true
+}
+
+/// Sapu hemat memori: agent tidak aktif idle >5 menit ditutup, kecuali
+/// yang paling baru dipakai. Unduhan berjalan tidak diganggu.
+fn memory_saver_sweep(app: &AppHandle) {
+    let (enabled, active_id, idle, downloading) = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        let idle: Vec<(String, u64)> = accounts(&inner)
+            .iter()
+            .filter(|a| app.get_webview(&agent_label(&a.id)).is_some())
+            .map(|a| {
+                let secs = inner
+                    .last_used
+                    .get(&a.id)
+                    .map(|at| at.elapsed().as_secs())
+                    .unwrap_or(0);
+                (a.id.clone(), secs)
+            })
+            .collect();
+        let downloading: Vec<String> = inner
+            .downloads
+            .values()
+            .filter(|d| d.state == "progressing")
+            .map(|d| d.account_id.clone())
+            .collect();
+        (
+            inner.persisted.memory_saver,
+            inner.persisted.active_id.clone(),
+            idle,
+            downloading,
+        )
+    };
+    if !enabled {
+        return;
+    }
+    for id in memory_saver_candidates(&active_id, &idle, &downloading) {
+        close_agent_webview(app, &id);
+    }
+}
+
 fn layout_agent_webviews(app: &AppHandle) {
     let Some(window) = app.get_window("main") else {
         return;
@@ -1126,6 +1198,9 @@ fn switch_account_inner(app: &AppHandle, id: &str) -> Result<serde_json::Value, 
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
         let account = find_account(&inner, id).ok_or("Akun tidak dikenal.")?;
+        let previous = inner.persisted.active_id.clone();
+        inner.last_used.insert(previous, Instant::now());
+        inner.last_used.insert(account.id.clone(), Instant::now());
         inner.persisted.active_id = account.id.clone();
         inner.persisted.unread.retain(|u| u != &account.id);
         save_persisted(app, &inner);
@@ -1477,6 +1552,35 @@ fn set_notifications(app: AppHandle, enabled: bool) -> serde_json::Value {
     }
     push_state(&app);
     serde_json::json!({ "ok": true, "notificationsEnabled": enabled })
+}
+
+#[tauri::command]
+fn set_memory_saver(app: AppHandle, enabled: bool) -> serde_json::Value {
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.persisted.memory_saver = enabled;
+        save_persisted(&app, &inner);
+    }
+    if enabled {
+        memory_saver_sweep(&app);
+    }
+    push_state(&app);
+    serde_json::json!({ "ok": true, "memorySaverEnabled": enabled })
+}
+
+/// Tutup mesin agent manual dari daftar (bukan agent aktif).
+#[tauri::command]
+fn close_agent(app: AppHandle, id: String) -> serde_json::Value {
+    let active = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        inner.persisted.active_id.clone()
+    };
+    if id == active {
+        return serde_json::json!({ "ok": false, "error": "Agent aktif tidak bisa ditutup." });
+    }
+    serde_json::json!({ "ok": close_agent_webview(&app, &id) })
 }
 
 #[tauri::command]
@@ -1836,6 +1940,7 @@ fn main() {
             last_bounds_save: None,
             history: HashMap::new(),
             loading: HashMap::new(),
+            last_used: HashMap::new(),
             #[cfg(windows)]
             environments: HashMap::new(),
         })))
@@ -1852,6 +1957,8 @@ fn main() {
             close_overlay,
             move_button,
             set_notifications,
+            set_memory_saver,
+            close_agent,
             set_theme,
             set_theme_style,
             open_download,
@@ -1883,6 +1990,13 @@ fn main() {
                 }
             });
             create_windows(&handle)?;
+            // Hemat memori: periksa tiap menit, tutup mesin agent idle.
+            let sweep_handle = handle.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(60));
+                let h = sweep_handle.clone();
+                let _ = sweep_handle.run_on_main_thread(move || memory_saver_sweep(&h));
+            });
             Ok(())
         })
         .on_window_event(|window, event| {

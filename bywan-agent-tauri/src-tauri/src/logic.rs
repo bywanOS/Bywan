@@ -5,7 +5,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.1.0";
+pub const VERSION: &str = "4.2.0";
+/// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
+pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
 /// Folder install yang sama dengan installer Electron, dipaksa hook NSIS.
 pub const INSTALL_DIR_SUFFIX: &str = "Programs\\Bywan Agent";
@@ -918,6 +920,32 @@ pub fn popout_bounds(content: Rect, anchor: (i32, i32)) -> Rect {
     }
 }
 
+/// Pilih agent yang mesinnya boleh ditutup hemat memori: bukan aktif,
+/// bukan yang paling baru dipakai sesudah aktif, idle >= batas, dan
+/// tidak sedang mengunduh. `idle_secs` = (id, detik sejak terakhir
+/// dipakai) hanya untuk agent yang webview-nya sedang hidup.
+pub fn memory_saver_candidates(
+    active_id: &str,
+    idle_secs: &[(String, u64)],
+    downloading: &[String],
+) -> Vec<String> {
+    let recent = idle_secs
+        .iter()
+        .filter(|(id, _)| id != active_id)
+        .min_by_key(|(_, secs)| *secs)
+        .map(|(id, _)| id.clone());
+    idle_secs
+        .iter()
+        .filter(|(id, secs)| {
+            id != active_id
+                && Some(id) != recent.as_ref()
+                && *secs >= MEMORY_SAVER_IDLE_SECS
+                && !downloading.contains(id)
+        })
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1034,15 +1062,15 @@ mod tests {
         assert_eq!(INSTALL_DIR_SUFFIX, "Programs\\Bywan Agent");
         assert_eq!(EXE_NAME, "Bywan Agent.exe");
         let data = serde_json::json!({
-            "version": "4.1.0",
-            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.1.0/BywanAgent-Setup-4.1.0.exe",
+            "version": "4.2.0",
+            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.2.0/BywanAgent-Setup-4.2.0.exe",
             "sha256": "a".repeat(64),
             "notes": "Versi ringan Tauri"
         });
         let manifest = parse_manifest(&data).unwrap();
         assert_eq!(compare_versions(&manifest.version, "3.9.0"), Some(1));
         assert!(parse_manifest(&serde_json::json!({
-            "version": "4.1.0", "zip_url": "https://x/y.zip",
+            "version": "4.2.0", "zip_url": "https://x/y.zip",
             "sha256": "a".repeat(64)
         }))
         .is_none());
@@ -1136,5 +1164,22 @@ mod tests {
         let popout = popout_bounds(content, (12, 750));
         assert_eq!(popout.width, 380);
         assert!(popout.y + popout.height <= content.y + content.height);
+    }
+
+    #[test]
+    fn memory_saver_keeps_active_recent_and_downloads() {
+        let idle = vec![
+            ("a".to_string(), 9999),
+            ("b".to_string(), 600),
+            ("c".to_string(), 900),
+            ("d".to_string(), 120),
+            ("e".to_string(), 800),
+        ];
+        // a aktif, d paling baru dipakai, e sedang unduh -> b,c saja.
+        assert_eq!(
+            memory_saver_candidates("a", &idle, &["e".to_string()]),
+            vec!["b".to_string(), "c".to_string()]
+        );
+        assert!(memory_saver_candidates("a", &idle[..2], &[]).is_empty());
     }
 }
