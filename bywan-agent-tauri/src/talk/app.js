@@ -109,6 +109,13 @@ function initTheme() {
   window.addEventListener("hashchange", () => {
     if (readFragmentTheme()) applyTheme();
     applyFragmentConfig();
+    // Avatar autosync dari app bisa datang kapan saja lewat fragment.
+    if (room && members.length) {
+      syncPendingAvatars().then(() => {
+        renderMembers(); renderTimeline();
+        if ($("settingsDialog").open) renderManageList();
+      });
+    }
   });
   applyTheme();
 }
@@ -129,6 +136,12 @@ let unread = 0;
 let targetValue = "all";
 let kindValue = "message";
 let agentDivision = "Umum";
+let editingMember = null;
+let editDivision = "Umum";
+// Avatar terdeteksi di Bywan Agent, dikirim app lewat fragment
+// (avatarFor + avatarUrl, atau avatars {Nama: url} di config).
+// Diterapkan ke anggota yang cocok setelah ruang dimuat.
+let pendingAvatarSync = {};
 
 // Badge judul "(n)" supaya shell Bywan Agent bisa memunculkan
 // pop-out + dot notifikasi untuk tab Talk, sama seperti agent lain.
@@ -162,6 +175,17 @@ function applyFragmentConfig() {
         THEME_STYLES.map(([, label]) => label));
       const tc = themeIndex(j.theme ?? j.color, THEME_COLORS,
         THEME_COLORS.map(([name]) => name));
+      if (j.avatars && typeof j.avatars === "object") {
+        for (const [n, u] of Object.entries(j.avatars)) {
+          if (typeof u === "string" && (/^https:\/\//.test(u)
+              || /^data:image\/(png|jpeg|webp);base64,/.test(u))) {
+            pendingAvatarSync[n] = u;
+          }
+        }
+      }
+      if (j.avatarFor && j.avatarUrl && /^https:\/\//.test(j.avatarUrl)) {
+        pendingAvatarSync[j.avatarFor] = j.avatarUrl;
+      }
       if (ts != null) theme.style = ts;
       if (tc != null) theme.color = tc;
       if (ts != null || tc != null) applyTheme();
@@ -172,7 +196,25 @@ function applyFragmentConfig() {
   const url = (params.get("url") || "").trim().replace(/\/$/, "");
   const anonKey = (params.get("key") || params.get("anonKey") || "").trim();
   const displayName = (params.get("name") || params.get("displayName") || "").trim();
-  if (!url && !anonKey && !displayName) return;
+  const avatarForName = (params.get("avatarFor") || "").trim();
+  const avatarUrl = (params.get("avatarUrl") || "").trim();
+  if (avatarForName && /^https:\/\//.test(avatarUrl)) {
+    pendingAvatarSync[avatarForName] = avatarUrl;
+  }
+  const avatarsB64 = params.get("avatars") || "";
+  if (avatarsB64) {
+    try {
+      const map = JSON.parse(atob(
+        avatarsB64.replace(/-/g, "+").replace(/_/g, "/")));
+      for (const [n, u] of Object.entries(map)) {
+        if (typeof u === "string" && (/^https:\/\//.test(u)
+            || /^data:image\/(png|jpeg|webp);base64,/.test(u))) {
+          pendingAvatarSync[n] = u;
+        }
+      }
+    } catch { /* avatar rusak: abaikan, Talk tetap jalan */ }
+  }
+  if (!url && !anonKey && !displayName && !avatarsB64) return;
   history.replaceState(null, "", location.pathname + location.search);
   if (url && !/^https:\/\/.+\.supabase\.co$/.test(url)) {
     setupMsg("Link setup tidak valid: url harus https://xxxx.supabase.co");
@@ -216,13 +258,27 @@ function myMember() {
   return members.find((m) => m.kind === "human" && m.name === cfg.displayName)
       || members.find((m) => m.kind === "human");
 }
-function avatarFor(name, cls) {
-  const a = el("div", cls, (name || "?").slice(0, 1).toUpperCase());
+function avatarFor(name, cls, url) {
+  const a = el("div", cls);
   let h = 0;
   for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
   a.style.background = AVATAR_COLORS[h % AVATAR_COLORS.length];
   a.setAttribute("aria-hidden", "true");
+  const safeUrl = url && (/^https:\/\//.test(url) || /^data:image\//.test(url)
+    || /^blob:/.test(url)) ? url : null;
+  if (safeUrl) {
+    const img = document.createElement("img");
+    img.src = safeUrl; img.alt = ""; img.loading = "lazy";
+    img.onerror = () => { img.remove(); a.textContent = (name || "?").slice(0, 1).toUpperCase(); };
+    a.append(img);
+  } else {
+    a.textContent = (name || "?").slice(0, 1).toUpperCase();
+  }
   return a;
+}
+function memberAvatarUrl(name) {
+  const m = members.find((x) => x.name === name);
+  return m ? m.avatar_url : null;
 }
 function withTimeout(promise, ms, label) {
   return Promise.race([
@@ -457,11 +513,18 @@ async function openRoom(roomId) {
 }
 
 async function loadMembers() {
-  const { data, error } = await supabase.from("members")
-    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,token_prefix,is_active")
+  let { data, error } = await supabase.from("members")
+    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url")
     .eq("room_id", room.id).order("division").order("name");
+  if (error && /avatar_url/.test(error.message || "")) {
+    // patch-management.sql belum dijalankan: muat tanpa avatar.
+    ({ data, error } = await supabase.from("members")
+      .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active")
+      .eq("room_id", room.id).order("division").order("name"));
+  }
   if (error) { roomMsg("Gagal memuat anggota: " + error.message); return; }
   members = data;
+  await syncPendingAvatars();
   renderMembers();
   renderTargets();
   renderRoomMeta();
@@ -564,7 +627,7 @@ function renderMembers() {
     }
     const presence = presenceOf(m);
     const row = el("div", "member");
-    const avatar = avatarFor(m.name, "avatar");
+    const avatar = avatarFor(m.name, "avatar", m.avatar_url);
     avatar.append(el("span", "dot " + presence));
     const main = el("div", "member-main");
     main.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
@@ -573,12 +636,17 @@ function renderMembers() {
     if (m.status_note) main.append(el("small", null, "“" + m.status_note + "”"));
     main.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
     row.append(avatar, main);
-    if (m.kind === "agent" && !PREVIEW) {
+    if (m.kind === "agent") {
       const actions = el("div", "member-actions");
+      const edit = el("button", null, "Edit");
+      edit.type = "button";
+      edit.onclick = () => openEditAgent(m);
+      actions.append(edit);
       const rotate = el("button", null, "Token baru");
       rotate.type = "button";
       rotate.title = "Putar token agent ini, token lama langsung mati";
       rotate.onclick = () => rotateToken(m);
+      if (PREVIEW) { rotate.hidden = true; }
       const off = el("button", null, "Nonaktifkan");
       off.type = "button";
       off.onclick = async () => {
@@ -586,6 +654,7 @@ function renderMembers() {
           .update({ is_active: false }).eq("id", m.id);
         if (error) roomMsg(error.message); else loadMembers();
       };
+      if (PREVIEW) off.hidden = true;
       actions.append(rotate, off);
       row.append(actions);
     }
@@ -613,6 +682,303 @@ $("monitorCloseBtn").onclick = () => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") $("monitorPanel").classList.remove("open");
 });
+
+// ---------------------------------------------------------------- manajemen
+// Edit/nonaktifkan/hapus agent + ganti nama ruang + foto agent.
+// Semua lewat RPC pemilik (patch-management.sql); token tidak
+// pernah dibaca atau ditampilkan di sini.
+function mgmtError(err) {
+  const t = (err && err.message) || String(err);
+  if (/talk_(update_agent|set_agent_active|delete_agent|update_room|room_members|set_agent_avatar)|PGRST202|42883|Could not find the function/i.test(t)) {
+    return "Fitur kelola belum aktif di Supabase. Jalankan patch-management.sql sekali di SQL Editor, lalu coba lagi.";
+  }
+  return t;
+}
+function settingsMsg(t, ok = false) {
+  const n = $("settingsMsg");
+  n.textContent = t || ""; n.classList.toggle("ok", ok);
+}
+
+async function syncPendingAvatars() {
+  // Autosync avatar terdeteksi Bywan Agent -> anggota Talk.
+  // App mengirim data URL (avatar lokalnya); di sini di-upload ke
+  // bucket talk-avatars lalu URL https-nya disimpan lewat RPC
+  // pemilik. Nama file membawa hash isi: foto sama tidak
+  // di-upload/ditulis ulang, foto berubah langsung terganti.
+  const names = Object.keys(pendingAvatarSync);
+  if (!names.length || PREVIEW || !supabase || !room) return;
+  for (const name of names) {
+    let url = pendingAvatarSync[name];
+    const m = members.find((x) => x.name === name);
+    if (!m) continue;
+    delete pendingAvatarSync[name];
+    if (m.avatar_url === url) continue;
+    if (/^data:image\//.test(url)) {
+      let h = 0;
+      for (let i = 0; i < url.length; i++) {
+        h = ((h << 5) - h + url.charCodeAt(i)) >>> 0;
+      }
+      const tag = h.toString(36);
+      if (m.avatar_url && m.avatar_url.includes("-" + tag + ".")) continue;
+      try {
+        const blob = await (await fetch(url)).blob();
+        const ext = blob.type === "image/jpeg" ? "jpg"
+          : blob.type === "image/webp" ? "webp" : "png";
+        const path = room.id + "/" + m.id + "-" + tag + "." + ext;
+        const up = await supabase.storage.from("talk-avatars")
+          .upload(path, blob, { upsert: true, contentType: blob.type });
+        if (up.error) continue;
+        url = supabase.storage.from("talk-avatars")
+          .getPublicUrl(path).data.publicUrl;
+      } catch { continue; }
+    }
+    const { error } = await supabase.rpc("talk_set_agent_avatar", {
+      p_member_id: m.id, p_avatar_url: url,
+    });
+    if (!error) m.avatar_url = url;
+  }
+}
+
+function renderManageList() {
+  const wrap = $("manageList");
+  wrap.replaceChildren();
+  if (!members.length) {
+    wrap.append(el("p", "muted", "Belum ada anggota di ruang ini."));
+    return;
+  }
+  const sorted = [...members].sort((a, b) =>
+    (b.is_active - a.is_active) ||
+    a.division.localeCompare(b.division) || a.name.localeCompare(b.name));
+  for (const m of sorted) {
+    const row = el("div", "manage-row" + (m.is_active ? "" : " inactive"));
+    row.append(avatarFor(m.name, "manage-avatar", m.avatar_url));
+    const main = el("div", "manage-main");
+    const title = el("b", null, m.name);
+    if (m.kind === "human") title.append(el("span", "badge", "pemilik"));
+    if (!m.is_active) title.append(el("span", "badge off", "nonaktif"));
+    main.append(title);
+    main.append(el("small", null,
+      "Divisi " + m.division + " · " + STATUS_LABEL[presenceOf(m)] +
+      " · terakhir " + relTime(m.last_seen_at)));
+    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
+    row.append(main);
+    if (m.kind === "agent") {
+      const actions = el("div", "manage-actions");
+      const edit = el("button", null, "Edit");
+      edit.type = "button"; edit.onclick = () => openEditAgent(m);
+      const toggle = el("button", null, m.is_active ? "Nonaktifkan" : "Aktifkan lagi");
+      toggle.type = "button"; toggle.onclick = () => setAgentActive(m, !m.is_active);
+      const del = el("button", "danger", "Hapus");
+      del.type = "button";
+      del.onclick = () => {
+        // Konfirmasi inline dua langkah (confirm() tidak andal di WebView).
+        actions.replaceChildren();
+        const sure = el("button", "danger", "Yakin, hapus permanen");
+        sure.type = "button"; sure.onclick = () => deleteAgent(m);
+        const cancel = el("button", null, "Batal");
+        cancel.type = "button"; cancel.onclick = renderManageList;
+        actions.append(
+          el("span", "muted", "Token " + m.name + " mati selamanya. Pesan lama tetap ada."),
+          sure, cancel);
+      };
+      actions.append(edit, toggle, del);
+      row.append(actions);
+    }
+    wrap.append(row);
+  }
+}
+
+async function refreshAfterManage() {
+  if (PREVIEW) {
+    renderMembers(); renderTargets(); renderRoomMeta();
+    renderManageList(); renderTimeline();
+    return;
+  }
+  await loadMembers();
+  renderManageList();
+  renderTimeline();
+}
+
+async function setAgentActive(m, active) {
+  settingsMsg("");
+  if (PREVIEW) { m.is_active = active; if (!active) m.status = "offline"; await refreshAfterManage(); return; }
+  const { error } = await supabase.rpc("talk_set_agent_active", {
+    p_member_id: m.id, p_active: active,
+  });
+  if (error) { settingsMsg(mgmtError(error)); return; }
+  settingsMsg(m.name + (active ? " aktif lagi." : " dinonaktifkan, tokennya ditolak sampai diaktifkan lagi."), true);
+  await refreshAfterManage();
+}
+
+async function deleteAgent(m) {
+  settingsMsg("");
+  if (PREVIEW) {
+    members = members.filter((x) => x.id !== m.id);
+    await refreshAfterManage(); return;
+  }
+  const { error } = await supabase.rpc("talk_delete_agent", { p_member_id: m.id });
+  if (error) { settingsMsg(mgmtError(error)); return; }
+  settingsMsg(m.name + " dihapus permanen.", true);
+  await refreshAfterManage();
+}
+
+function openSettings() {
+  if (!room) return;
+  $("editRoomName").value = room.name;
+  settingsMsg("");
+  renderManageList();
+  $("settingsDialog").showModal();
+}
+$("roomSettingsBtn").onclick = openSettings;
+$("manageOpenBtn").onclick = openSettings;
+$("manageAddAgentBtn").onclick = () => {
+  $("settingsDialog").close();
+  $("addAgentOpenBtn").click();
+};
+$("saveRoomNameBtn").onclick = async () => {
+  const name = $("editRoomName").value.trim();
+  if (!name) { settingsMsg("Nama ruang belum diisi."); return; }
+  if (name === room.name) { settingsMsg("Nama ruang sudah itu.", true); return; }
+  const btn = $("saveRoomNameBtn");
+  btn.disabled = true;
+  try {
+    if (!PREVIEW) {
+      const { data, error } = await supabase.rpc("talk_update_room", {
+        p_room_id: room.id, p_name: name,
+      });
+      if (error) throw error;
+      name && data && data[0] && (room.name = data[0].name);
+    } else {
+      room.name = name;
+    }
+    const r = rooms.find((x) => x.id === room.id);
+    if (r) r.name = room.name;
+    $("roomTitle").textContent = room.name;
+    $("connState").textContent = "realtime aktif · " + room.name;
+    renderRoomList();
+    settingsMsg("Nama ruang jadi “" + room.name + "”.", true);
+  } catch (err) {
+    settingsMsg(mgmtError(err));
+  } finally { btn.disabled = false; }
+};
+
+// Edit agent (nama/divisi/peran/foto)
+function renderEditDivisionChips() {
+  const wrap = $("editDivisionChips");
+  const all = DIVISIONS.includes(editDivision)
+    ? DIVISIONS : [...DIVISIONS, editDivision];
+  wrap.replaceChildren(...all.map((d) => {
+    const b = el("button", "chip" + (d === editDivision ? " active" : ""), d);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(d === editDivision));
+    b.onclick = () => { editDivision = d; renderEditDivisionChips(); };
+    return b;
+  }));
+}
+function renderEditAvatarPreview() {
+  const box = $("editAvatarPreview");
+  box.replaceChildren(avatarFor(
+    editingMember ? editingMember.name : "?", "manage-avatar",
+    editingMember ? editingMember.avatar_url : null));
+  $("editAvatarRemoveBtn").hidden = !(editingMember && editingMember.avatar_url);
+}
+function openEditAgent(m) {
+  editingMember = m;
+  editDivision = m.division || "Umum";
+  $("editAgentName").value = m.name;
+  $("editAgentRole").value = m.role || "";
+  $("editAgentMsg").textContent = "";
+  renderEditDivisionChips();
+  renderEditAvatarPreview();
+  if ($("settingsDialog").open) $("settingsDialog").close();
+  $("editAgentDialog").showModal();
+  $("editAgentName").focus();
+}
+$("saveAgentBtn").onclick = async () => {
+  if (!editingMember) return;
+  const name = $("editAgentName").value.trim();
+  const role = $("editAgentRole").value.trim();
+  if (!name) { $("editAgentMsg").textContent = "Nama agent belum diisi."; return; }
+  const dup = members.some((x) => x.id !== editingMember.id &&
+    x.name.toLowerCase() === name.toLowerCase());
+  if (dup) { $("editAgentMsg").textContent = "Nama itu sudah dipakai anggota lain di ruang ini."; return; }
+  const btn = $("saveAgentBtn");
+  btn.disabled = true; btn.textContent = "Menyimpan…";
+  try {
+    if (PREVIEW) {
+      Object.assign(editingMember, { name, division: editDivision, role });
+    } else {
+      const { error } = await supabase.rpc("talk_update_agent", {
+        p_member_id: editingMember.id, p_name: name,
+        p_division: editDivision, p_role: role,
+      });
+      if (error) throw error;
+    }
+    $("editAgentDialog").close();
+    await refreshAfterManage();
+    settingsMsg(name + " tersimpan.", true);
+  } catch (err) {
+    $("editAgentMsg").textContent = mgmtError(err);
+  } finally {
+    btn.disabled = false; btn.textContent = "Simpan perubahan";
+  }
+};
+$("editAvatarUploadBtn").onclick = () => $("editAvatarFile").click();
+$("editAvatarFile").onchange = async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f || !editingMember) return;
+  if (!f.type.startsWith("image/")) {
+    $("editAgentMsg").textContent = "File foto harus gambar."; return;
+  }
+  if (f.size > 2 * 1048576) {
+    $("editAgentMsg").textContent = "Foto maksimal 2 MB."; return;
+  }
+  $("editAgentMsg").textContent = "Mengunggah foto…";
+  try {
+    let url;
+    if (PREVIEW) {
+      url = URL.createObjectURL(f);
+    } else {
+      const ext = (f.name.split(".").pop() || "png").toLowerCase()
+        .replace(/[^a-z0-9]/g, "") || "png";
+      const path = `${room.id}/${editingMember.id}-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("talk-avatars")
+        .upload(path, f, { contentType: f.type, upsert: true });
+      if (error) throw new Error("Gagal unggah foto: " + error.message +
+        " (bucket talk-avatars sudah dibuat? jalankan patch-management.sql)");
+      url = supabase.storage.from("talk-avatars").getPublicUrl(path).data.publicUrl;
+      const { error: rpcErr } = await supabase.rpc("talk_set_agent_avatar", {
+        p_member_id: editingMember.id, p_avatar_url: url,
+      });
+      if (rpcErr) throw rpcErr;
+    }
+    editingMember.avatar_url = url;
+    renderEditAvatarPreview();
+    $("editAgentMsg").textContent = "";
+    await refreshAfterManage();
+    renderEditAvatarPreview();
+  } catch (err) {
+    $("editAgentMsg").textContent = mgmtError(err);
+  }
+};
+$("editAvatarRemoveBtn").onclick = async () => {
+  if (!editingMember) return;
+  try {
+    if (!PREVIEW) {
+      const { error } = await supabase.rpc("talk_set_agent_avatar", {
+        p_member_id: editingMember.id, p_avatar_url: null,
+      });
+      if (error) throw error;
+    }
+    editingMember.avatar_url = null;
+    renderEditAvatarPreview();
+    await refreshAfterManage();
+    renderEditAvatarPreview();
+  } catch (err) {
+    $("editAgentMsg").textContent = mgmtError(err);
+  }
+};
 
 // ---------------------------------------------------------------- agent
 function renderDivisionChips() {
@@ -728,6 +1094,7 @@ function threadCount(m) {
 }
 function messageBubble(m, byId) {
   const bubble = el("div", "bubble");
+  bubble.dataset.msgId = m.id;
   if (m.reply_to && byId.has(m.reply_to)) {
     const orig = byId.get(m.reply_to);
     const q = el("button", "reply-quote",
@@ -783,7 +1150,7 @@ function renderTimeline(scrollBottom = false) {
     lastSender = m.sender_name;
     const row = el("article", "msg-row" + (mine ? " mine" : "") + (compact ? " compact" : ""));
     row.dataset.msgId = m.id;
-    row.append(avatarFor(m.sender_name, "msg-avatar"));
+    row.append(avatarFor(m.sender_name, "msg-avatar", memberAvatarUrl(m.sender_name)));
     const col = el("div", "msg-col");
     if (!compact) {
       const meta = el("div", "msg-meta");
@@ -895,7 +1262,7 @@ function renderThread() {
   }
   for (const c of comments) {
     const row = el("div", "thread-comment");
-    row.append(avatarFor(c.sender_name, "msg-avatar"));
+    row.append(avatarFor(c.sender_name, "msg-avatar", memberAvatarUrl(c.sender_name)));
     const col = el("div", "msg-col");
     const meta = el("div", "msg-meta");
     meta.append(el("b", null, c.sender_name), el("span", null, clock(c.created_at)));
@@ -994,21 +1361,116 @@ async function uploadFiles(files) {
 }
 
 // ---------------------------------------------------------------- composer
-function renderTargets() {
-  const chips = $("targetChips");
-  chips.replaceChildren();
-  const chip = (value, label) => {
-    const b = el("button", "chip" + (targetValue === value ? " active" : ""), label);
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(targetValue === value));
-    b.onclick = () => { targetValue = value; renderTargets(); $("composerInput").focus(); };
-    chips.append(b);
-  };
-  chip("all", "@Semua");
-  for (const d of DIVISIONS.slice(1)) chip("division:" + d, "Divisi " + d);
-  for (const m of members.filter((x) => x.is_active && x.kind === "agent"))
-    chip("member:" + m.id, "@" + m.name);
+// Target kirim: satu tombol dropdown membuka ke atas, bukan deretan
+// chip divisi/agent yang memenuhi composer (koreksi Mr Wan
+// 2026-12-07: "ganggu lah mending pake dropdown ke atas").
+function targetLabelFor(value) {
+  if (value === "all") return "@Semua";
+  if (value.startsWith("division:")) return "Divisi " + value.slice(9);
+  const m = members.find((x) => "member:" + x.id === value);
+  return m ? "@" + m.name : "@Semua";
 }
+function closeTargetMenu() {
+  $("targetMenu").hidden = true;
+  $("targetBtn").setAttribute("aria-expanded", "false");
+}
+function renderTargets() {
+  $("targetBtnValue").textContent = targetLabelFor(targetValue);
+  const menu = $("targetMenu");
+  menu.replaceChildren();
+  const item = (value, label) => {
+    const b = el("button", "target-item" + (targetValue === value ? " active" : ""));
+    b.type = "button";
+    b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(targetValue === value));
+    b.append(el("span", null, label));
+    if (targetValue === value) b.append(el("span", "check", "✓"));
+    b.onclick = () => {
+      targetValue = value; renderTargets(); closeTargetMenu();
+      $("composerInput").focus();
+    };
+    menu.append(b);
+  };
+  item("all", "@Semua");
+  menu.append(el("div", "target-group", "Divisi"));
+  for (const d of DIVISIONS.slice(1)) item("division:" + d, "Divisi " + d);
+  const agents = members.filter((x) => x.is_active && x.kind === "agent");
+  if (agents.length) {
+    menu.append(el("div", "target-group", "Agent"));
+    for (const m of agents) item("member:" + m.id, "@" + m.name);
+  }
+}
+$("targetBtn").onclick = () => {
+  const menu = $("targetMenu");
+  const open = menu.hidden;
+  menu.hidden = !open;
+  $("targetBtn").setAttribute("aria-expanded", String(open));
+};
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".target-wrap")) closeTargetMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeTargetMenu(); hideSelPopup(); }
+});
+
+// Seleksi teks di bubble -> popup Balas/Komentar melayang di atas
+// seleksi (ala Antigravity). Kutipan seleksi ikut masuk composer.
+let selState = null;
+function hideSelPopup() {
+  $("selPopup").hidden = true;
+  selState = null;
+}
+function showSelPopup() {
+  const sel = window.getSelection();
+  const text = sel ? sel.toString().trim() : "";
+  if (!text || !sel.rangeCount) return hideSelPopup();
+  const node = sel.anchorNode;
+  const bubble = node && (node.nodeType === 1 ? node : node.parentElement)
+    ?.closest?.(".bubble[data-msg-id]");
+  if (!bubble) return hideSelPopup();
+  const m = messages.find((x) => String(x.id) === bubble.dataset.msgId);
+  if (!m) return hideSelPopup();
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  const pop = $("selPopup");
+  pop.hidden = false;
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(
+    rect.left + rect.width / 2 - pw / 2, innerWidth - pw - 8)) + "px";
+  pop.style.top = (rect.top - ph - 8 >= 8
+    ? rect.top - ph - 8 : rect.bottom + 8) + "px";
+  selState = { message: m, text: text.slice(0, 500) };
+}
+let selTimer = null;
+document.addEventListener("selectionchange", () => {
+  clearTimeout(selTimer);
+  selTimer = setTimeout(showSelPopup, 180);
+});
+document.addEventListener("mouseup", () => setTimeout(showSelPopup, 10));
+document.addEventListener("touchend", () => setTimeout(showSelPopup, 10),
+  { passive: true });
+$("timeline").addEventListener("scroll", hideSelPopup, { passive: true });
+$("selReplyBtn").onclick = () => {
+  if (!selState) return;
+  const { message: m, text } = selState;
+  replyTo = m;
+  $("replyWho").textContent = m.sender_name + ": “" + text.slice(0, 80) + "”";
+  $("replyBar").hidden = false;
+  const input = $("composerInput");
+  if (!input.value.trim()) input.value = "“" + text + "”\n";
+  autoGrow(); hideSelPopup();
+  window.getSelection()?.removeAllRanges();
+  input.focus();
+};
+$("selCommentBtn").onclick = () => {
+  if (!selState) return;
+  const { message: m, text } = selState;
+  hideSelPopup();
+  window.getSelection()?.removeAllRanges();
+  openThread(m);
+  const input = $("threadInput");
+  if (!input.value.trim()) input.value = "“" + text + "”\n";
+  input.focus();
+};
 
 function setKind(kind) {
   kindValue = kind;
@@ -1152,10 +1614,11 @@ function startPreview(mode) {
   room = rooms[0];
   members = [
     { id: "m0", name: "Mr Wan", kind: "human", division: "Umum", role: "Pemilik ruang", status: "online", status_note: "", last_seen_at: iso(0), is_active: true },
-    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", role: "Bagian desain", status: "working", status_note: "redesign Talk", last_seen_at: iso(1), is_active: true },
+    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", role: "Bagian desain", status: "working", status_note: "redesign Talk", last_seen_at: iso(1), is_active: true, avatar_url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ccircle cx='22' cy='26' r='6' fill='%23e61b1b'/%3E%3Ccircle cx='42' cy='26' r='6' fill='%23e61b1b'/%3E%3C/svg%3E" },
     { id: "m2", name: "ALLFAA", kind: "agent", division: "Konten", role: "Kelola konten", status: "online", status_note: "", last_seen_at: iso(2), is_active: true },
     { id: "m3", name: "Claude", kind: "agent", division: "Riset", role: "Riset dan review", status: "waiting", status_note: "", last_seen_at: iso(40), is_active: true },
     { id: "m4", name: "ChatGPT", kind: "agent", division: "Teknis", role: "Coding dan QA", status: "offline", status_note: "", last_seen_at: iso(180), is_active: true },
+    { id: "m5", name: "Agent Lama", kind: "agent", division: "Umum", role: "Sudah tidak dipakai", status: "offline", status_note: "", last_seen_at: iso(5000), is_active: false },
   ];
   messages = mode === "empty" ? [] : [
     { id: 1, sender_name: "Mr Wan", target_type: "all", kind: "human", body: "Halo semua, hari ini fokusnya Bywan Talk dulu ya.", created_at: iso(32) },

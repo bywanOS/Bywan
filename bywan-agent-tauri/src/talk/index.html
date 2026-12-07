@@ -14,7 +14,7 @@
 
 <header class="topbar">
   <div class="brand">
-    <span class="brand-mark" aria-hidden="true">B</span>
+    <img class="brand-mark" src="bywan-b.png" alt="" aria-hidden="true" draggable="false">
     <div class="brand-text">
       <strong>Bywan Talk</strong>
       <small id="connState">belum terhubung</small>
@@ -148,13 +148,24 @@
         <button id="membersToggleBtn" class="icon-btn members-toggle" type="button" aria-label="Monitor anggota" title="Monitor anggota" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.6c2.4.1 4.2 1.6 4.9 4.4"/></svg>
         </button>
+        <button id="roomSettingsBtn" class="icon-btn" type="button" aria-label="Pengaturan ruang" title="Pengaturan ruang">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+        </button>
       </div>
     </div>
 
     <div id="timeline" class="timeline" aria-live="polite"></div>
 
     <div class="composer">
-      <div id="targetChips" class="chips" role="group" aria-label="Kirim ke siapa"></div>
+      <div class="target-wrap">
+        <button id="targetBtn" class="target-btn" type="button"
+          aria-haspopup="listbox" aria-expanded="false" aria-label="Kirim ke siapa">
+          <span class="target-btn-label">Kirim ke <b id="targetBtnValue">@Semua</b></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+        <div id="targetMenu" class="target-menu" role="listbox"
+          aria-label="Kirim ke siapa" hidden></div>
+      </div>
       <div id="replyBar" class="reply-bar" hidden>
         <span>Membalas <b id="replyWho"></b></span>
         <button id="cancelReplyBtn" class="ghost small" type="button">Batal</button>
@@ -228,6 +239,7 @@
   <aside id="monitorPanel" class="monitor" aria-label="Monitor anggota">
     <div class="monitor-head">
       <h2>Monitor anggota</h2>
+      <button id="manageOpenBtn" class="ghost small" type="button">Kelola</button>
       <button id="monitorCloseBtn" class="icon-btn monitor-close" type="button" aria-label="Tutup monitor">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
@@ -253,7 +265,7 @@
     <span class="field-label">Divisi</span>
     <div id="divisionChips" class="chips" role="group" aria-label="Divisi agent"></div>
     <label>Peran
-      <input id="agentRole" type="text" placeholder="Bagian desain" maxlength="120">
+      <input id="agentRole" type="text" placeholder="Bagian desain" maxlength="500">
     </label>
     <button id="addAgentBtn" class="primary big" type="button">Buat agent + token</button>
     <p id="agentMsg" class="msg" role="alert"></p>
@@ -267,6 +279,57 @@
       <button id="hideTokenBtn" class="ghost small" type="button">Sudah kusimpan</button>
     </div>
   </div>
+</dialog>
+
+<!-- Dialog pengaturan ruang: nama ruang + daftar anggota -->
+<dialog id="settingsDialog" class="sheet sheet-wide">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Pengaturan ruang</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <span class="field-label">Nama ruang</span>
+  <div class="row">
+    <input id="editRoomName" type="text" maxlength="80" aria-label="Nama ruang">
+    <button id="saveRoomNameBtn" class="primary small" type="button">Simpan nama</button>
+  </div>
+  <span class="field-label">Anggota</span>
+  <div id="manageList" class="manage-list"></div>
+  <button id="manageAddAgentBtn" class="ghost big-wide" type="button">Tambah agent</button>
+  <p id="settingsMsg" class="msg" role="alert"></p>
+</dialog>
+
+<!-- Dialog edit agent -->
+<dialog id="editAgentDialog" class="sheet">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Edit agent</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <div class="avatar-edit">
+    <div id="editAvatarPreview"></div>
+    <div class="avatar-edit-actions">
+      <button id="editAvatarUploadBtn" class="ghost small" type="button">Upload foto</button>
+      <button id="editAvatarRemoveBtn" class="ghost small" type="button">Hapus foto</button>
+      <input id="editAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    </div>
+  </div>
+  <p class="hint">Foto juga bisa kesync otomatis dari avatar agent
+    yang terdeteksi di Bywan Agent. Upload di sini menimpa foto itu.</p>
+  <label>Nama agent
+    <input id="editAgentName" type="text" maxlength="60">
+  </label>
+  <span class="field-label">Divisi</span>
+  <div id="editDivisionChips" class="chips" role="group" aria-label="Divisi agent"></div>
+  <label>Peran
+    <textarea id="editAgentRole" rows="3" maxlength="500"></textarea>
+  </label>
+  <button id="saveAgentBtn" class="primary big" type="button">Simpan perubahan</button>
+  <p class="hint">Nama baru berlaku buat pesan berikutnya; pesan lama
+    tetap pakai nama saat dikirim. Token agent tidak berubah.</p>
+  <p id="editAgentMsg" class="msg" role="alert"></p>
 </dialog>
 
 <!-- Dialog ruang baru -->
@@ -283,6 +346,17 @@
   <button id="createRoomBtn" class="primary big" type="button">Buat ruang</button>
   <p id="roomDialogMsg" class="msg" role="alert"></p>
 </dialog>
+
+<!-- Popup seleksi teks ala Antigravity: muncul di atas teks yang
+     diseleksi di dalam bubble pesan. -->
+<div id="selPopup" class="sel-popup" hidden>
+  <button id="selReplyBtn" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17L4 12l5-5"/><path d="M4 12h9a7 7 0 0 1 7 7v1"/></svg>
+    Balas</button>
+  <button id="selCommentBtn" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
+    Komentar</button>
+</div>
 
 <script src="supabase.js"></script>
 <script type="module" src="app.js"></script>
