@@ -29,8 +29,21 @@ jobs:
       - name: Configure + build (MSVC Release)
         shell: pwsh
         run: |
-          cmake -S bywan-agent-qt -B build-qt -G "Visual Studio 17 2022" -A x64 `
+          # windows-latest tidak lagi selalu berisi VS 2022 (17);
+          # pilih generator CMake sesuai Visual Studio yang terpasang.
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsVersion = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion
+          if (-not $vsVersion) { throw "No Visual Studio with C++ tools found" }
+          $vsMajor = [int]($vsVersion.Split('.')[0])
+          $generator = switch ($vsMajor) {
+            17 { 'Visual Studio 17 2022' }
+            18 { 'Visual Studio 18 2026' }
+            default { throw "Unsupported Visual Studio major version $vsMajor ($vsVersion)" }
+          }
+          Write-Host "Visual Studio $vsVersion -> CMake generator '$generator'"
+          cmake -S bywan-agent-qt -B build-qt -G $generator -A x64 `
             -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed: $LASTEXITCODE" }
           cmake --build build-qt --config Release --parallel
 
       - name: Deploy (windeployqt, dynamic linking)
