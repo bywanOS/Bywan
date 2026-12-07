@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.0.1";
+pub const VERSION: &str = "4.0.2";
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
 /// Folder install yang sama dengan installer Electron, dipaksa hook NSIS.
 pub const INSTALL_DIR_SUFFIX: &str = "Programs\\Bywan Agent";
@@ -70,6 +70,13 @@ pub fn builtin_accounts() -> Vec<Account> {
             "https://gemini.google.com",
             "gemini",
         ),
+        (
+            "whatsapp",
+            "WhatsApp",
+            "Chat WhatsApp Web",
+            "https://web.whatsapp.com",
+            "whatsapp",
+        ),
     ];
     rows.into_iter()
         .map(|(id, name, role, url, profile)| Account {
@@ -101,6 +108,7 @@ pub fn presets() -> Vec<serde_json::Value> {
         ("claude", "Claude", "https://claude.ai"),
         ("chatgpt", "ChatGPT", "https://chatgpt.com"),
         ("gemini", "Gemini", "https://gemini.google.com"),
+        ("whatsapp", "WhatsApp", "https://web.whatsapp.com"),
         ("perplexity", "Perplexity", "https://www.perplexity.ai"),
         ("grok", "Grok", "https://grok.com"),
         ("custom", "Custom URL", ""),
@@ -698,12 +706,17 @@ mod tests {
     #[test]
     fn roster_grup_wanna_satu_profil_lainnya_terpisah() {
         let accounts = builtin_accounts();
-        assert_eq!(accounts.len(), 7);
+        assert_eq!(accounts.len(), 8);
         assert_eq!(accounts[0].profile, accounts[1].profile);
         let mut profiles: Vec<&str> = accounts[1..].iter().map(|a| a.profile.as_str()).collect();
         profiles.sort();
         profiles.dedup();
-        assert_eq!(profiles.len(), 6);
+        assert_eq!(profiles.len(), 7);
+        // WhatsApp bawaan: sesi sendiri, bukan berbagi profil lain.
+        let wa = accounts.iter().find(|a| a.id == "whatsapp").unwrap();
+        assert_eq!(wa.url, "https://web.whatsapp.com");
+        assert_eq!(wa.profile, "whatsapp");
+        assert!(!wa.custom);
     }
 
     #[test]
@@ -730,7 +743,7 @@ mod tests {
             },
         ];
         assert_eq!(sanitize_custom_accounts(&records).len(), 1);
-        assert_eq!(merge_accounts(&records).len(), 8);
+        assert_eq!(merge_accounts(&records).len(), 9);
     }
 
     #[test]
@@ -791,15 +804,15 @@ mod tests {
         assert_eq!(INSTALL_DIR_SUFFIX, "Programs\\Bywan Agent");
         assert_eq!(EXE_NAME, "Bywan Agent.exe");
         let data = serde_json::json!({
-            "version": "4.0.1",
-            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.1/BywanAgent-Setup-4.0.1.exe",
+            "version": "4.0.2",
+            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.2/BywanAgent-Setup-4.0.2.exe",
             "sha256": "a".repeat(64),
             "notes": "Versi ringan Tauri"
         });
         let manifest = parse_manifest(&data).unwrap();
         assert_eq!(compare_versions(&manifest.version, "3.9.0"), Some(1));
         assert!(parse_manifest(&serde_json::json!({
-            "version": "4.0.1", "zip_url": "https://x/y.zip",
+            "version": "4.0.2", "zip_url": "https://x/y.zip",
             "sha256": "a".repeat(64)
         }))
         .is_none());
