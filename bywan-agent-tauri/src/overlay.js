@@ -23,6 +23,7 @@ const els = {
   avatarInput: document.getElementById('custom-avatar'),
   avatarPreview: document.getElementById('avatar-preview'),
   avatarRemoveBtn: document.getElementById('btn-avatar-remove'),
+  avatarSource: document.getElementById('avatar-source'),
   url: document.getElementById('custom-url'),
   error: document.getElementById('custom-error'),
   note: document.getElementById('custom-note'),
@@ -56,11 +57,15 @@ let kind = new URLSearchParams(location.search).get('kind') === 'settings' ? 'se
 // null = form tambah baru; id = form edit agent itu.
 let editingId = null;
 let editingCustom = false;
-// Avatar di form: data URL hasil kecilkan canvas, atau null = ikon
-// merek. formAvatarOriginal = nilai tersimpan saat form dibuka,
-// untuk tahu avatar berubah atau tidak saat Simpan.
+// Avatar di form: formAvatar = unggahan manual (data URL hasil
+// kecilkan canvas) atau null. formAutoAvatar = hasil deteksi otomatis
+// dari halaman agent, hanya untuk preview: manual selalu menang,
+// hapus manual kembali menampilkan otomatis. formAvatarOriginal =
+// manual tersimpan saat form dibuka, untuk tahu berubah atau tidak
+// saat Simpan.
 let formAvatar = null;
 let formAvatarOriginal = null;
+let formAutoAvatar = null;
 let formOpen = false;
 let presetsReady = false;
 
@@ -278,6 +283,15 @@ function render(state) {
     presetsReady = true;
   }
   renderAgentList(state);
+  // Avatar otomatis bisa tiba selagi form edit terbuka (deteksi dari
+  // halaman agent): segarkan preview-nya tanpa menyentuh manual.
+  if (formOpen && editingId) {
+    const account = state.accounts.find((a) => a.id === editingId);
+    if (account && (account.autoAvatar || null) !== formAutoAvatar) {
+      formAutoAvatar = account.autoAvatar || null;
+      if (!formAvatar) renderAvatarPreview(account);
+    }
+  }
 }
 
 // --- Form tambah/edit agent custom -------------------------------------
@@ -364,8 +378,9 @@ function openForm(account) {
   const preset = selectedPreset();
   els.name.value = account ? account.name : preset.label;
   els.url.value = account ? account.url : preset.url;
-  formAvatar = account && account.avatar ? account.avatar : null;
+  formAvatar = account && account.manualAvatar ? account.manualAvatar : null;
   formAvatarOriginal = formAvatar;
+  formAutoAvatar = account && account.autoAvatar ? account.autoAvatar : null;
   els.avatarInput.value = '';
   renderAvatarPreview(account);
   els.deleteZone.hidden = !editingCustom;
@@ -379,16 +394,18 @@ function openForm(account) {
   els.name.select();
 }
 
-// Preview avatar di form: foto kalau ada, selain itu ikon merek
-// agent/preset yang sedang dipilih.
+// Preview avatar di form: manual kalau ada, selain itu hasil deteksi
+// otomatis dari halaman agent, selain itu ikon merek agent/preset.
+// Tombol hapus hanya untuk manual; menghapusnya kembali ke otomatis.
 function renderAvatarPreview(account) {
   els.avatarPreview.innerHTML = '';
-  if (formAvatar) {
+  const shown = formAvatar || formAutoAvatar;
+  if (shown) {
     const img = document.createElement('img');
     img.className = 'avatar-img';
     img.alt = '';
     img.draggable = false;
-    img.src = formAvatar;
+    img.src = shown;
     els.avatarPreview.append(img);
   } else {
     const iconName = account
@@ -397,6 +414,12 @@ function renderAvatarPreview(account) {
     els.avatarPreview.innerHTML = window.bywanIcon(iconName);
   }
   els.avatarRemoveBtn.hidden = !formAvatar;
+  els.avatarSource.textContent = formAvatar
+    ? 'Avatar manual, menimpa avatar otomatis dari halaman agent.'
+    : formAutoAvatar
+      ? 'Avatar otomatis dari halaman agent. Unggah gambar untuk menimpanya.'
+      : 'Avatar terdeteksi otomatis dari halaman agent sesudah login,'
+        + ' atau unggah gambar sendiri.';
 }
 
 // Kecilkan gambar pilihan jadi avatar persegi maks 256px (potong

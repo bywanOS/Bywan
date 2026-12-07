@@ -2,8 +2,8 @@
 
 // Pop-out notifikasi di dekat tombol melayang. Klik membuka agent-nya;
 // kalau didiamkan, proses utama menyembunyikannya lagi sesudah 4 detik.
-// Tile ikon: avatar agent kalau dipasang; selain itu lonceng untuk
-// notifikasi, unduh untuk unduhan + bar progres.
+// Tile ikon: avatar agent (manual/otomatis) kalau ada; selain itu
+// lonceng untuk notifikasi, unduh untuk unduhan + bar progres.
 
 let currentId = null;
 let currentDownload = null;

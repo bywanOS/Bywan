@@ -28,8 +28,9 @@ btn.addEventListener('pointerup', () => {
   if (!wasDrag) window.bywanAgent.toggleOverlay('agents');
 });
 
-// Avatar agent aktif menggantikan ikon bawaan tombol; tanpa avatar
-// kembali ke button-icon.png pilihan Mr Wan.
+// Avatar agent aktif (manual, atau otomatis dari halamannya)
+// menggantikan ikon bawaan tombol; tanpa avatar kembali ke
+// button-icon.png pilihan Mr Wan.
 const floatImg = document.getElementById('btn-float-img');
 function renderAvatar(state) {
   const active = state && Array.isArray(state.accounts)

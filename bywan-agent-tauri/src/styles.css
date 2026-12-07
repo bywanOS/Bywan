@@ -152,20 +152,16 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   stroke-linejoin: var(--icon-join);
 }
 .icon-sm { width: 18px; height: 18px; }
-/* Warna merek asli, lepas dari aksen/gaya tema. Tile di belakangnya
-   netral (lihat --tile-bg) jadi warnanya selalu terbaca. */
-/* Muse/Gemini: fill gradasi dari atribut ikon (id unik per salinan). */
+/* Ikon merek = aset resmi layanannya (src/assets/brand/, lihat
+   icons.js), ditampilkan apa adanya: tanpa tint aksen tema, tanpa
+   filter. Tile di belakangnya netral (lihat --tile-bg) jadi warna
+   aslinya selalu terbaca. Favicon resmi ChatGPT menyesuaikan
+   prefers-color-scheme sendiri; color-scheme shell disetel
+   theme-apply.js mengikuti terang/gelap tema app. */
+img.brand-icon { object-fit: contain; }
+/* Muse masih gambar ulang sementara (aset resmi belum terambil,
+   fetch muse.ai blocked): fill gradasi dari atribut ikon. */
 .icon .brand-muse { stroke: none; }
-.icon .brand-claude { fill: #d97757; stroke: none; }
-/* ChatGPT hitam di tema terang, putih di tema gelap: --text memang
-   berbalik mengikuti tema, aksen tidak ikut campur. */
-.icon .brand-chatgpt { fill: none; stroke: var(--text); stroke-width: 2.1; }
-.icon .brand-gemini { stroke: none; }
-.icon .brand-whatsapp { fill: #25d366; stroke: none; }
-.icon .brand-whatsapp-phone { fill: #ffffff; stroke: none; }
-.icon .brand-crosswalk { fill: #2563eb; stroke: none; }
-.icon .brand-perplexity { fill: none; stroke: #20808d; }
-.icon .brand-grok { fill: var(--text); stroke: none; }
 /* Avatar custom agent: memenuhi tile, dipotong mengikuti radius ikon. */
 .avatar-img {
   width: 100%; height: 100%; display: block;
