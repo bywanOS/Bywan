@@ -13,6 +13,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -70,8 +71,11 @@ jobs:
           $p = Start-Process "bywan-agent-qt/deploy/Bywan Agent.exe" -PassThru
           Start-Sleep 15
           if ($p.HasExited) { throw "App keluar sendiri, exit $($p.ExitCode)" }
-          Get-Process | Where-Object { $_.ProcessName -like '*WebEngine*' -or $_.Id -eq $p.Id } |
+          $ram = Get-Process | Where-Object { $_.ProcessName -like '*WebEngine*' -or $_.Id -eq $p.Id } |
             Select-Object ProcessName, Id, @{n='RAM_MB';e={[math]::Round($_.WorkingSet64/1MB)}}
+          "Smoke RAM (15 detik):" | Tee-Object -Append size-report.txt
+          $ram | Format-Table | Out-String | Tee-Object -Append size-report.txt
+          "RAM total: $(($ram | Measure-Object RAM_MB -Sum).Sum) MB" | Tee-Object -Append size-report.txt
           Stop-Process -Id $p.Id -Force
 
       - name: Installer NSIS
@@ -89,7 +93,10 @@ jobs:
           $data = "$env:APPDATA\id.bywan.agent"
           New-Item -ItemType Directory -Force $data | Out-Null
           '{"penanda":true}' | Set-Content "$data\state.json"
-          Start-Process bywan-agent-qt/installer/BywanAgent-Setup-5.0.0.exe -ArgumentList '/S' -Wait
+          # Start-Process -Wait ikut menunggu proses turunan; installer /S
+          # membuka app lagi, jadi tunggu proses installer-nya saja.
+          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-5.0.0.exe -ArgumentList '/S' -PassThru
+          $instProc.WaitForExit()
           $exe = "$env:LOCALAPPDATA\Programs\Bywan Agent\Bywan Agent.exe"
           if (-not (Test-Path $exe)) { throw "Exe tidak terpasang di $exe" }
           Start-Sleep 10
