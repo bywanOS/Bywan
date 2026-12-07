@@ -19,7 +19,7 @@ mod logic;
 use logic::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -190,6 +190,9 @@ struct Inner {
     last_signal: HashMap<String, Instant>,
     last_system_account: Option<String>,
     downloads: HashMap<String, DownloadRecord>,
+    /// Unduhan yang pop-out-nya ditutup pengguna: jangan tampilkan
+    /// lagi (progres/selesai/gagal) untuk id ini selama proses hidup.
+    dismissed_downloads: HashSet<String>,
     download_seq: u64,
     popup_seq: u64,
     main_thread_id: Option<std::thread::ThreadId>,
@@ -550,6 +553,14 @@ fn show_popout(
     if main_minimized(app) {
         return;
     }
+    // Pop-out unduhan yang sudah ditutup pengguna tidak boleh
+    // muncul lagi dari polling progres/selesai.
+    if let Some((id, _)) = download {
+        let state = app.state::<AppState>();
+        if lock(&state).dismissed_downloads.contains(id) {
+            return;
+        }
+    }
     position_popout(app);
     let avatar = {
         let state = app.state::<AppState>();
@@ -572,11 +583,22 @@ fn show_popout(
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
         inner.popout_account = Some(account.id.clone());
-        inner.popout_until = if sticky {
-            None
-        } else {
-            Some(Instant::now() + Duration::from_secs(if download.is_some() { 8 } else { 4 }))
-        };
+        // Tidak ada pop-out abadi: progres unduhan pun tenggat
+        // 20 detik (polling memperbaruinya hanya selagi ukuran
+        // file benar-benar bertambah), selesai/gagal 8 detik,
+        // notifikasi biasa 4 detik. Dulu sticky = None membuat
+        // kartu "Mengunduh ..." nyangkut selamanya kalau event
+        // Finished tidak pernah cocok/terkirim.
+        inner.popout_until = Some(
+            Instant::now()
+                + Duration::from_secs(if sticky {
+                    20
+                } else if download.is_some() {
+                    8
+                } else {
+                    4
+                }),
+        );
     }
     let _ = app.emit_to("popout", "popout", payload);
     if let Some(popout) = app.get_webview_window("popout") {
@@ -588,7 +610,7 @@ fn show_popout(
         download.map(|(id, state)| (id.to_string(), state.to_string()));
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(if download_owned.is_some() {
-            8
+            20
         } else {
             4
         }));
@@ -1075,35 +1097,65 @@ fn handle_download_request(
 
     // Tauri hanya memberi requested/finished; progres dari polling
     // ukuran file tujuan tiap detik sampai selesai/gagal.
+    // Polling HANYA menampilkan ulang selagi ukuran bertambah.
+    // Kalau ukuran diam 30 detik, unduhan dianggap berakhir di
+    // sisi file (event Finished kadang tidak cocok path-nya /
+    // tidak terkirim) — tandai selesai/gagal dan tampilkan kartu
+    // akhir sekali yang hilang sendiri 8 detik, bukan kartu
+    // progres sticky yang muncul terus.
     let handle = app.clone();
     let account = account.clone();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(1));
-        let (record, done) = {
-            let state = handle.state::<AppState>();
-            let inner = lock(&state);
-            match inner.downloads.get(&id) {
-                Some(r) => (r.clone(), r.state != "progressing"),
-                None => return,
+    std::thread::spawn(move || {
+        let mut last_size: u64 = 0;
+        let mut stall_secs: u32 = 0;
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let (record, done, dismissed) = {
+                let state = handle.state::<AppState>();
+                let inner = lock(&state);
+                match inner.downloads.get(&id) {
+                    Some(r) => (
+                        r.clone(),
+                        r.state != "progressing",
+                        inner.dismissed_downloads.contains(&id),
+                    ),
+                    None => return,
+                }
+            };
+            if done || dismissed {
+                return;
             }
-        };
-        if done {
-            return;
+            let received = std::fs::metadata(&record.path)
+                .map(|m| m.len())
+                .unwrap_or(0);
+            if received > last_size {
+                last_size = received;
+                stall_secs = 0;
+                show_popout(
+                    &handle,
+                    &account,
+                    &format!("Mengunduh {}", record.filename),
+                    &format!("{} \u{b7} klik untuk buka folder", progress_text(received)),
+                    Some((&id, "progressing")),
+                    true,
+                );
+                continue;
+            }
+            stall_secs += 1;
+            if stall_secs >= 30 {
+                // Berakhir tanpa event Finished: serahkan ke jalur
+                // selesai yang sama (kartu akhir 8 detik).
+                handle_download_finished(
+                    &handle,
+                    &account,
+                    Some(record.path.clone()),
+                    received > 0,
+                );
+                return;
+            }
         }
-        let received = std::fs::metadata(&record.path)
-            .map(|m| m.len())
-            .unwrap_or(0);
-        show_popout(
-            &handle,
-            &account,
-            &format!("Mengunduh {}", record.filename),
-            &format!("{} · klik untuk buka folder", progress_text(received)),
-            Some((&id, "progressing")),
-            true,
-        );
     });
 }
-
 fn handle_download_finished(
     app: &AppHandle,
     account: &Account,
@@ -1113,13 +1165,35 @@ fn handle_download_finished(
     let record = {
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
-        let found = inner.downloads.iter_mut().find(|(_, r)| {
-            r.account_id == account.id
-                && r.state == "progressing"
-                && path.as_ref().map(|p| p == &r.path).unwrap_or(true)
+        // Cocokkan path persis dulu; kalau path event beda dari
+        // path tujuan yang dicatat (pernah terjadi), ambil unduhan
+        // progressing milik agent ini supaya kartu progres tidak
+        // nyangkut menunggu event yang tidak akan cocok.
+        let exact_id = inner
+            .downloads
+            .iter()
+            .find(|(_, r)| {
+                r.account_id == account.id
+                    && r.state == "progressing"
+                    && path.as_ref().map(|p| p == &r.path).unwrap_or(false)
+            })
+            .map(|(id, _)| id.clone());
+        let fallback_id = exact_id.clone().or_else(|| {
+            inner
+                .downloads
+                .iter()
+                .find(|(_, r)| r.account_id == account.id && r.state == "progressing")
+                .map(|(id, _)| id.clone())
+        });
+        let found = fallback_id.and_then(|fid| {
+            inner
+                .downloads
+                .get_mut(&fid)
+                .map(|r| (fid.clone(), r))
         });
         match found {
             Some((id, r)) => {
+                let id = id.clone();
                 r.state = if success {
                     "completed".into()
                 } else {
@@ -2294,6 +2368,18 @@ fn open_download(app: AppHandle, id: String, target: String) -> serde_json::Valu
     serde_json::json!({ "ok": true })
 }
 
+/// Tutup pop-out (tombol \u{d7}). Untuk unduhan, id-nya diingat
+/// supaya polling/selesai tidak memunculkannya lagi.
+#[tauri::command]
+fn dismiss_popout(app: AppHandle, download_id: Option<String>) -> serde_json::Value {
+    if let Some(id) = download_id.filter(|id| !id.is_empty()) {
+        let state = app.state::<AppState>();
+        lock(&state).dismissed_downloads.insert(id);
+    }
+    hide_popout(&app);
+    serde_json::json!({ "ok": true })
+}
+
 // --- Update -------------------------------------------------------------
 
 fn fetch_manifest() -> Result<Manifest, String> {
@@ -2606,6 +2692,7 @@ fn main() {
             last_signal: HashMap::new(),
             last_system_account: None,
             downloads: HashMap::new(),
+            dismissed_downloads: HashSet::new(),
             download_seq: 0,
             popup_seq: 0,
             main_thread_id: None,
@@ -2640,6 +2727,7 @@ fn main() {
             set_theme_style,
             set_talk_config,
             open_download,
+            dismiss_popout,
             check_update,
             apply_update,
         ])
