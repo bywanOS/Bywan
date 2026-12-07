@@ -41,6 +41,7 @@ const els = {
   checkUpdateBtn: document.getElementById('btn-check-update'),
   applyUpdateBtn: document.getElementById('btn-apply-update'),
   notificationsToggle: document.getElementById('set-notifications'),
+  memorySaverToggle: document.getElementById('set-memory-saver'),
   themeGrid: document.getElementById('theme-grid'),
   styleGrid: document.getElementById('style-grid'),
   updateStatus: document.getElementById('update-status'),
@@ -111,7 +112,8 @@ function renderAgentList(state) {
     name.textContent = account.name;
     const role = document.createElement('span');
     role.className = 'agent-role';
-    role.textContent = account.shortRole || account.role;
+    role.textContent = (account.shortRole || account.role)
+      + (!active && !account.created ? ' · tidur' : '');
     text.append(name, role);
 
     const key = document.createElement('span');
@@ -135,6 +137,17 @@ function renderAgentList(state) {
     edit.title = 'Edit agent ' + account.name;
     edit.addEventListener('click', () => openForm(account));
     li.append(edit);
+    // Tutup mesin manual: hanya agent tidak aktif yang sedang hidup.
+    if (!active && account.created) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'agent-edit agent-close';
+      close.innerHTML = window.bywanIcon('power');
+      close.setAttribute('aria-label', 'Tutup mesin agent ' + account.name + ' (hemat memori)');
+      close.title = 'Tutup mesin (hemat memori), sesi tetap';
+      close.addEventListener('click', () => window.bywanAgent.closeAgent(account.id));
+      li.append(close);
+    }
     els.agentList.append(li);
   });
   if (state.shortcutHint) els.hint.textContent = state.shortcutHint;
@@ -223,6 +236,9 @@ function render(state) {
   document.getElementById('set-manifest').textContent = state.manifestUrl;
   if (els.notificationsToggle.checked !== state.notificationsEnabled) {
     els.notificationsToggle.checked = state.notificationsEnabled;
+  }
+  if (els.memorySaverToggle.checked !== state.memorySaverEnabled) {
+    els.memorySaverToggle.checked = state.memorySaverEnabled !== false;
   }
   els.backBtn.disabled = !state.canGoBack;
   els.forwardBtn.disabled = !state.canGoForward;
@@ -413,6 +429,9 @@ els.deleteYesBtn.addEventListener('click', async () => {
 
 els.notificationsToggle.addEventListener('change', () => {
   window.bywanAgent.setNotifications(els.notificationsToggle.checked);
+});
+els.memorySaverToggle.addEventListener('change', () => {
+  window.bywanAgent.setMemorySaver(els.memorySaverToggle.checked);
 });
 els.settingsClose.addEventListener('click', () => window.bywanAgent.closeOverlay());
 els.backBtn.addEventListener('click', () => window.bywanAgent.nav('back'));

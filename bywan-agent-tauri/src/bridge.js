@@ -24,6 +24,8 @@
     closeOverlay: () => invoke('close_overlay'),
     onOverlayKind: (callback) => listen('overlay-kind', callback),
     setNotifications: (enabled) => invoke('set_notifications', { enabled }),
+    setMemorySaver: (enabled) => invoke('set_memory_saver', { enabled }),
+    closeAgent: (id) => invoke('close_agent', { id }),
     setTheme: (index) => invoke('set_theme', { index }),
     setThemeStyle: (index) => invoke('set_theme_style', { index }),
     onPopout: (callback) => listen('popout', callback),
