@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v3.8.0/BywanAgent-Setup-3.8.0.exe",
   "sha256": "efa59b70de0155af0e948f43a79554e3a92ad45a13724343199b7cdbf1106276",
   "notes": "Ikon B resmi.",
-  "apk_version": "2.2.0",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.2.0/BywanAgent-2.2.0.apk",
-  "apk_sha256": "54bb58fa6d98189928900d73a2060316c41130eeab35771a9980780a1b8eb4cd"
+  "apk_version": "2.3.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.3.0/BywanAgent-2.3.0.apk",
+  "apk_sha256": "cb552bd983af631c49ebf196f6de802f1d75727a333ec0169a41f7497424a41d"
 }
