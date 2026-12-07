@@ -1,0 +1,122 @@
+name: Bywan Agent Tauri Windows
+
+# Build installer NSIS Windows + uji kontrak updater Electron:
+# installer /S harus masuk %LOCALAPPDATA%\Programs\Bywan Agent,
+# mengganti sisa Electron, shortcut/uninstall tetap, app jalan lagi.
+# Taruh folder bywan-agent-tauri ini di repo bywanOS/Bywan (atau repo
+# sendiri) lalu jalankan workflow ini manual / lewat tag agent-v4*.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "agent-v4*"
+    paths:
+      - "bywan-agent-tauri/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: bywan-agent-tauri
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bywan-agent-tauri/src-tauri -> target
+
+      - name: Unit test logika
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked logic
+
+      - name: Install Tauri CLI
+        run: npm install
+
+      - name: Build installer NSIS
+        run: npx tauri build --bundles nsis --target x86_64-pc-windows-msvc
+
+      - name: Rename installer + cek ukuran di bawah 20 MB
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Installer NSIS tidak ketemu" }
+          Copy-Item $installer.FullName "BywanAgent-Setup-4.0.0.exe"
+          $sizeMb = [math]::Round((Get-Item "BywanAgent-Setup-4.0.0.exe").Length / 1MB, 2)
+          Write-Host "Ukuran installer: $sizeMb MB"
+          if ((Get-Item "BywanAgent-Setup-4.0.0.exe").Length -ge 20MB) {
+            throw "Installer $sizeMb MB, target di bawah 20 MB"
+          }
+          (Get-FileHash "BywanAgent-Setup-4.0.0.exe" -Algorithm SHA256).Hash.ToLower() |
+            Out-File -Encoding ascii "BywanAgent-Setup-4.0.0.exe.sha256"
+
+      - name: Uji silent /S mengganti Electron di folder Programs yang sama
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\Bywan Agent"
+          # Tanam sisa Electron + data app yang tidak boleh disentuh.
+          New-Item -ItemType Directory -Force "$installDir\resources", "$installDir\locales" | Out-Null
+          "electron" | Out-File "$installDir\ffmpeg.dll"
+          "electron" | Out-File "$installDir\resources\app.asar"
+          "lama" | Out-File "$installDir\Uninstall Bywan Agent.exe"
+          $dataDir = Join-Path $env:APPDATA "Bywan Agent"
+          New-Item -ItemType Directory -Force $dataDir | Out-Null
+          "sesi-aman" | Out-File "$dataDir\penanda-sesi.txt"
+
+          # Persis cara updater Electron sekarang: spawn installer /S.
+          $proc = Start-Process ".\BywanAgent-Setup-4.0.0.exe" -ArgumentList "/S" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw "Installer /S exit $($proc.ExitCode)" }
+
+          $exe = Join-Path $installDir "Bywan Agent.exe"
+          if (-not (Test-Path $exe)) { throw "Exe tidak ada di $exe" }
+          if (Test-Path "$installDir\ffmpeg.dll") { throw "Sisa Electron ffmpeg.dll belum bersih" }
+          if (Test-Path "$installDir\resources\app.asar") { throw "Sisa Electron app.asar belum bersih" }
+          if (Test-Path "$installDir\Uninstall Bywan Agent.exe") { throw "Uninstaller lama belum diganti" }
+          if (-not (Test-Path "$installDir\uninstall.exe")) { throw "Uninstaller Tauri tidak ada" }
+          if (-not (Test-Path "$dataDir\penanda-sesi.txt")) { throw "Data app ikut terhapus" }
+
+          $desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "Bywan Agent.lnk"
+          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Bywan Agent\Bywan Agent.lnk"
+          if (-not (Test-Path $desktop)) { throw "Shortcut Desktop tidak ada" }
+          if (-not (Test-Path $startMenu)) { throw "Shortcut Start Menu tidak ada" }
+          $shell = New-Object -ComObject WScript.Shell
+          if ($shell.CreateShortcut($desktop).TargetPath -ne $exe) { throw "Target shortcut Desktop salah" }
+          if ($shell.CreateShortcut($startMenu).TargetPath -ne $exe) { throw "Target shortcut Start Menu salah" }
+
+          $uninstall = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent"
+          if ($uninstall.InstallLocation -ne $installDir) { throw "InstallLocation salah: $($uninstall.InstallLocation)" }
+          if ($uninstall.DisplayVersion -ne "4.0.0") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
+          if ($uninstall.QuietUninstallString -notmatch 'uninstall\.exe" /S') { throw "QuietUninstallString salah" }
+
+          # Mode diam harus menjalankan app lagi.
+          Start-Sleep -Seconds 3
+          $running = Get-Process "Bywan Agent" -ErrorAction SilentlyContinue
+          if (-not $running) { throw "App tidak jalan lagi sesudah install /S" }
+          $running | Stop-Process -Force
+
+          # Uninstall diam: folder install hilang, data app tetap.
+          $un = Start-Process "$installDir\uninstall.exe" -ArgumentList "/S" -PassThru -Wait
+          if ($un.ExitCode -ne 0) { throw "Uninstaller /S exit $($un.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path $exe) { throw "Exe masih ada sesudah uninstall" }
+          if (-not (Test-Path "$dataDir\penanda-sesi.txt")) { throw "Data app terhapus saat uninstall" }
+          Write-Host "Uji silent /S lulus: $installDir"
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: BywanAgent-Setup-4.0.0
+          path: |
+            bywan-agent-tauri/BywanAgent-Setup-4.0.0.exe
+            bywan-agent-tauri/BywanAgent-Setup-4.0.0.exe.sha256
