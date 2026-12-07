@@ -83,17 +83,34 @@ function applyTheme() {
   document.querySelectorAll("#themeColors .theme-opt").forEach((b, i) =>
     b.classList.toggle("active", i === theme.color));
 }
-function initTheme() {
+function readFragmentTheme() {
   // Tema dari app: query ?style=&color= atau fragment #style=&color=
-  // (juga menerima themeStyle/theme), menang atas simpanan lokal.
+  // (juga menerima themeStyle/theme, termasuk di dalam fragment
+  // config base64), menang atas simpanan lokal. Dipakai saat load
+  // dan tiap hashchange: app mengganti tema dengan navigate ke URL
+  // yang sama beda fragment, itu tidak reload halaman.
   const q = new URLSearchParams(location.search);
   const f = new URLSearchParams(location.hash.slice(1));
-  const style = themeIndex(q.get("style") ?? f.get("style") ?? f.get("themeStyle"),
+  let style = themeIndex(q.get("style") ?? f.get("style") ?? f.get("themeStyle"),
     THEME_STYLES, THEME_STYLES.map(([k, label]) => label));
-  const color = themeIndex(q.get("color") ?? f.get("color") ?? f.get("theme"),
+  let color = themeIndex(q.get("color") ?? f.get("color") ?? f.get("theme"),
     THEME_COLORS, THEME_COLORS.map(([name]) => name));
+  const b64 = location.hash.match(/#bywan-talk-config=([A-Za-z0-9_-]+)/);
+  if (b64 && (style == null || color == null)) {
+    try {
+      const j = JSON.parse(atob(b64[1].replace(/-/g, "+").replace(/_/g, "/")));
+      if (style == null) style = themeIndex(j.themeStyle ?? j.style,
+        THEME_STYLES, THEME_STYLES.map(([, label]) => label));
+      if (color == null) color = themeIndex(j.theme ?? j.color,
+        THEME_COLORS, THEME_COLORS.map(([name]) => name));
+    } catch {}
+  }
   if (style != null) theme.style = style;
   if (color != null) theme.color = color;
+  return style != null || color != null;
+}
+function initTheme() {
+  readFragmentTheme();
   const stylesBox = $("themeStyles"), colorsBox = $("themeColors");
   THEME_STYLES.forEach(([key, label], i) => {
     const b = document.createElement("button");
@@ -114,6 +131,14 @@ function initTheme() {
   $("themeBtn").onclick = () => $("themeDialog").showModal();
   matchMedia("(prefers-color-scheme: light)")
     .addEventListener("change", applyTheme);
+  // Autosync: ganti tema di Bywan Agent menavigate tab Talk ke
+  // fragment tema baru tanpa reload; tangkap di sini, terapkan +
+  // persist (applyTheme menulis localStorage). Fragment config
+  // sekalian diproses supaya config baru ikut masuk.
+  window.addEventListener("hashchange", () => {
+    if (readFragmentTheme()) applyTheme();
+    applyFragmentConfig();
+  });
   applyTheme();
 }
 
@@ -235,16 +260,22 @@ function withTimeout(promise, ms, label) {
 
 // ---------------------------------------------------------------- koneksi
 async function loadSupabaseLib() {
-  try {
-    return await withTimeout(
-      import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
-      15000,
-      "Library Supabase dari CDN tidak termuat dalam 15 detik. Cek koneksi internet, lalu coba lagi.");
-  } catch (e) {
-    throw new Error(e.message && e.message.includes("CDN")
-      ? e.message
-      : "Library Supabase dari CDN gagal dimuat (" + (e.message || e) + "). Cek koneksi internet, lalu coba lagi.");
+  // supabase-js 2.120.0 (UMD) terbundel lokal sebagai supabase.js
+  // di folder yang sama, dimuat index.html sebelum app.js. Tanpa
+  // CDN: CSP app (script-src 'self') menolak script luar, dan
+  // login lokal tidak boleh bergantung ke jsdelivr.
+  if (window.supabase && window.supabase.createClient) return window.supabase;
+  await withTimeout(new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "supabase.js";
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("supabase.js lokal gagal dimuat."));
+    document.head.append(s);
+  }), 15000, "Library Supabase lokal tidak termuat dalam 15 detik.");
+  if (!window.supabase || !window.supabase.createClient) {
+    throw new Error("Library Supabase lokal tidak menyediakan createClient.");
   }
+  return window.supabase;
 }
 
 async function connect() {
