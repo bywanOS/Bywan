@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.3/BywanAgent-Setup-4.8.3.exe",
   "sha256": "970723a2814b2979186d31e698eaf1bd9f8392e8f2156a2ba9339a8e42153a64",
   "notes": "Login Talk fix tema autosync",
-  "apk_version": "2.13.4",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.4/BywanAgent-2.13.4.apk",
-  "apk_sha256": "0a719b3d6a671e2492ae138869692038c8751ffb9c293134745e4e86cbd1fb38"
+  "apk_version": "2.13.5",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.5/BywanAgent-2.13.5.apk",
+  "apk_sha256": "607cf923c4b8691d7d996349a6bb55e86d129639d8fb1ec2e6745abfa6844c88"
 }
