@@ -1,0 +1,713 @@
+'use strict';
+
+// Jendela overlay: daftar agent dan Pengaturan melayang di atas halaman.
+// Halaman agent di jendela utama tidak digeser dan tidak dipersempit.
+// Tombol + di daftar membuka form tambah agent; semua agent punya
+// tombol Edit: custom bisa ganti nama/URL atau dihapus, bawaan bisa
+// diganti namanya (URL terkunci, sesi tidak berubah).
+
+const els = {
+  dialog: document.getElementById('agent-dialog'),
+  listView: document.getElementById('agent-list-view'),
+  agentList: document.getElementById('agent-list'),
+  hint: document.getElementById('dialog-hint'),
+  addBtn: document.getElementById('btn-add-agent'),
+  formView: document.getElementById('custom-form-view'),
+  form: document.getElementById('custom-form'),
+  formTitle: document.getElementById('custom-form-title'),
+  formSubtitle: document.getElementById('custom-form-subtitle'),
+  preset: document.getElementById('custom-preset'),
+  presetField: document.getElementById('preset-field'),
+  presetChips: document.getElementById('preset-chips'),
+  name: document.getElementById('custom-name'),
+  avatarInput: document.getElementById('custom-avatar'),
+  avatarPreview: document.getElementById('avatar-preview'),
+  avatarRemoveBtn: document.getElementById('btn-avatar-remove'),
+  avatarSource: document.getElementById('avatar-source'),
+  url: document.getElementById('custom-url'),
+  error: document.getElementById('custom-error'),
+  note: document.getElementById('custom-note'),
+  saveBtn: document.getElementById('btn-custom-save'),
+  cancelBtn: document.getElementById('btn-custom-cancel'),
+  deleteZone: document.getElementById('custom-delete-zone'),
+  deleteBtn: document.getElementById('btn-custom-delete'),
+  deleteConfirm: document.getElementById('custom-delete-confirm'),
+  deleteText: document.getElementById('custom-delete-text'),
+  deleteSession: document.getElementById('custom-delete-session'),
+  deleteYesBtn: document.getElementById('btn-custom-delete-yes'),
+  deleteNoBtn: document.getElementById('btn-custom-delete-no'),
+  settings: document.getElementById('settings'),
+  settingsClose: document.getElementById('btn-settings-close'),
+  backBtn: document.getElementById('btn-back'),
+  forwardBtn: document.getElementById('btn-forward'),
+  reloadBtn: document.getElementById('btn-reload'),
+  openSettingsBtn: document.getElementById('btn-open-settings'),
+  checkUpdateBtn: document.getElementById('btn-check-update'),
+  applyUpdateBtn: document.getElementById('btn-apply-update'),
+  notificationsToggle: document.getElementById('set-notifications'),
+  memorySaverToggle: document.getElementById('set-memory-saver'),
+  talkForm: document.getElementById('talk-form'),
+  talkUrl: document.getElementById('talk-url'),
+  talkKey: document.getElementById('talk-key'),
+  talkStatus: document.getElementById('talk-status'),
+  talkOpenBtn: document.getElementById('btn-talk-open'),
+  talkClearBtn: document.getElementById('btn-talk-clear'),
+  themeGrid: document.getElementById('theme-grid'),
+  styleGrid: document.getElementById('style-grid'),
+  updateStatus: document.getElementById('update-status'),
+  updateNotes: document.getElementById('update-notes'),
+};
+
+let currentState = null;
+let kind = new URLSearchParams(location.search).get('kind') === 'settings' ? 'settings' : 'agents';
+// null = form tambah baru; id = form edit agent itu.
+let editingId = null;
+let editingCustom = false;
+// Avatar di form: formAvatar = unggahan manual (data URL hasil
+// kecilkan canvas) atau null. formAutoAvatar = hasil deteksi otomatis
+// dari halaman agent, hanya untuk preview: manual selalu menang,
+// hapus manual kembali menampilkan otomatis. formAvatarOriginal =
+// manual tersimpan saat form dibuka, untuk tahu berubah atau tidak
+// saat Simpan.
+let formAvatar = null;
+let formAvatarOriginal = null;
+let formAutoAvatar = null;
+let formOpen = false;
+let presetsReady = false;
+
+// Subjudul pendek datang dari proses utama (account.shortRole);
+// peran penuh tetap di aria-label. Tidak ada nama/roster hardcode
+// di sini: instalasi baru generik, pengguna lama roster lamanya.
+// Label pendek swatch warna sesuai preview; nama penuh di aria-label.
+const THEME_SHORT = ['Bywan', 'Putih', 'Kertas', 'Samudra', 'Hutan',
+  'Unggu', 'Pink', 'Kuning', 'Abu', 'Sistem'];
+// Kunci gaya untuk data-preview kartu; nama resmi datang dari state.
+const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android', 'nebula'];
+const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Android Modern', 'Nebula'];
+
+function showKind(next) {
+  kind = next === 'settings' ? 'settings' : 'agents';
+  els.dialog.hidden = kind !== 'agents';
+  els.settings.hidden = kind !== 'settings';
+  if (kind === 'agents') {
+    if (formOpen) {
+      els.name.focus();
+    } else {
+      const active = els.agentList.querySelector('.agent-item.active');
+      if (active) active.focus();
+    }
+  } else {
+    els.settingsClose.focus();
+  }
+}
+
+function renderAgentList(state) {
+  els.agentList.innerHTML = '';
+  state.accounts.forEach((account, index) => {
+    const active = account.id === state.activeId;
+    const li = document.createElement('li');
+    li.className = 'agent-row' + (active ? ' active' : '');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'agent-item' + (active ? ' active' : '');
+    if (active) btn.setAttribute('aria-current', 'page');
+    btn.setAttribute('aria-label', 'Buka ' + account.name + ', ' + account.role
+      + (account.unread ? ', ada notifikasi belum dibaca' : ''));
+
+    const tile = document.createElement('span');
+    tile.className = 'agent-tile' + (account.avatar ? ' has-avatar' : '');
+    tile.setAttribute('aria-hidden', 'true');
+    if (account.avatar) {
+      const img = document.createElement('img');
+      img.className = 'avatar-img';
+      img.alt = '';
+      img.draggable = false;
+      img.src = account.avatar;
+      tile.append(img);
+    } else {
+      tile.innerHTML = window.bywanIcon(window.bywanAgentIcon(account));
+    }
+    if (account.unread) {
+      const dot = document.createElement('span');
+      dot.className = 'agent-dot';
+      tile.append(dot);
+    }
+
+    const text = document.createElement('span');
+    text.className = 'agent-text';
+    const name = document.createElement('span');
+    name.className = 'agent-name';
+    name.textContent = account.name;
+    const role = document.createElement('span');
+    role.className = 'agent-role';
+    role.textContent = (account.shortRole || account.role)
+      + (!active && !account.created ? ' · tidur' : '');
+    text.append(name, role);
+
+    const key = document.createElement('span');
+    key.className = 'agent-key';
+    key.textContent = String(index + 1);
+    key.setAttribute('aria-hidden', 'true');
+
+    btn.append(tile, text, key);
+    btn.addEventListener('click', async () => {
+      await window.bywanAgent.switchAccount(account.id);
+    });
+    li.append(btn);
+
+    // Semua agent bisa diedit (pensil): custom nama/URL/hapus,
+    // bawaan ganti nama saja.
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'agent-edit' + (active ? ' active' : '');
+    edit.innerHTML = window.bywanIcon('pencil');
+    edit.setAttribute('aria-label', 'Edit agent ' + account.name);
+    edit.title = 'Edit agent ' + account.name;
+    edit.addEventListener('click', () => openForm(account));
+    li.append(edit);
+    // Tutup mesin manual: hanya agent tidak aktif yang sedang hidup.
+    if (!active && account.created) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'agent-edit agent-close';
+      close.innerHTML = window.bywanIcon('power');
+      close.setAttribute('aria-label', 'Tutup mesin agent ' + account.name + ' (hemat memori)');
+      close.title = 'Tutup mesin (hemat memori), sesi tetap';
+      close.addEventListener('click', () => window.bywanAgent.closeAgent(account.id));
+      li.append(close);
+    }
+    els.agentList.append(li);
+  });
+  if (state.shortcutHint) els.hint.textContent = state.shortcutHint;
+}
+
+function renderThemes(state) {
+  els.themeGrid.innerHTML = '';
+  (state.themes || []).forEach((theme, index) => {
+    const active = index === state.theme;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-btn' + (active ? ' active' : '');
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    btn.setAttribute('aria-label', 'Warna tema ' + theme.name);
+    btn.title = theme.name;
+    const swatch = document.createElement('span');
+    swatch.className = 'theme-swatch';
+    swatch.setAttribute('aria-hidden', 'true');
+    swatch.style.background = theme.swatch.bg;
+    const strip = document.createElement('span');
+    strip.className = 'theme-swatch-strip';
+    strip.style.background = theme.swatch.accent;
+    swatch.append(strip);
+    if (active) {
+      const check = document.createElement('span');
+      check.innerHTML = window.bywanIcon('check', 'theme-check');
+      check.style.color = theme.swatch.text;
+      swatch.append(check.firstChild);
+    }
+    const label = document.createElement('span');
+    label.className = 'theme-label';
+    label.textContent = THEME_SHORT[index] || theme.name;
+    btn.append(swatch, label);
+    // Ganti warna tidak menyentuh gaya, dan sebaliknya.
+    btn.addEventListener('click', () => window.bywanAgent.setTheme(index));
+    els.themeGrid.append(btn);
+  });
+}
+
+// Kartu gaya: preview mini baris agent sungguhan (tile merek +
+// nama/peran + badge nomor) dalam bentuk gayanya sendiri, dicat
+// warna aktif saat ini, jadi kombinasi gaya x warna yang sedang
+// dipilih langsung kelihatan sebelum diklik.
+function renderStyles(state) {
+  const names = Array.isArray(state.themeStyles) && state.themeStyles.length
+    ? state.themeStyles : STYLE_FALLBACK;
+  const current = Number.isInteger(state.themeStyle) ? state.themeStyle : 0;
+  els.styleGrid.innerHTML = '';
+  names.forEach((name, index) => {
+    const active = index === current;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'style-card' + (active ? ' active' : '');
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    btn.setAttribute('aria-label', 'Gaya tema ' + name);
+    const preview = document.createElement('span');
+    preview.className = 'style-preview';
+    preview.dataset.preview = STYLE_KEYS[index] || 'bywan';
+    preview.setAttribute('aria-hidden', 'true');
+    preview.innerHTML =
+      '<span class="sp-row sp-active"><span class="sp-tile">'
+      + window.bywanIcon('muse') + '</span><span class="sp-text">'
+      + '<span class="sp-name">Muse</span>'
+      + '<span class="sp-role">muse.ai</span></span>'
+      + '<span class="sp-badge">1</span></span>'
+      + '<span class="sp-row"><span class="sp-tile">'
+      + window.bywanIcon('claude') + '</span><span class="sp-text">'
+      + '<span class="sp-name">Claude</span>'
+      + '<span class="sp-role">claude.ai</span></span>'
+      + '<span class="sp-badge">2</span></span>';
+    const label = document.createElement('span');
+    label.className = 'style-card-name';
+    label.innerHTML = (active ? window.bywanIcon('check') : '')
+      + '<span></span>';
+    label.lastChild.textContent = name;
+    btn.append(preview, label);
+    btn.addEventListener('click', () => window.bywanAgent.setThemeStyle(index));
+    els.styleGrid.append(btn);
+  });
+}
+
+function render(state) {
+  currentState = state;
+  window.applyBywanTheme(state);
+  renderStyles(state);
+  renderThemes(state);
+  renderTalk(state);
+  document.getElementById('set-version').textContent = 'v' + state.version;
+  document.getElementById('set-profiles').textContent = state.sessionsDir;
+  document.getElementById('set-manifest').textContent = state.manifestUrl;
+  if (els.notificationsToggle.checked !== state.notificationsEnabled) {
+    els.notificationsToggle.checked = state.notificationsEnabled;
+  }
+  if (els.memorySaverToggle.checked !== state.memorySaverEnabled) {
+    els.memorySaverToggle.checked = state.memorySaverEnabled !== false;
+  }
+  els.backBtn.disabled = !state.canGoBack;
+  els.forwardBtn.disabled = !state.canGoForward;
+  if (!presetsReady && Array.isArray(state.presets)) {
+    els.preset.innerHTML = '';
+    for (const preset of state.presets) {
+      const option = document.createElement('option');
+      option.value = preset.id;
+      option.textContent = preset.label;
+      option.dataset.url = preset.url;
+      option.dataset.label = preset.label;
+      els.preset.append(option);
+    }
+    buildPresetChips(state.presets);
+    presetsReady = true;
+  }
+  renderAgentList(state);
+  // Avatar otomatis bisa tiba selagi form edit terbuka (deteksi dari
+  // halaman agent): segarkan preview-nya tanpa menyentuh manual.
+  if (formOpen && editingId) {
+    const account = state.accounts.find((a) => a.id === editingId);
+    if (account && (account.autoAvatar || null) !== formAutoAvatar) {
+      formAutoAvatar = account.autoAvatar || null;
+      if (!formAvatar) renderAvatarPreview(account);
+    }
+  }
+}
+
+// Bywan Talk di Pengaturan: URL tampil apa adanya (prefill proyek
+// Mr Wan, bisa diganti), key TIDAK pernah datang mentah dari proses
+// utama — hanya mask-nya sebagai placeholder. Isian key kosong saat
+// Simpan = key tersimpan dipertahankan.
+function renderTalk(state) {
+  const talk = state.talk || {};
+  if (document.activeElement !== els.talkUrl) {
+    els.talkUrl.value = talk.url || '';
+  }
+  els.talkKey.placeholder = talk.anonKeyMasked
+    ? talk.anonKeyMasked + ' (tersimpan, kosongkan untuk mempertahankan)'
+    : 'anon/publishable key';
+  els.talkClearBtn.hidden = !talk.anonKeyMasked;
+  if (!els.talkStatus.dataset.dirty) {
+    els.talkStatus.textContent = talk.configured
+      ? 'Terhubung: config tersimpan, tab Talk memakainya.'
+      : 'Belum lengkap: isi anon/publishable key lalu Simpan Talk.';
+  }
+}
+
+els.talkForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const result = await window.bywanAgent.setTalkConfig(
+    els.talkUrl.value, els.talkKey.value, false);
+  els.talkKey.value = '';
+  els.talkStatus.dataset.dirty = '1';
+  els.talkStatus.textContent = result.ok
+    ? 'Tersimpan. Tab Talk dimuat ulang dengan config baru.'
+    : (result.error || 'Config Talk tidak bisa disimpan.');
+});
+els.talkClearBtn.addEventListener('click', async () => {
+  const result = await window.bywanAgent.setTalkConfig(
+    els.talkUrl.value, '', true);
+  els.talkKey.value = '';
+  els.talkStatus.dataset.dirty = '1';
+  els.talkStatus.textContent = result.ok
+    ? 'Key dihapus dari laptop ini.'
+    : (result.error || 'Key tidak bisa dihapus.');
+});
+els.talkOpenBtn.addEventListener('click', () => {
+  window.bywanAgent.switchAccount('talk');
+});
+
+// --- Form tambah/edit agent custom -------------------------------------
+
+// Chip preset berikon menggantikan tampilan select; select aslinya tetap
+// sumber kebenaran, chip hanya menggerakkannya + memicu change yang sama.
+function buildPresetChips(presets) {
+  els.presetChips.innerHTML = '';
+  for (const preset of presets) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'preset-chip';
+    chip.dataset.presetId = preset.id;
+    chip.setAttribute('aria-pressed', 'false');
+    chip.innerHTML = window.bywanIcon(window.bywanPresetIcon(preset.id))
+      + '<span></span>';
+    chip.lastChild.textContent = preset.id === 'custom' ? 'Custom' : preset.label;
+    chip.addEventListener('click', () => {
+      els.preset.value = preset.id;
+      els.preset.dispatchEvent(new Event('change'));
+    });
+    els.presetChips.append(chip);
+  }
+  syncPresetChips();
+}
+
+function syncPresetChips() {
+  els.presetChips.querySelectorAll('.preset-chip').forEach((chip) => {
+    const active = chip.dataset.presetId === els.preset.value;
+    chip.classList.toggle('active', active);
+    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function setFormError(message) {
+  els.error.textContent = message || '';
+  els.error.hidden = !message;
+}
+
+function selectedPreset() {
+  const option = els.preset.selectedOptions[0];
+  return option
+    ? { id: option.value, label: option.dataset.label, url: option.dataset.url }
+    : { id: 'custom', label: 'Custom URL', url: '' };
+}
+
+function presetForUrl(url) {
+  if (!currentState || !Array.isArray(currentState.presets)) return 'custom';
+  const hit = currentState.presets.find((p) => p.url && p.url === url);
+  return hit ? hit.id : 'custom';
+}
+
+function openForm(account) {
+  editingId = account ? account.id : null;
+  editingCustom = !!(account && account.custom);
+  const builtin = !!(account && !account.custom);
+  formOpen = true;
+  els.listView.hidden = true;
+  els.formView.hidden = false;
+  els.formTitle.textContent = account ? 'Edit agent' : 'Tambah akun';
+  els.formSubtitle.textContent = builtin
+    ? 'Ganti nama agent ini'
+    : account
+      ? 'Nama dan URL agent custom ini'
+      : 'Sesi login terpisah untuk tiap agent';
+  els.saveBtn.innerHTML = window.bywanIcon(account ? 'check' : 'plus')
+    + '<span>' + (account ? 'Simpan' : 'Tambah') + '</span>';
+  els.note.textContent = builtin
+    ? 'Hanya nama tampil dan avatar yang berubah. URL dan sesi login agent ini tetap.'
+    : account
+      ? 'Ganti nama atau URL tidak mengganti sesi login agent ini. '
+        + 'URL baru langsung dimuat di tabnya.'
+      : 'Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.';
+  // Preset hanya untuk tambah/edit custom; rename bawaan tanpa preset
+  // dan URL-nya terkunci.
+  els.presetField.hidden = builtin;
+  els.url.disabled = builtin;
+  els.url.readOnly = builtin;
+  els.preset.value = account
+    ? (account.service && account.service !== 'custom'
+      ? account.service : presetForUrl(account.url))
+    : 'muse';
+  syncPresetChips();
+  const preset = selectedPreset();
+  els.name.value = account ? account.name : preset.label;
+  els.url.value = account ? account.url : preset.url;
+  formAvatar = account && account.manualAvatar ? account.manualAvatar : null;
+  formAvatarOriginal = formAvatar;
+  formAutoAvatar = account && account.autoAvatar ? account.autoAvatar : null;
+  els.avatarInput.value = '';
+  renderAvatarPreview(account);
+  els.deleteZone.hidden = !editingCustom;
+  els.deleteConfirm.hidden = true;
+  els.deleteSession.checked = false;
+  if (account) {
+    els.deleteText.textContent = 'Hapus ' + account.name + ' dari daftar?';
+  }
+  setFormError('');
+  els.name.focus();
+  els.name.select();
+}
+
+// Preview avatar di form: manual kalau ada, selain itu hasil deteksi
+// otomatis dari halaman agent, selain itu ikon merek agent/preset.
+// Tombol hapus hanya untuk manual; menghapusnya kembali ke otomatis.
+function renderAvatarPreview(account) {
+  els.avatarPreview.innerHTML = '';
+  const shown = formAvatar || formAutoAvatar;
+  if (shown) {
+    const img = document.createElement('img');
+    img.className = 'avatar-img';
+    img.alt = '';
+    img.draggable = false;
+    img.src = shown;
+    els.avatarPreview.append(img);
+  } else {
+    const iconName = account
+      ? window.bywanAgentIcon(account)
+      : window.bywanPresetIcon(els.preset.value);
+    els.avatarPreview.innerHTML = window.bywanIcon(iconName);
+  }
+  els.avatarRemoveBtn.hidden = !formAvatar;
+  els.avatarSource.textContent = formAvatar
+    ? 'Avatar manual, menimpa avatar otomatis dari halaman agent.'
+    : formAutoAvatar
+      ? 'Avatar otomatis dari halaman agent. Unggah gambar untuk menimpanya.'
+      : 'Avatar terdeteksi otomatis dari halaman agent sesudah login,'
+        + ' atau unggah gambar sendiri.';
+}
+
+// Kecilkan gambar pilihan jadi avatar persegi maks 256px (potong
+// tengah) supaya state.json tetap kecil. WebP menjaga transparansi
+// dan kompresinya bagus; kalau tidak didukung, JPEG latar putih.
+function fileToAvatar(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        if (!side) throw new Error('kosong');
+        const size = Math.min(256, side);
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img,
+          (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2,
+          side, side, 0, 0, size, size);
+        let dataUrl = canvas.toDataURL('image/webp', 0.85);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        }
+        resolve(dataUrl);
+      } catch (e) {
+        reject(e);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('gambar tidak terbaca'));
+    };
+    img.src = url;
+  });
+}
+
+els.avatarInput.addEventListener('change', async () => {
+  const file = els.avatarInput.files && els.avatarInput.files[0];
+  if (!file) return;
+  try {
+    formAvatar = await fileToAvatar(file);
+    setFormError('');
+    renderAvatarPreview(null);
+  } catch (e) {
+    setFormError('Gambar avatar tidak terbaca. Coba file gambar lain.');
+  }
+  els.avatarInput.value = '';
+});
+els.avatarRemoveBtn.addEventListener('click', () => {
+  formAvatar = null;
+  renderAvatarPreview(null);
+});
+
+function closeForm() {
+  formOpen = false;
+  editingId = null;
+  editingCustom = false;
+  els.formView.hidden = true;
+  els.listView.hidden = false;
+  setFormError('');
+  els.addBtn.focus();
+}
+
+els.addBtn.addEventListener('click', () => openForm(null));
+els.cancelBtn.addEventListener('click', closeForm);
+
+els.preset.addEventListener('change', () => {
+  syncPresetChips();
+  if (!formAvatar) renderAvatarPreview(null);
+  const preset = selectedPreset();
+  if (preset.url) els.url.value = preset.url;
+  // Nama mengikuti preset selama belum diketik sendiri jadi nama lain.
+  const labels = currentState && Array.isArray(currentState.presets)
+    ? currentState.presets.map((p) => p.label) : [];
+  if (!els.name.value.trim() || labels.includes(els.name.value.trim())) {
+    els.name.value = preset.id === 'custom' ? '' : preset.label;
+  }
+  if (preset.id === 'custom') els.url.focus();
+});
+
+els.form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = {
+    name: els.name.value, url: els.url.value, preset: els.preset.value,
+  };
+  els.saveBtn.disabled = true;
+  try {
+    const result = editingId && !editingCustom
+      ? await window.bywanAgent.renameAccount(editingId, els.name.value)
+      : editingId
+        ? await window.bywanAgent.updateCustomAccount(editingId, input)
+        : await window.bywanAgent.addCustomAccount(input);
+    if (!result.ok) {
+      setFormError(result.error || 'Agent tidak bisa disimpan.');
+      return;
+    }
+    // Avatar disimpan terpisah per id agent (berlaku bawaan + custom,
+    // termasuk Muse bawaan). Tambah baru: id baru lahir dari hasil.
+    const avatarId = editingId || result.id;
+    if (avatarId && formAvatar !== formAvatarOriginal) {
+      const avatarResult = await window.bywanAgent
+        .setAccountAvatar(avatarId, formAvatar);
+      if (!avatarResult.ok) {
+        setFormError(avatarResult.error || 'Avatar tidak bisa disimpan.');
+        return;
+      }
+      formAvatarOriginal = formAvatar;
+    }
+    // Tambah baru: proses utama langsung membuka tab agent itu dan
+    // menutup popup. Edit: kembali ke daftar dengan nama/URL baru.
+    if (editingId) closeForm();
+  } finally {
+    els.saveBtn.disabled = false;
+  }
+});
+
+els.deleteBtn.addEventListener('click', () => {
+  els.deleteConfirm.hidden = false;
+  els.deleteNoBtn.focus();
+});
+els.deleteNoBtn.addEventListener('click', () => {
+  els.deleteConfirm.hidden = true;
+  els.deleteBtn.focus();
+});
+els.deleteYesBtn.addEventListener('click', async () => {
+  if (!editingId) return;
+  els.deleteYesBtn.disabled = true;
+  try {
+    const result = await window.bywanAgent.deleteCustomAccount(
+      editingId, els.deleteSession.checked);
+    if (!result.ok) {
+      setFormError(result.error || 'Agent tidak bisa dihapus.');
+      return;
+    }
+    closeForm();
+  } finally {
+    els.deleteYesBtn.disabled = false;
+  }
+});
+
+els.notificationsToggle.addEventListener('change', () => {
+  window.bywanAgent.setNotifications(els.notificationsToggle.checked);
+});
+els.memorySaverToggle.addEventListener('change', () => {
+  window.bywanAgent.setMemorySaver(els.memorySaverToggle.checked);
+});
+els.settingsClose.addEventListener('click', () => window.bywanAgent.closeOverlay());
+els.backBtn.addEventListener('click', () => window.bywanAgent.nav('back'));
+els.forwardBtn.addEventListener('click', () => window.bywanAgent.nav('forward'));
+els.reloadBtn.addEventListener('click', () => window.bywanAgent.nav('reload'));
+els.openSettingsBtn.addEventListener('click', () => window.bywanAgent.toggleOverlay('settings'));
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    // Di form, Esc kembali ke daftar dulu; di daftar, Esc menutup popup.
+    if (formOpen && kind === 'agents') closeForm();
+    else window.bywanAgent.closeOverlay();
+    return;
+  }
+  // Sedang mengetik di form: Ctrl+angka/koma bukan shortcut tab.
+  const tag = event.target && event.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (!event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === ',') {
+    event.preventDefault();
+    window.bywanAgent.toggleOverlay('settings');
+    return;
+  }
+  const index = Number(event.key) - 1;
+  if (!currentState || index < 0 || index >= Math.min(currentState.accounts.length, 9)) return;
+  event.preventDefault();
+  window.bywanAgent.switchAccount(currentState.accounts[index].id);
+});
+
+// Update dari Pengaturan. Cek otomatis sekali saat app dibuka, diam kalau
+// gagal; pemasangan hanya atas klik Update.
+async function runCheckUpdate(silent) {
+  els.checkUpdateBtn.disabled = true;
+  if (!silent) els.updateStatus.textContent = 'Memeriksa update';
+  try {
+    const result = await window.bywanAgent.checkUpdate();
+    if (!result.ok) {
+      if (!silent) els.updateStatus.textContent = result.error;
+      els.applyUpdateBtn.hidden = true;
+      els.updateNotes.hidden = true;
+      return;
+    }
+    if (result.status === 'available') {
+      els.updateStatus.textContent = 'Update v' + result.manifest.version + ' tersedia.';
+      els.applyUpdateBtn.hidden = false;
+      els.applyUpdateBtn.textContent = 'Update ke v' + result.manifest.version;
+      els.updateNotes.hidden = !result.manifest.notes;
+      els.updateNotes.textContent = result.manifest.notes;
+    } else {
+      if (!silent) els.updateStatus.textContent = 'Sudah versi terbaru.';
+      els.applyUpdateBtn.hidden = true;
+      els.updateNotes.hidden = true;
+    }
+  } finally {
+    els.checkUpdateBtn.disabled = false;
+  }
+}
+
+els.checkUpdateBtn.addEventListener('click', () => runCheckUpdate(false));
+els.applyUpdateBtn.addEventListener('click', async () => {
+  els.applyUpdateBtn.disabled = true;
+  els.checkUpdateBtn.disabled = true;
+  els.updateStatus.textContent = 'Mengunduh dan memeriksa file update';
+  const result = await window.bywanAgent.applyUpdate();
+  if (result.ok) {
+    els.updateStatus.textContent = result.message;
+  } else {
+    els.updateStatus.textContent = result.error;
+    els.applyUpdateBtn.disabled = false;
+    els.checkUpdateBtn.disabled = false;
+  }
+});
+
+window.bywanAgent.onState(render);
+window.bywanAgent.onOverlayKind((next) => {
+  // Popup dibuka lagi selalu mulai dari daftar, bukan sisa form kemarin
+  // (misalnya sesudah tambah agent yang langsung membuka tab barunya).
+  if (next === 'agents' && formOpen) {
+    formOpen = false;
+    editingId = null;
+    editingCustom = false;
+    els.formView.hidden = true;
+    els.listView.hidden = false;
+    setFormError('');
+  }
+  showKind(next);
+});
+showKind(kind);
+window.bywanAgent.getState().then((state) => { render(state); showKind(kind); });
+runCheckUpdate(true);

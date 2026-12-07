@@ -1,0 +1,893 @@
+// Bywan Agent — versi Qt 6 WebEngine (pengganti WebView2/Tauri).
+//
+// Arsitektur:
+// - Satu proses aplikasi + satu mesin Chromium bersama (Qt WebEngine).
+//   Renderer per halaman tetap proses terpisah (model Chromium), tapi
+//   browser/GPU/network process dibagi semua agent — beda WebView2 yang
+//   menaruh environment sendiri per folder data.
+// - Tiap agent punya QWebEngineProfile sendiri dengan storage persisten
+//   di <AppData>/id.bywan.agent/profiles-qt/<id>: cookie/localStorage/
+//   sesi login terisolasi penuh antar agent. Sesi WebView2 lama TIDAK
+//   bisa pindah (format beda) -> login sekali lagi tiap tab.
+// - Shell lokal (tombol melayang, overlay daftar/Pengaturan, pop-out)
+//   memakai frontend yang sama persis dengan versi Tauri, disajikan
+//   lewat skema kustom bywan://app/... (origin stabil seperti
+//   tauri.localhost, penting untuk Talk/Supabase). Halaman agent remote
+//   tidak pernah diberi jembatan perintah.
+// - State dibaca dari state.json yang sama dengan versi Tauri
+//   (%APPDATA%/id.bywan.agent/state.json): roster, tema, config Talk,
+//   avatar, posisi tombol ikut pindah. Profil sesi tidak.
+//
+// Lisensi: Qt open source LGPLv3 + Chromium LGPLv2.1, dynamic linking
+// (DLL Qt terpisah di folder install, bisa diganti pengguna).
+
+#include <QApplication>
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QKeyEvent>
+#include <QMainWindow>
+#include <QMimeDatabase>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QProcess>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QResizeEvent>
+#include <QVersionNumber>
+#include <QWebEngineHistory>
+#include <QShortcut>
+#include <QStackedWidget>
+#include <QStandardPaths>
+#include <QStyleHints>
+#include <QSystemTrayIcon>
+#include <QTimer>
+#include <QUrl>
+#include <QWebEngineDownloadRequest>
+#include <QWebEnginePage>
+#include <QWebEngineProfile>
+#include <QWebEngineScript>
+#include <QWebEngineSettings>
+#include <QWebEngineUrlRequestJob>
+#include <QWebEngineUrlScheme>
+#include <QWebEngineUrlSchemeHandler>
+#include <QWebEngineView>
+
+static const char *VERSION = "5.0.0-qt.1";
+static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/update.json";
+static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
+
+// ---------- tema (sama persis logic.rs THEMES/THEME_STYLES) ----------
+struct ThemeDef { const char *name, *bg, *accent, *text, *muted, *surface, *onAccent; bool system; };
+static const ThemeDef THEMES[] = {
+    {"Hitam Merah Bywan", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff", false},
+    {"Putih", "#ffffff", "#e61b1b", "#111111", "#666666", "#f0f0f0", "#ffffff", false},
+    {"Kertas krem", "#f5efe0", "#c0392b", "#2b2118", "#7a6a58", "#ede3d0", "#ffffff", false},
+    {"Samudra biru", "#06283d", "#29b6f6", "#ffffff", "#9cc4d8", "#0b3a56", "#06283d", false},
+    {"Hutan hijau", "#0e2417", "#43a047", "#ffffff", "#a5c4ae", "#173a26", "#ffffff", false},
+    {"Unggu", "#1e1033", "#9c4dff", "#ffffff", "#c3aee0", "#2c1a4a", "#ffffff", false},
+    {"Pink", "#2b0f1e", "#ff5c9e", "#ffffff", "#e0aec4", "#3d1830", "#2b0f1e", false},
+    {"Kuning", "#fff8e1", "#f9a825", "#2b2118", "#8a7a5a", "#fff0c2", "#2b2118", false},
+    {"Abu", "#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111", false},
+    {"Ikuti sistem", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff", true},
+};
+static const char *THEME_STYLES[] = {"Bywan", "Rounded", "Liquid Glass", "Android Modern", "Nebula"};
+
+static QJsonObject themeJson(const ThemeDef &t) {
+    return {{"name", t.name}, {"bg", t.bg}, {"accent", t.accent}, {"text", t.text},
+            {"muted", t.muted}, {"surface", t.surface}, {"onAccent", t.onAccent}};
+}
+static bool systemDark() {
+    return QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light;
+}
+static QJsonObject resolvedTheme(int index) {
+    int i = qBound(0, index, 9);
+    if (THEMES[i].system) {
+        QJsonObject o = themeJson(THEMES[systemDark() ? 0 : 1]);
+        o["name"] = THEMES[i].name;
+        return o;
+    }
+    return themeJson(THEMES[i]);
+}
+
+// ---------- roster ----------
+struct Account {
+    QString id, name, role, shortRole, url, profile, service;
+    bool custom = false;
+};
+static Account acc(const char *id, const char *name, const char *role, const char *shortRole,
+                   const char *url, const char *profile, const char *service) {
+    return {id, name, role, shortRole, url, profile, service, false};
+}
+static QList<Account> builtinAccounts(bool legacy) {
+    QList<Account> talk = {acc("talk", "Grup / Talk", "Ruang grup agent realtime", "Ruang grup",
+                               "bywan://app/talk/index.html", "talk", "talk")};
+    if (!legacy) {
+        talk += {acc("muse", "Muse", "muse.ai", "muse.ai", "https://muse.ai", "muse", "muse"),
+                 acc("crosswalk", "Crosswalk", "crosswalk.to", "crosswalk.to",
+                     "https://crosswalk.to/me", "crosswalk", "crosswalk")};
+        return talk;
+    }
+    talk += {acc("wanna", "Wanna", "Muse, desain", "Desain", "https://muse.ai", "wanna", "muse"),
+             acc("allfaa", "ALLFAA", "Muse, konten", "Konten", "https://muse.ai", "allfaa", "muse"),
+             acc("claude", "Claude", "Riset, penulisan, review", "Riset & review", "https://claude.ai", "claude", "claude"),
+             acc("chatgpt", "ChatGPT", "Teknis, coding, QA", "Teknis & QA", "https://chatgpt.com", "chatgpt", "chatgpt"),
+             acc("crosswalk", "Crosswalk", "Ruang bywanbridge", "Bridge tugas",
+                 "https://crosswalk.to/me#cw=bywanbridge", "crosswalk", "crosswalk"),
+             acc("gemini", "Gemini", "Google Gemini, riset & multimodal", "Riset multimodal",
+                 "https://gemini.google.com", "gemini", "gemini"),
+             acc("whatsapp", "WhatsApp", "Chat WhatsApp Web", "Chat", "https://web.whatsapp.com", "whatsapp", "whatsapp")};
+    return talk;
+}
+static QString serviceForUrl(const QString &url) {
+    QString host = QUrl(url).host();
+    const QPair<const char *, const char *> map[] = {
+        {"muse.ai", "muse"}, {"claude.ai", "claude"}, {"chatgpt.com", "chatgpt"},
+        {"gemini.google.com", "gemini"}, {"web.whatsapp.com", "whatsapp"},
+        {"crosswalk.to", "crosswalk"}, {"perplexity.ai", "perplexity"}, {"grok.com", "grok"}};
+    for (auto &p : map) if (host.contains(p.first)) return p.second;
+    return "custom";
+}
+
+// ---------- penyaji file frontend lokal (bywan://app/...) ----------
+static QString frontendDir() {
+    QString exeDir = QCoreApplication::applicationDirPath();
+    for (const QString &cand : {exeDir + "/frontend", exeDir + "/../frontend",
+                                QDir::currentPath() + "/frontend"}) {
+        if (QFileInfo::exists(cand + "/overlay.html")) return QDir(cand).absolutePath();
+    }
+    return exeDir + "/frontend";
+}
+class LocalSchemeHandler : public QWebEngineUrlSchemeHandler {
+public:
+    explicit LocalSchemeHandler(QObject *parent = nullptr) : QWebEngineUrlSchemeHandler(parent) {}
+    void requestStarted(QWebEngineUrlRequestJob *job) override {
+        QString path = job->requestUrl().path();
+        if (path.isEmpty() || path == "/") path = "/overlay.html";
+        QString full = QDir(frontendDir()).absoluteFilePath("." + path);
+        // Tolak keluar dari folder frontend.
+        if (!full.startsWith(frontendDir()) || !QFileInfo::exists(full)) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+        auto *file = new QFile(full, job);
+        if (!file->open(QIODevice::ReadOnly)) {
+            job->fail(QWebEngineUrlRequestJob::RequestFailed);
+            return;
+        }
+        QByteArray mime = QMimeDatabase().mimeTypeForFile(full).name().toUtf8();
+        if (full.endsWith(".js")) mime = "text/javascript";
+        if (full.endsWith(".css")) mime = "text/css";
+        if (full.endsWith(".html")) mime = "text/html";
+        job->reply(mime, file);
+    }
+};
+
+// Halaman dengan tangkapan console untuk jembatan shell + sinyal agent.
+class AgentPage : public QWebEnginePage {
+public:
+    using ConsoleFn = std::function<void(const QString &)>;
+    ConsoleFn onConsole;
+    std::function<QWebEnginePage *(QWebEnginePage::WebWindowType)> onCreateWindow;
+    AgentPage(QWebEngineProfile *profile, QObject *parent = nullptr)
+        : QWebEnginePage(profile, parent) {}
+protected:
+    void javaScriptConsoleMessage(JavaScriptConsoleMessageLevel, const QString &message,
+                                  int, const QString &) override {
+        if (onConsole) onConsole(message);
+    }
+    QWebEnginePage *createWindow(WebWindowType type) override {
+        if (onCreateWindow) return onCreateWindow(type);
+        return nullptr;
+    }
+    bool acceptNavigationRequest(const QUrl &url, NavigationType, bool) override {
+        QString scheme = url.scheme();
+        if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob" ||
+            scheme == "bywan" || scheme == "data")
+            return true;
+        if (scheme == "mailto" || scheme == "tel" || scheme == "sms")
+            QDesktopServices::openUrl(url);
+        return false; // skema lain ditolak diam-diam, tidak ke OS
+    }
+};
+
+struct DownloadRec { QString accountId, filename, path, state; };
+
+class MainWindow : public QMainWindow {
+public:
+    MainWindow() {
+        setWindowTitle("Bywan Agent");
+        resize(1280, 800);
+        loadState();
+        stack_ = new QStackedWidget(this);
+        setCentralWidget(stack_);
+        tray_ = new QSystemTrayIcon(this);
+        tray_->setIcon(windowIcon());
+        tray_->setToolTip("Bywan Agent");
+        tray_->show();
+        connect(tray_, &QSystemTrayIcon::messageClicked, this, [this] {
+            show(); raise(); activateWindow();
+            if (!lastNotifyId_.isEmpty()) switchAccount(lastNotifyId_);
+        });
+        makeShellViews();
+        // Hemat memori: tutup view agent tidak aktif >5 menit.
+        auto *sweep = new QTimer(this);
+        connect(sweep, &QTimer::timeout, this, &MainWindow::memorySweep);
+        sweep->start(60000);
+        for (int i = 1; i <= 9; i++) {
+            auto *sc = new QShortcut(QKeySequence(QString("Ctrl+%1").arg(i)), this);
+            connect(sc, &QShortcut::activated, this, [this, i] {
+                auto roster = accounts();
+                if (i - 1 < roster.size()) switchAccount(roster[i - 1].id);
+            });
+        }
+        auto *settings = new QShortcut(QKeySequence("Ctrl+,"), this);
+        connect(settings, &QShortcut::activated, this, [this] { toggleOverlay("settings"); });
+        switchAccount(activeId_);
+        restoreBounds();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *e) override {
+        QMainWindow::resizeEvent(e);
+        layoutShell();
+        saveBoundsSoon();
+    }
+    void moveEvent(QMoveEvent *e) override { QMainWindow::moveEvent(e); saveBoundsSoon(); }
+    void closeEvent(QCloseEvent *e) override { saveState(); QMainWindow::closeEvent(e); }
+
+private:
+    // ----- state (state.json sama dengan versi Tauri) -----
+    QString dataDir() {
+        QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        // AppDataLocation Qt = %APPDATA%/Bywan/Bywan Agent; state Tauri di
+        // %APPDATA%/id.bywan.agent. Pakai folder Tauri supaya roster/tema/
+        // config Talk/avatar ikut pindah tanpa migrasi.
+        QString roaming = QFileInfo(base).absolutePath(); // .../Roaming/Bywan
+        return QFileInfo(roaming).absolutePath() + "/id.bywan.agent";
+    }
+    QString statePath() { return dataDir() + "/state.json"; }
+    QString profilesDir() { return dataDir() + "/profiles-qt"; }
+
+    QJsonObject state_;           // isi state.json apa adanya (field asing dipertahankan)
+    QString activeId_ = "muse";
+    QString overlayKind_;         // "", "agents", "settings"
+    QStackedWidget *stack_ = nullptr;
+    QSystemTrayIcon *tray_ = nullptr;
+    QMap<QString, QWebEngineView *> views_;
+    QMap<QString, QWebEngineProfile *> profiles_;
+    QMap<QString, qint64> lastUsed_;
+    QMap<QString, DownloadRec> downloads_;
+    int downloadSeq_ = 0;
+    QString lastNotifyId_;
+    QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
+    QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr;
+    QJsonObject updateManifest_;
+    QNetworkAccessManager net_;
+
+    void loadState() {
+        QFile f(statePath());
+        bool existed = f.exists();
+        if (existed && f.open(QIODevice::ReadOnly))
+            state_ = QJsonDocument::fromJson(f.readAll()).object();
+        if (!state_.contains("builtin_ids")) {
+            state_["legacy_roster"] = existed;
+            QJsonArray ids;
+            for (auto &a : builtinAccounts(existed)) ids.append(a.id);
+            state_["builtin_ids"] = ids;
+        }
+        activeId_ = state_["active_id"].toString("muse");
+        auto roster = accounts();
+        bool ok = false;
+        for (auto &a : roster) ok |= (a.id == activeId_);
+        if (!ok && !roster.isEmpty()) activeId_ = roster.first().id;
+    }
+    void saveState() {
+        state_["active_id"] = activeId_;
+        QDir().mkpath(dataDir());
+        QFile f(statePath());
+        if (f.open(QIODevice::WriteOnly))
+            f.write(QJsonDocument(state_).toJson(QJsonDocument::Indented));
+    }
+    QList<Account> accounts() {
+        bool legacy = state_["legacy_roster"].toBool();
+        QSet<QString> wanted;
+        for (auto v : state_["builtin_ids"].toArray()) wanted.insert(v.toString());
+        QJsonObject names = state_["account_names"].toObject();
+        QList<Account> out;
+        for (auto a : builtinAccounts(legacy)) {
+            if (!wanted.isEmpty() && !wanted.contains(a.id) && a.id != "talk") continue;
+            if (names.contains(a.id)) a.name = names[a.id].toString();
+            out.append(a);
+        }
+        for (auto v : state_["custom_accounts"].toArray()) {
+            QJsonObject c = v.toObject();
+            Account a;
+            a.id = c["id"].toString(); a.name = c["name"].toString();
+            a.url = c["url"].toString(); a.profile = a.id;
+            a.service = c["service"].toString();
+            if (a.service.isEmpty() || a.service == "custom") a.service = serviceForUrl(a.url);
+            a.role = a.shortRole = QUrl(a.url).host();
+            a.custom = true;
+            if (!a.id.isEmpty()) out.append(a);
+        }
+        return out;
+    }
+    Account findAccount(const QString &id) {
+        for (auto &a : accounts()) if (a.id == id) return a;
+        return {};
+    }
+
+    // ----- profil & view agent -----
+    QWebEngineProfile *profileFor(const Account &a) {
+        if (profiles_.contains(a.id)) return profiles_[a.id];
+        auto *profile = new QWebEngineProfile("bywan-" + a.id, this);
+        QString dir = profilesDir() + "/" + a.profile;
+        QDir().mkpath(dir);
+        profile->setPersistentStoragePath(dir);
+        profile->setCachePath(dir + "/cache");
+        profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
+        profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
+        connect(profile, &QWebEngineProfile::downloadRequested, this,
+                [this, id = a.id](QWebEngineDownloadRequest *dl) { onDownload(id, dl); });
+        profiles_[a.id] = profile;
+        return profile;
+    }
+    QString talkLaunchUrl() {
+        int style = qBound(0, state_["theme_style"].toInt(), 4);
+        int color = qBound(0, state_["theme"].toInt(), 9);
+        QString url = state_["talk_url"].toString(DEFAULT_TALK_URL);
+        QString key = state_["talk_anon_key"].toString().trimmed();
+        bool valid = url.startsWith("https://") && QUrl(url).host().endsWith(".supabase.co") &&
+                     !key.isEmpty() && !key.contains(' ') &&
+                     !key.startsWith("sb_secret_") && !key.contains("service_role");
+        if (!valid)
+            return QString("bywan://app/talk/index.html#themeStyle=%1&theme=%2").arg(style).arg(color);
+        QJsonObject payload{{"url", url}, {"anonKey", key}, {"themeStyle", style}, {"theme", color}};
+        QString b64 = QJsonDocument(payload).toJson(QJsonDocument::Compact).toBase64(
+            QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+        return "bywan://app/talk/index.html#bywan-talk-config=" + b64;
+    }
+    QWebEngineView *ensureView(const Account &a) {
+        if (views_.contains(a.id)) return views_[a.id];
+        auto *view = new QWebEngineView(this);
+        auto *page = new AgentPage(profileFor(a), view);
+        view->setPage(page);
+        auto *s = page->settings();
+        s->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
+        s->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, a.id == "talk");
+        s->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
+        page->onCreateWindow = [this, a](QWebEnginePage::WebWindowType) {
+            // Popup (login/OAuth) di jendela sendiri, profil/sesi sama.
+            auto *win = new QMainWindow();
+            win->setAttribute(Qt::WA_DeleteOnClose);
+            win->resize(520, 720);
+            auto *popup = new QWebEngineView(win);
+            auto *ppage = new AgentPage(profileFor(a), popup);
+            popup->setPage(ppage);
+            win->setCentralWidget(popup);
+            win->show();
+            return static_cast<QWebEnginePage *>(ppage);
+        };
+        connect(page, &QWebEnginePage::featurePermissionRequested, this,
+                [page](const QUrl &, QWebEnginePage::Feature feature) {
+                    bool grant = feature == QWebEnginePage::MediaAudioCapture ||
+                                 feature == QWebEnginePage::MediaVideoCapture ||
+                                 feature == QWebEnginePage::MediaAudioVideoCapture ||
+                                 feature == QWebEnginePage::DesktopVideoCapture ||
+                                 feature == QWebEnginePage::DesktopAudioVideoCapture;
+                    page->setFeaturePermission(
+                        page->url(), feature,
+                        grant ? QWebEnginePage::PermissionGrantedByUser
+                              : QWebEnginePage::PermissionDeniedByUser);
+                });
+        connect(view, &QWebEngineView::titleChanged, this,
+                [this, id = a.id](const QString &title) { onTitle(id, title); });
+        connect(view, &QWebEngineView::loadStarted, this, [this] { pushState(); });
+        connect(view, &QWebEngineView::loadFinished, this, [this] { pushState(); });
+        views_[a.id] = view;
+        stack_->addWidget(view);
+        view->load(QUrl(a.id == "talk" ? talkLaunchUrl() : a.url));
+        return view;
+    }
+    void closeView(const QString &id) {
+        if (!views_.contains(id) || id == activeId_) return;
+        auto *view = views_.take(id);
+        stack_->removeWidget(view);
+        view->deleteLater(); // profil/sesi tetap di disk
+        pushState();
+    }
+    void memorySweep() {
+        if (!state_["memory_saver"].toBool(true)) return;
+        qint64 now = QDateTime::currentSecsSinceEpoch();
+        for (auto id : views_.keys())
+            if (id != activeId_ && now - lastUsed_.value(id, now) > 300) closeView(id);
+    }
+    void switchAccount(const QString &id) {
+        Account a = findAccount(id);
+        if (a.id.isEmpty()) return;
+        lastUsed_[activeId_] = QDateTime::currentSecsSinceEpoch();
+        activeId_ = id;
+        lastUsed_[id] = QDateTime::currentSecsSinceEpoch();
+        QJsonArray unread = state_["unread"].toArray();
+        QJsonArray kept;
+        for (auto v : unread) if (v.toString() != id) kept.append(v);
+        state_["unread"] = kept;
+        stack_->setCurrentWidget(ensureView(a));
+        layoutShell();
+        saveState();
+        pushState();
+    }
+    void onTitle(const QString &id, const QString &title) {
+        // Sinyal belum-dibaca sederhana: judul "(n) ..." saat tidak aktif.
+        if (id == activeId_ || !state_["notifications"].toBool(true)) return;
+        static const QRegularExpression re("^\\((\\d+)\\)");
+        if (!re.match(title).hasMatch()) return;
+        QJsonArray unread = state_["unread"].toArray();
+        for (auto v : unread) if (v.toString() == id) return;
+        unread.append(id);
+        state_["unread"] = unread;
+        Account a = findAccount(id);
+        lastNotifyId_ = id;
+        if (!isActiveWindow())
+            tray_->showMessage(a.name, "Ada pesan baru", QSystemTrayIcon::Information, 5000);
+        showPopout(a, "Ada pesan baru", QJsonValue::Null);
+        saveState();
+        pushState();
+    }
+
+    // ----- shell lokal: tombol melayang, overlay, pop-out -----
+    QWebEngineView *makeShellView(const QString &page) {
+        auto *profile = new QWebEngineProfile("bywan-shell-" + page, this);
+        profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
+        auto *view = new QWebEngineView(this);
+        auto *p = new AgentPage(profile, view);
+        p->setBackgroundColor(Qt::transparent);
+        view->setPage(p);
+        view->setAttribute(Qt::WA_TranslucentBackground);
+        view->setStyleSheet("background: transparent;");
+        p->onConsole = [this, view](const QString &msg) { onShellConsole(view, msg); };
+        view->load(QUrl("bywan://app/" + page + ".html"));
+        return view;
+    }
+    void makeShellViews() {
+        buttonView_ = makeShellView("button");
+        overlayView_ = makeShellView("overlay");
+        popoutView_ = makeShellView("popout");
+        overlayView_->hide();
+        popoutView_->hide();
+        popoutTimer_ = new QTimer(this);
+        popoutTimer_->setSingleShot(true);
+        connect(popoutTimer_, &QTimer::timeout, popoutView_, &QWidget::hide);
+        layoutShell();
+    }
+    QPoint buttonPos() {
+        QJsonArray pos = state_["button_pos"].toArray();
+        if (pos.size() == 2) return {pos[0].toInt(), pos[1].toInt()};
+        return {16, 16};
+    }
+    void layoutShell() {
+        if (!buttonView_) return;
+        QPoint bp = buttonPos();
+        bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
+        bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
+        buttonView_->setGeometry(bp.x(), bp.y(), 56, 56);
+        buttonView_->raise();
+        int ow = qMin(420, width() - 16), oh = qMin(640, height() - 16);
+        overlayView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - ow - 8)),
+                                  qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
+        overlayView_->raise();
+        popoutView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - 340)),
+                                 qBound(8, bp.y() + 60, qMax(8, height() - 120)), 332, 104);
+        popoutView_->raise();
+    }
+    void toggleOverlay(const QString &kind) {
+        if (overlayKind_ == kind) { closeOverlay(); return; }
+        overlayKind_ = kind;
+        overlayView_->show();
+        layoutShell();
+        emitTo(overlayView_, "overlay-kind", kind);
+        pushState();
+    }
+    void closeOverlay() {
+        overlayKind_.clear();
+        overlayView_->hide();
+        pushState();
+    }
+    void showPopout(const Account &a, const QString &text, const QJsonValue &download) {
+        QJsonObject payload{{"accountId", a.id}, {"name", a.name}, {"text", text},
+                            {"service", a.service}};
+        QJsonObject avatars = state_["account_avatars"].toObject();
+        QJsonObject autoAvatars = state_["account_auto_avatars"].toObject();
+        if (avatars.contains(a.id)) payload["avatar"] = avatars[a.id];
+        else if (autoAvatars.contains(a.id))
+            payload["avatar"] = autoAvatars[a.id].toObject()["data_url"];
+        if (!download.isNull()) payload["download"] = download;
+        popoutView_->show();
+        layoutShell();
+        emitTo(popoutView_, "popout", payload);
+        popoutTimer_->start(download.isNull() ? 4000 : 8000);
+    }
+
+    // ----- unduhan -----
+    void onDownload(const QString &accountId, QWebEngineDownloadRequest *dl) {
+        QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        dl->setDownloadDirectory(dir);
+        QString name = dl->downloadFileName();
+        QString target = dir + "/" + name;
+        for (int i = 1; QFileInfo::exists(target); i++) {
+            QFileInfo fi(name);
+            target = QString("%1/%2 (%3).%4").arg(dir, fi.completeBaseName()).arg(i).arg(fi.suffix());
+        }
+        dl->setDownloadFileName(QFileInfo(target).fileName());
+        QString id = QString("dl%1").arg(++downloadSeq_);
+        downloads_[id] = {accountId, QFileInfo(target).fileName(), target, "progress"};
+        Account a = findAccount(accountId);
+        auto progress = [this, id, a, dl] {
+            QJsonObject d{{"id", id}, {"filename", downloads_[id].filename},
+                          {"state", downloads_[id].state},
+                          {"received", double(dl->receivedBytes())},
+                          {"total", double(dl->totalBytes())}};
+            showPopout(a, downloads_[id].state == "done" ? "Unduhan selesai" : "Mengunduh…", d);
+        };
+        connect(dl, &QWebEngineDownloadRequest::receivedBytesChanged, this, progress);
+        connect(dl, &QWebEngineDownloadRequest::stateChanged, this, [this, id, progress, dl] {
+            if (dl->state() == QWebEngineDownloadRequest::DownloadCompleted)
+                downloads_[id].state = "done";
+            else if (dl->state() == QWebEngineDownloadRequest::DownloadInterrupted ||
+                     dl->state() == QWebEngineDownloadRequest::DownloadCancelled)
+                downloads_[id].state = "failed";
+            progress();
+        });
+        dl->accept();
+        progress();
+    }
+
+    // ----- state publik ke shell (bentuk sama public_state Tauri) -----
+    QJsonObject publicState() {
+        auto roster = accounts();
+        QJsonArray accountsJson;
+        QJsonObject avatars = state_["account_avatars"].toObject();
+        QJsonObject autoAvatars = state_["account_auto_avatars"].toObject();
+        QJsonArray unread = state_["unread"].toArray();
+        for (auto &a : roster) {
+            QJsonObject o{{"id", a.id}, {"name", a.name}, {"role", a.role},
+                          {"shortRole", a.shortRole}, {"url", a.url}, {"service", a.service},
+                          {"custom", a.custom}, {"created", views_.contains(a.id)},
+                          {"unread", unread.contains(a.id)}};
+            o["manualAvatar"] = avatars.contains(a.id) ? avatars[a.id] : QJsonValue::Null;
+            o["autoAvatar"] = autoAvatars.contains(a.id)
+                                  ? autoAvatars[a.id].toObject()["data_url"] : QJsonValue::Null;
+            o["avatar"] = avatars.contains(a.id) ? avatars[a.id] : o["autoAvatar"];
+            accountsJson.append(o);
+        }
+        QJsonArray themes, styles, presets;
+        for (int i = 0; i < 10; i++)
+            themes.append(QJsonObject{{"name", THEMES[i].name}, {"swatch", resolvedTheme(i)}});
+        for (auto *s : THEME_STYLES) styles.append(s);
+        const QPair<const char *, const char *> presetList[] = {
+            {"muse", "https://muse.ai"}, {"claude", "https://claude.ai"},
+            {"chatgpt", "https://chatgpt.com"}, {"gemini", "https://gemini.google.com"},
+            {"whatsapp", "https://web.whatsapp.com"}, {"crosswalk", "https://crosswalk.to/me"},
+            {"perplexity", "https://www.perplexity.ai"}, {"grok", "https://grok.com"},
+            {"custom", ""}};
+        const char *labels[] = {"Muse", "Claude", "ChatGPT", "Gemini", "WhatsApp",
+                                "Crosswalk", "Perplexity", "Grok", "Custom URL"};
+        for (int i = 0; i < 9; i++)
+            presets.append(QJsonObject{{"id", presetList[i].first}, {"label", labels[i]},
+                                       {"url", presetList[i].second}});
+        QString key = state_["talk_anon_key"].toString().trimmed();
+        QString masked = key.isEmpty() ? "" : "••••••••" + key.right(4);
+        QWebEngineView *active = views_.value(activeId_);
+        return {{"version", VERSION},
+                {"sessionsDir", profilesDir()},
+                {"manifestUrl", MANIFEST_URL},
+                {"activeId", activeId_},
+                {"canGoBack", active && active->history()->canGoBack()},
+                {"canGoForward", active && active->history()->canGoForward()},
+                {"loading", false},
+                {"overlayKind", overlayKind_.isEmpty() ? QJsonValue::Null : QJsonValue(overlayKind_)},
+                {"notificationsEnabled", state_["notifications"].toBool(true)},
+                {"memorySaverEnabled", state_["memory_saver"].toBool(true)},
+                {"theme", qBound(0, state_["theme"].toInt(), 9)},
+                {"themeStyle", qBound(0, state_["theme_style"].toInt(), 4)},
+                {"themeStyles", styles},
+                {"themeColors", resolvedTheme(state_["theme"].toInt())},
+                {"themes", themes},
+                {"talk", QJsonObject{{"url", state_["talk_url"].toString(DEFAULT_TALK_URL)},
+                                     {"anonKeyMasked", masked},
+                                     {"configured", !key.isEmpty()}}},
+                {"unread", unread},
+                {"hasUnread", !unread.isEmpty()},
+                {"pageBgLum", QJsonValue::Null},
+                {"presets", presets},
+                {"shortcutHint", QString("Ctrl+1 sampai %1 pindah tab, Ctrl+, Pengaturan. "
+                                          "Login tiap tab sekali, sesi tersimpan di laptop ini.")
+                                      .arg(qMin(9, int(roster.size())))},
+                {"accounts", accountsJson}};
+    }
+    void emitTo(QWebEngineView *view, const QString &event, const QJsonValue &payload) {
+        if (!view) return;
+        QString json = QString::fromUtf8(
+            QJsonDocument(QJsonArray{payload}).toJson(QJsonDocument::Compact));
+        json = json.mid(1, json.size() - 2);
+        view->page()->runJavaScript(
+            QString("window.__bywanEvent&&__bywanEvent(\"%1\",%2)").arg(event, json));
+    }
+    void pushState() {
+        QJsonObject s = publicState();
+        for (auto *v : {buttonView_, overlayView_, popoutView_}) emitTo(v, "state", s);
+    }
+    void resolve(QWebEngineView *view, int id, bool ok, const QJsonValue &payload) {
+        QString json = QString::fromUtf8(
+            QJsonDocument(QJsonArray{payload}).toJson(QJsonDocument::Compact));
+        json = json.mid(1, json.size() - 2);
+        view->page()->runJavaScript(
+            QString("window.__bywanResolve&&__bywanResolve(%1,%2,%3)")
+                .arg(id).arg(ok ? "true" : "false").arg(json));
+    }
+
+    // ----- perintah dari shell -----
+    void onShellConsole(QWebEngineView *view, const QString &msg) {
+        const QString prefix = "__BYWAN_CMD__";
+        if (!msg.startsWith(prefix)) return;
+        QJsonObject req = QJsonDocument::fromJson(msg.mid(prefix.size()).toUtf8()).object();
+        int id = req["id"].toInt();
+        QString cmd = req["cmd"].toString();
+        QJsonObject args = req["args"].toObject();
+        auto ok = [&](const QJsonValue &v = QJsonObject{{"ok", true}}) { resolve(view, id, true, v); };
+        auto fail = [&](const QString &e) { resolve(view, id, false, e); };
+
+        if (cmd == "get_state") { ok(publicState()); return; }
+        if (cmd == "switch_account") { switchAccount(args["id"].toString()); closeOverlay(); ok(); return; }
+        if (cmd == "toggle_overlay") { toggleOverlay(args["kind"].toString("agents")); ok(); return; }
+        if (cmd == "close_overlay") { closeOverlay(); ok(); return; }
+        if (cmd == "move_button") {
+            QPoint bp = buttonPos() + QPoint(args["dx"].toInt(), args["dy"].toInt());
+            bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
+            bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
+            state_["button_pos"] = QJsonArray{bp.x(), bp.y()};
+            layoutShell();
+            saveState();
+            ok(); return;
+        }
+        if (cmd == "nav") {
+            auto *v = views_.value(activeId_);
+            if (v) {
+                QString a = args["action"].toString();
+                if (a == "back") v->back();
+                else if (a == "forward") v->forward();
+                else if (a == "reload") v->reload();
+            }
+            ok(); return;
+        }
+        if (cmd == "open_external") {
+            auto *v = views_.value(activeId_);
+            if (v) QDesktopServices::openUrl(v->url());
+            ok(); return;
+        }
+        if (cmd == "set_notifications") {
+            state_["notifications"] = args["enabled"].toBool();
+            saveState(); pushState(); ok(); return;
+        }
+        if (cmd == "set_memory_saver") {
+            state_["memory_saver"] = args["enabled"].toBool();
+            saveState(); pushState(); ok(); return;
+        }
+        if (cmd == "close_agent") { closeView(args["id"].toString()); ok(); return; }
+        if (cmd == "set_theme" || cmd == "set_theme_style") {
+            state_[cmd == "set_theme" ? "theme" : "theme_style"] = args["index"].toInt();
+            saveState(); pushState(); reloadTalkTheme(); ok(); return;
+        }
+        if (cmd == "set_talk_config") {
+            QString url = args["url"].toString().trimmed();
+            while (url.endsWith('/')) url.chop(1);
+            if (!url.isEmpty()) state_["talk_url"] = url;
+            if (args["clearAnonKey"].toBool()) state_["talk_anon_key"] = "";
+            else if (!args["anonKey"].isNull()) {
+                QString key = args["anonKey"].toString().trimmed();
+                if (key.startsWith("sb_secret_") || key.contains("service_role")) {
+                    ok(QJsonObject{{"ok", false},
+                                   {"error", "Itu secret/service_role key. Pakai anon/publishable key saja."}});
+                    return;
+                }
+                if (!key.isEmpty()) state_["talk_anon_key"] = key;
+            }
+            saveState(); pushState();
+            if (views_.contains("talk")) views_["talk"]->load(QUrl(talkLaunchUrl()));
+            ok(); return;
+        }
+        if (cmd == "rename_account") {
+            QString name = args["name"].toString().trimmed().left(40);
+            if (name.isEmpty()) { ok(QJsonObject{{"ok", false}, {"error", "Nama kosong."}}); return; }
+            QJsonObject names = state_["account_names"].toObject();
+            names[args["id"].toString()] = name;
+            state_["account_names"] = names;
+            saveState(); pushState(); ok(); return;
+        }
+        if (cmd == "set_account_avatar") {
+            QJsonObject avatars = state_["account_avatars"].toObject();
+            if (args["avatar"].isNull()) avatars.remove(args["id"].toString());
+            else avatars[args["id"].toString()] = args["avatar"];
+            state_["account_avatars"] = avatars;
+            saveState(); pushState(); ok(); return;
+        }
+        if (cmd == "add_custom_account" || cmd == "update_custom_account") {
+            QJsonObject input = args["input"].toObject();
+            QString name = input["name"].toString().trimmed().left(40);
+            QString url = input["url"].toString().trimmed();
+            if (!url.startsWith("http")) url = "https://" + url;
+            if (name.isEmpty() || !QUrl(url).isValid() || QUrl(url).host().isEmpty()) {
+                ok(QJsonObject{{"ok", false}, {"error", "Nama/URL tidak valid."}});
+                return;
+            }
+            QJsonArray customs = state_["custom_accounts"].toArray();
+            QString accountId = args["id"].toString();
+            if (cmd == "add_custom_account") {
+                if (customs.size() >= 30) {
+                    ok(QJsonObject{{"ok", false}, {"error", "Maksimal 30 agent custom."}});
+                    return;
+                }
+                accountId = "custom-" + QString::number(
+                    QRandomGenerator::global()->generate64(), 36).left(12);
+                customs.append(QJsonObject{{"id", accountId}, {"name", name}, {"url", url},
+                                           {"service", input["preset"].toString("custom")}});
+            } else {
+                for (int i = 0; i < customs.size(); i++) {
+                    QJsonObject c = customs[i].toObject();
+                    if (c["id"].toString() == accountId) {
+                        c["name"] = name; c["url"] = url;
+                        c["service"] = input["preset"].toString(c["service"].toString());
+                        customs[i] = c;
+                    }
+                }
+            }
+            state_["custom_accounts"] = customs;
+            saveState(); pushState();
+            if (cmd == "add_custom_account") { switchAccount(accountId); closeOverlay(); }
+            ok(QJsonObject{{"ok", true}, {"id", accountId}});
+            return;
+        }
+        if (cmd == "delete_custom_account") {
+            QString accountId = args["id"].toString();
+            QJsonArray customs, kept;
+            customs = state_["custom_accounts"].toArray();
+            for (auto v : customs)
+                if (v.toObject()["id"].toString() != accountId) kept.append(v);
+            state_["custom_accounts"] = kept;
+            if (activeId_ == accountId) switchAccount("talk");
+            closeView(accountId);
+            if (args["deleteSession"].toBool()) {
+                if (profiles_.contains(accountId)) {
+                    profiles_[accountId]->clearAllVisitedLinks();
+                    profiles_.take(accountId)->deleteLater();
+                }
+                QDir(profilesDir() + "/" + accountId).removeRecursively();
+            }
+            saveState(); pushState(); ok(); return;
+        }
+        if (cmd == "open_download") {
+            auto rec = downloads_.value(args["id"].toString());
+            if (!rec.path.isEmpty()) {
+                if (args["target"].toString() == "folder")
+                    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(rec.path).absolutePath()));
+                else
+                    QDesktopServices::openUrl(QUrl::fromLocalFile(rec.path));
+            }
+            ok(); return;
+        }
+        if (cmd == "check_update") { checkUpdate(view, id); return; }
+        if (cmd == "apply_update") { applyUpdate(view, id); return; }
+        fail("Perintah tidak dikenal: " + cmd);
+    }
+    void reloadTalkTheme() {
+        // Tema Talk autosync lewat fragment; muat ulang hanya tab Talk.
+        if (views_.contains("talk")) views_["talk"]->load(QUrl(talkLaunchUrl()));
+    }
+
+    // ----- updater (manifest sama, sha256 wajib cocok) -----
+    void checkUpdate(QWebEngineView *view, int id) {
+        auto *reply = net_.get(QNetworkRequest(QUrl(MANIFEST_URL)));
+        connect(reply, &QNetworkReply::finished, this, [this, view, id, reply] {
+            reply->deleteLater();
+            if (reply->error() != QNetworkReply::NoError) {
+                resolve(view, id, true,
+                        QJsonObject{{"ok", false}, {"error", "Gagal cek update: " + reply->errorString()}});
+                return;
+            }
+            updateManifest_ = QJsonDocument::fromJson(reply->readAll()).object();
+            QString latest = updateManifest_["version"].toString();
+            bool available = !latest.isEmpty() && latest != VERSION &&
+                             QVersionNumber::fromString(latest) >
+                                 QVersionNumber::fromString(QString(VERSION).section('-', 0, 0));
+            resolve(view, id, true,
+                    QJsonObject{{"ok", true},
+                                {"status", available ? "available" : "latest"},
+                                {"manifest", updateManifest_}});
+        });
+    }
+    void applyUpdate(QWebEngineView *view, int id) {
+        QString url = updateManifest_["installer_url"].toString();
+        QString sha = updateManifest_["sha256"].toString().toLower();
+        if (url.isEmpty() || sha.isEmpty()) {
+            resolve(view, id, true,
+                    QJsonObject{{"ok", false}, {"error", "Manifest update tidak lengkap."}});
+            return;
+        }
+        auto *reply = net_.get(QNetworkRequest(QUrl(url)));
+        connect(reply, &QNetworkReply::finished, this, [this, view, id, reply, sha] {
+            reply->deleteLater();
+            QByteArray bytes = reply->readAll();
+            QString actual = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+            if (reply->error() != QNetworkReply::NoError || actual != sha) {
+                resolve(view, id, true,
+                        QJsonObject{{"ok", false},
+                                    {"error", "File update tidak cocok (sha256), dibatalkan."}});
+                return;
+            }
+            QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
+                           "/BywanAgent-Setup-update.exe";
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size()) {
+                resolve(view, id, true,
+                        QJsonObject{{"ok", false}, {"error", "Gagal menyimpan installer."}});
+                return;
+            }
+            f.close();
+            resolve(view, id, true,
+                    QJsonObject{{"ok", true}, {"message", "Update dipasang, app dibuka lagi."}});
+            QProcess::startDetached(path, {"/S"});
+            QTimer::singleShot(800, qApp, &QCoreApplication::quit);
+        });
+    }
+
+    // ----- bounds jendela -----
+    void restoreBounds() {
+        QJsonObject b = state_["bounds"].toObject();
+        if (b.contains("width"))
+            setGeometry(b["x"].toInt(), b["y"].toInt(), b["width"].toInt(), b["height"].toInt());
+        if (state_["maximized"].toBool()) showMaximized();
+    }
+    void saveBoundsSoon() {
+        if (!boundsTimer_) {
+            boundsTimer_ = new QTimer(this);
+            boundsTimer_->setSingleShot(true);
+            connect(boundsTimer_, &QTimer::timeout, this, [this] {
+                if (!isMaximized())
+                    state_["bounds"] = QJsonObject{{"x", x()}, {"y", y()},
+                                                   {"width", width()}, {"height", height()}};
+                state_["maximized"] = isMaximized();
+                saveState();
+            });
+        }
+        boundsTimer_->start(600);
+    }
+};
+
+int main(int argc, char *argv[]) {
+    // Skema lokal harus terdaftar sebelum QApplication dibuat.
+    QWebEngineUrlScheme scheme("bywan");
+    scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
+    scheme.setFlags(QWebEngineUrlScheme::SecureScheme |
+                    QWebEngineUrlScheme::LocalAccessAllowed |
+                    QWebEngineUrlScheme::CorsEnabled |
+                    QWebEngineUrlScheme::FetchApiAllowed);
+    QWebEngineUrlScheme::registerScheme(scheme);
+
+    QApplication app(argc, argv);
+    app.setOrganizationName("Bywan");
+    app.setApplicationName("Bywan Agent");
+    app.setApplicationVersion(VERSION);
+    MainWindow window;
+    window.show();
+    return app.exec();
+}

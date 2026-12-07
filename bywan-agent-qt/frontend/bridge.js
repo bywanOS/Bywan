@@ -1,0 +1,57 @@
+'use strict';
+// Jembatan shell lokal ke proses Qt (C++). API sama persis dengan
+// bridge.js versi Tauri supaya overlay/button/popout tidak berubah.
+// Transport: perintah lewat console.log berprefix (ditangkap
+// javaScriptConsoleMessage di C++), jawaban/event dipanggil balik
+// C++ lewat runJavaScript. Hanya shell lokal yang memuat file ini;
+// halaman agent remote tidak diberi jembatan.
+(function () {
+  let seq = 0;
+  const pending = new Map();
+  const listeners = new Map();
+  window.__bywanResolve = (id, ok, payload) => {
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    if (ok) p.resolve(payload); else p.reject(new Error(String(payload)));
+  };
+  window.__bywanEvent = (event, payload) => {
+    (listeners.get(event) || []).forEach((cb) => { try { cb(payload); } catch (e) {} });
+  };
+  const invoke = (cmd, args) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    console.log('__BYWAN_CMD__' + JSON.stringify({ id, cmd, args: args || {} }));
+  });
+  const listen = (event, callback) => {
+    if (!listeners.has(event)) listeners.set(event, []);
+    listeners.get(event).push(callback);
+  };
+  window.bywanAgent = {
+    getState: () => invoke('get_state'),
+    onState: (callback) => listen('state', callback),
+    switchAccount: (id) => invoke('switch_account', { id }),
+    addCustomAccount: (input) => invoke('add_custom_account', { input }),
+    updateCustomAccount: (id, input) => invoke('update_custom_account', { id, input }),
+    renameAccount: (id, name) => invoke('rename_account', { id, name }),
+    setAccountAvatar: (id, avatar) => invoke('set_account_avatar', { id, avatar: avatar || null }),
+    deleteCustomAccount: (id, deleteSession) => invoke('delete_custom_account', { id, deleteSession: deleteSession === true }),
+    nav: (action) => invoke('nav', { action }),
+    openExternal: () => invoke('open_external'),
+    toggleOverlay: (kind) => invoke('toggle_overlay', { kind }),
+    moveButton: (dx, dy) => invoke('move_button', { dx, dy }),
+    closeOverlay: () => invoke('close_overlay'),
+    onOverlayKind: (callback) => listen('overlay-kind', callback),
+    setNotifications: (enabled) => invoke('set_notifications', { enabled }),
+    setMemorySaver: (enabled) => invoke('set_memory_saver', { enabled }),
+    closeAgent: (id) => invoke('close_agent', { id }),
+    setTheme: (index) => invoke('set_theme', { index }),
+    setThemeStyle: (index) => invoke('set_theme_style', { index }),
+    setTalkConfig: (url, anonKey, clearAnonKey) => invoke('set_talk_config',
+      { url, anonKey: anonKey || null, clearAnonKey: clearAnonKey === true }),
+    onPopout: (callback) => listen('popout', callback),
+    openDownload: (id, target) => invoke('open_download', { id, target }),
+    checkUpdate: () => invoke('check_update'),
+    applyUpdate: () => invoke('apply_update'),
+  };
+})();

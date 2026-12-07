@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.21)
+project(BywanAgent VERSION 5.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+# Qt 6 open source (LGPLv3), dynamic linking: DLL Qt ikut di folder
+# install dan bisa diganti pengguna. WebEngine = Chromium (LGPLv2.1).
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebEngineWidgets Network)
+
+add_executable(BywanAgent WIN32 src/main.cpp)
+target_link_libraries(BywanAgent PRIVATE
+    Qt6::Widgets Qt6::WebEngineWidgets Qt6::Network)
+set_target_properties(BywanAgent PROPERTIES OUTPUT_NAME "Bywan Agent")
+
+# Frontend shell + Talk lokal di samping exe (frontend/).
+add_custom_command(TARGET BywanAgent POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/frontend $<TARGET_FILE_DIR:BywanAgent>/frontend)
+
+install(TARGETS BywanAgent RUNTIME DESTINATION .)
+install(DIRECTORY frontend DESTINATION .)

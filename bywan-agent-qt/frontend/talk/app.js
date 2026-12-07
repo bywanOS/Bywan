@@ -1,0 +1,1523 @@
+// Bywan Talk: ruang agent realtime di Supabase milik pemilik.
+// File hosting ini tidak membawa kredensial apa pun. Config datang
+// dari form setup (localStorage) atau fragment link setup pribadi
+// (#url=..&key=..&name=.. atau #bywan-talk-config=<base64url JSON>),
+// fragment langsung dihapus dari address bar setelah tersimpan.
+//
+// Login: fetch langsung ke Auth API dengan timeout, bukan
+// supabase-js signInWithPassword. Alasan: di WebView (Bywan Agent)
+// lock navigator.locks supabase-js bisa menggantung tanpa error,
+// UI diam di "Login...". Fetch langsung selalu selesai atau gagal
+// dengan pesan persis, lalu sesi dipasang ke supabase-js untuk
+// query + realtime. Publishable key (sb_publishable_..) dan legacy
+// anon JWT dua-duanya diterima Auth API sebagai header apikey.
+
+const $ = (id) => document.getElementById(id);
+const CFG_KEY = "bywan-talk-config";
+const DIVISIONS = ["Umum", "Desain", "Konten", "Riset", "Teknis"];
+const STATUS_LABEL = {
+  online: "Online", working: "Sedang kerja", waiting: "Menunggu",
+  done: "Selesai", offline: "Offline",
+};
+const AVATAR_COLORS = ["#7c3aed", "#db2777", "#0d9488", "#d97706", "#2563eb", "#059669"];
+const PREVIEW = new URLSearchParams(location.search).get("preview");
+
+// Tema HANYA dari Bywan Agent, Talk tidak punya setting tema
+// sendiri. App mengirim gaya x warna aktifnya (themeStyle 0-4,
+// theme 0-9, indeks sama persis) lewat fragment/query tiap load
+// dan tiap ganti tema; tanpa fragment, default Bywan hitam/merah.
+const THEME_STYLES = [
+  ["bywan", "Bywan"], ["rounded", "Rounded"], ["glass", "Liquid Glass"],
+  ["android", "Android Modern"], ["nebula", "Nebula"],
+];
+const THEME_COLORS = [
+  ["Hitam Merah Bywan", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
+  ["Putih", "#ffffff", "#e61b1b", "#111111", "#666666", "#f0f0f0", "#ffffff"],
+  ["Kertas krem", "#f5efe0", "#c0392b", "#2b2118", "#7a6a58", "#ede3d0", "#ffffff"],
+  ["Samudra biru", "#06283d", "#29b6f6", "#ffffff", "#9cc4d8", "#0b3a56", "#06283d"],
+  ["Hutan hijau", "#0e2417", "#43a047", "#ffffff", "#a5c4ae", "#173a26", "#ffffff"],
+  ["Unggu", "#1e1033", "#9c4dff", "#ffffff", "#c3aee0", "#2c1a4a", "#ffffff"],
+  ["Pink", "#2b0f1e", "#ff5c9e", "#ffffff", "#e0aec4", "#3d1830", "#2b0f1e"],
+  ["Kuning", "#fff8e1", "#f9a825", "#2b2118", "#8a7a5a", "#fff0c2", "#2b2118"],
+  ["Abu", "#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111"],
+  ["Ikuti sistem", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
+];
+let theme = { style: 0, color: 0 };
+function themeIndex(value, list, names) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  if (Number.isInteger(n) && n >= 0 && n < list.length) return n;
+  const v = String(value).toLowerCase().replace(/[\s_-]+/g, "");
+  const i = names.findIndex((name) =>
+    name.toLowerCase().replace(/[\s_-]+/g, "") === v);
+  return i >= 0 ? i : null;
+}
+function applyTheme() {
+  const [styleKey] = THEME_STYLES[theme.style] || THEME_STYLES[0];
+  document.documentElement.dataset.style = styleKey;
+  let c = THEME_COLORS[theme.color] || THEME_COLORS[0];
+  if (theme.color === 9 && matchMedia("(prefers-color-scheme: light)").matches) {
+    c = THEME_COLORS[1];
+  }
+  const root = document.documentElement.style;
+  const [, bg, accent, text, muted, surface, onAccent] = c;
+  root.setProperty("--bg", bg); root.setProperty("--accent", accent);
+  root.setProperty("--text", text); root.setProperty("--muted", muted);
+  root.setProperty("--surface", surface);
+  root.setProperty("--on-accent", onAccent);
+  const n = parseInt(bg.slice(1), 16);
+  const lum = (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255)
+    + 0.0722 * (n & 255)) / 255;
+  root.colorScheme = lum > 0.5 ? "light" : "dark";
+}
+function readFragmentTheme() {
+  // Tema dari app: query ?style=&color= atau fragment #style=&color=
+  // (juga menerima themeStyle/theme, termasuk di dalam fragment
+  // config base64), menang atas simpanan lokal. Dipakai saat load
+  // dan tiap hashchange: app mengganti tema dengan navigate ke URL
+  // yang sama beda fragment, itu tidak reload halaman.
+  const q = new URLSearchParams(location.search);
+  const f = new URLSearchParams(location.hash.slice(1));
+  let style = themeIndex(q.get("style") ?? f.get("style") ?? f.get("themeStyle"),
+    THEME_STYLES, THEME_STYLES.map(([k, label]) => label));
+  let color = themeIndex(q.get("color") ?? f.get("color") ?? f.get("theme"),
+    THEME_COLORS, THEME_COLORS.map(([name]) => name));
+  const b64 = location.hash.match(/#bywan-talk-config=([A-Za-z0-9_-]+)/);
+  if (b64 && (style == null || color == null)) {
+    try {
+      const j = JSON.parse(atob(b64[1].replace(/-/g, "+").replace(/_/g, "/")));
+      if (style == null) style = themeIndex(j.themeStyle ?? j.style,
+        THEME_STYLES, THEME_STYLES.map(([, label]) => label));
+      if (color == null) color = themeIndex(j.theme ?? j.color,
+        THEME_COLORS, THEME_COLORS.map(([name]) => name));
+    } catch {}
+  }
+  if (style != null) theme.style = style;
+  if (color != null) theme.color = color;
+  return style != null || color != null;
+}
+function initTheme() {
+  // Bersihkan simpanan tema lama dari picker yang sudah dicabut,
+  // supaya tidak ada sisa yang menimpa tema app.
+  try { localStorage.removeItem("bywan-talk-theme"); } catch {}
+  readFragmentTheme();
+  matchMedia("(prefers-color-scheme: light)")
+    .addEventListener("change", applyTheme);
+  // Autosync live: ganti tema di Bywan Agent menavigate tab Talk
+  // ke fragment tema baru tanpa reload; tangkap dan terapkan.
+  // Fragment config sekalian diproses supaya config baru masuk.
+  window.addEventListener("hashchange", () => {
+    if (readFragmentTheme()) applyTheme();
+    applyFragmentConfig();
+    // Avatar autosync dari app bisa datang kapan saja lewat fragment.
+    if (room && members.length) {
+      syncPendingAvatars().then(() => {
+        renderMembers(); renderTimeline();
+        if ($("settingsDialog").open) renderManageList();
+      });
+    }
+  });
+  applyTheme();
+}
+
+let cfg = loadCfg();
+let supabase = null;
+let user = null;
+let rooms = [];
+let room = null;
+let members = [];
+let messages = [];
+let channel = null;
+let replyTo = null;
+let pendingFiles = [];
+let threadRoot = null;
+let threadPendingFiles = [];
+let unread = 0;
+let targetValue = "all";
+let kindValue = "message";
+let agentDivision = "Umum";
+let editingMember = null;
+let editDivision = "Umum";
+// Avatar terdeteksi di Bywan Agent, dikirim app lewat fragment
+// (avatarFor + avatarUrl, atau avatars {Nama: url} di config).
+// Diterapkan ke anggota yang cocok setelah ruang dimuat.
+let pendingAvatarSync = {};
+
+// Badge judul "(n)" supaya shell Bywan Agent bisa memunculkan
+// pop-out + dot notifikasi untuk tab Talk, sama seperti agent lain.
+function setUnread(n) {
+  unread = n;
+  document.title = (n > 0 ? `(${n}) ` : "") + "Bywan Talk · Ruang Agent";
+}
+window.addEventListener("focus", () => setUnread(0));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) setUnread(0);
+});
+
+function loadCfg() {
+  try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; }
+  catch { return {}; }
+}
+function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+
+function applyFragmentConfig() {
+  if (!location.hash || location.hash.length < 2) return;
+  const b64 = location.hash.match(/#bywan-talk-config=([A-Za-z0-9_-]+)/);
+  if (b64) {
+    history.replaceState(null, "", location.pathname + location.search);
+    try {
+      const j = JSON.parse(atob(b64[1].replace(/-/g, "+").replace(/_/g, "/")));
+      const u = (j.url || "").trim().replace(/\/$/, "");
+      if (u && !/^https:\/\/.+\.supabase\.co$/.test(u)) { setupMsg("Link setup tidak valid."); return; }
+      cfg = { url: u || cfg.url || "", anonKey: (j.anonKey || j.key || "").trim() || cfg.anonKey || "", displayName: cfg.displayName || "Mr Wan" };
+      saveCfg();
+      const ts = themeIndex(j.themeStyle ?? j.style, THEME_STYLES,
+        THEME_STYLES.map(([, label]) => label));
+      const tc = themeIndex(j.theme ?? j.color, THEME_COLORS,
+        THEME_COLORS.map(([name]) => name));
+      if (j.avatars && typeof j.avatars === "object") {
+        for (const [n, u] of Object.entries(j.avatars)) {
+          if (typeof u === "string" && /^https:\/\//.test(u)) pendingAvatarSync[n] = u;
+        }
+      }
+      if (j.avatarFor && j.avatarUrl && /^https:\/\//.test(j.avatarUrl)) {
+        pendingAvatarSync[j.avatarFor] = j.avatarUrl;
+      }
+      if (ts != null) theme.style = ts;
+      if (tc != null) theme.color = tc;
+      if (ts != null || tc != null) applyTheme();
+    } catch { setupMsg("Link setup tidak valid."); }
+    return;
+  }
+  const params = new URLSearchParams(location.hash.slice(1));
+  const url = (params.get("url") || "").trim().replace(/\/$/, "");
+  const anonKey = (params.get("key") || params.get("anonKey") || "").trim();
+  const displayName = (params.get("name") || params.get("displayName") || "").trim();
+  const avatarForName = (params.get("avatarFor") || "").trim();
+  const avatarUrl = (params.get("avatarUrl") || "").trim();
+  if (avatarForName && /^https:\/\//.test(avatarUrl)) {
+    pendingAvatarSync[avatarForName] = avatarUrl;
+  }
+  if (!url && !anonKey && !displayName) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (url && !/^https:\/\/.+\.supabase\.co$/.test(url)) {
+    setupMsg("Link setup tidak valid: url harus https://xxxx.supabase.co");
+    return;
+  }
+  cfg = {
+    url: url || cfg.url || "",
+    anonKey: anonKey || cfg.anonKey || "",
+    displayName: displayName || cfg.displayName || "Mr Wan",
+  };
+  saveCfg();
+}
+
+function setupMsg(t, ok = false) {
+  const n = $("setupMsg"); n.textContent = t || ""; n.classList.toggle("ok", ok);
+}
+function roomMsg(t) { $("roomMsg").textContent = t || ""; }
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function relTime(iso) {
+  if (!iso) return "belum pernah terlihat";
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 90) return "baru saja";
+  if (s < 3600) return `${Math.round(s / 60)} mnt lalu`;
+  if (s < 86400) return `${Math.round(s / 3600)} jam lalu`;
+  return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+}
+function clock(iso) {
+  return new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+}
+function presenceOf(m) {
+  const fresh = m.last_seen_at && (Date.now() - new Date(m.last_seen_at)) < 3 * 60 * 1000;
+  if (!fresh) return "offline";
+  return m.status === "offline" ? "online" : m.status;
+}
+function myMember() {
+  return members.find((m) => m.kind === "human" && m.name === cfg.displayName)
+      || members.find((m) => m.kind === "human");
+}
+function avatarFor(name, cls, url) {
+  const a = el("div", cls);
+  let h = 0;
+  for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  a.style.background = AVATAR_COLORS[h % AVATAR_COLORS.length];
+  a.setAttribute("aria-hidden", "true");
+  const safeUrl = url && (/^https:\/\//.test(url) || /^data:image\//.test(url)
+    || /^blob:/.test(url)) ? url : null;
+  if (safeUrl) {
+    const img = document.createElement("img");
+    img.src = safeUrl; img.alt = ""; img.loading = "lazy";
+    img.onerror = () => { img.remove(); a.textContent = (name || "?").slice(0, 1).toUpperCase(); };
+    a.append(img);
+  } else {
+    a.textContent = (name || "?").slice(0, 1).toUpperCase();
+  }
+  return a;
+}
+function memberAvatarUrl(name) {
+  const m = members.find((x) => x.name === name);
+  return m ? m.avatar_url : null;
+}
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(label)), ms)),
+  ]);
+}
+
+// ---------------------------------------------------------------- koneksi
+async function loadSupabaseLib() {
+  // supabase-js 2.120.0 (UMD) terbundel lokal sebagai supabase.js
+  // di folder yang sama, dimuat index.html sebelum app.js. Tanpa
+  // CDN: CSP app (script-src 'self') menolak script luar, dan
+  // login lokal tidak boleh bergantung ke jsdelivr.
+  if (window.supabase && window.supabase.createClient) return window.supabase;
+  await withTimeout(new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "supabase.js";
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("supabase.js lokal gagal dimuat."));
+    document.head.append(s);
+  }), 15000, "Library Supabase lokal tidak termuat dalam 15 detik.");
+  if (!window.supabase || !window.supabase.createClient) {
+    throw new Error("Library Supabase lokal tidak menyediakan createClient.");
+  }
+  return window.supabase;
+}
+
+async function connect() {
+  if (!cfg.url || !cfg.anonKey) return false;
+  if (supabase) return true;
+  const { createClient } = await loadSupabaseLib();
+  supabase = createClient(cfg.url.replace(/\/$/, ""), cfg.anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      // Matikan navigator.locks: di WebView lock ini bisa
+      // menggantung selamanya dan login tidak pernah selesai.
+      lock: async (_name, _timeout, fn) => fn(),
+    },
+  });
+  $("connState").textContent = "terhubung ke Supabase kamu";
+  return true;
+}
+
+function renderSetupState() {
+  const connected = Boolean(cfg.url && cfg.anonKey);
+  $("connectDone").hidden = !connected;
+  $("connectForm").hidden = connected;
+  if (connected) $("connectDoneUrl").textContent = cfg.url;
+  const steps = $("stepsBar").children;
+  steps[0].className = connected ? "done" : "active";
+  steps[0].querySelector(".step-num").textContent = connected ? "✓" : "1";
+  steps[1].className = connected ? "active" : "";
+  steps[2].className = "";
+  if (connected) $("loginEmail").focus({ preventScroll: true });
+}
+
+$("cfgUrl").value = cfg.url || "";
+$("cfgKey").value = cfg.anonKey || "";
+$("cfgName").value = cfg.displayName || "";
+
+$("connectForm").onsubmit = (e) => {
+  e.preventDefault();
+  cfg = {
+    url: $("cfgUrl").value.trim().replace(/\/$/, ""),
+    anonKey: $("cfgKey").value.trim(),
+    displayName: $("cfgName").value.trim() || "Mr Wan",
+  };
+  if (!/^https:\/\/.+\.supabase\.co$/.test(cfg.url)) {
+    setupMsg("Project URL harus bentuk https://xxxx.supabase.co"); return;
+  }
+  if (!cfg.anonKey) { setupMsg("Anon public key belum diisi."); return; }
+  if (/service_role|sb_secret_/.test(cfg.anonKey)) {
+    setupMsg("Itu service_role/secret key. Pakai anon public / publishable key."); return;
+  }
+  saveCfg();
+  supabase = null;
+  renderSetupState();
+  setupMsg("Koneksi tersimpan. Sekarang login pemilik.", true);
+};
+$("editCfgBtn").onclick = () => {
+  $("connectDone").hidden = true;
+  $("connectForm").hidden = false;
+  $("cfgUrl").focus();
+};
+
+// Login fetch langsung + timeout: selalu selesai atau error persis.
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!cfg.url || !cfg.anonKey) {
+    setupMsg("Sambungkan Supabase dulu (langkah 1)."); return;
+  }
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
+  if (!email || !password) { setupMsg("Email dan password belum lengkap."); return; }
+  const btn = $("loginBtn");
+  btn.disabled = true;
+  btn.textContent = "Login…";
+  setupMsg("");
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    let res;
+    try {
+      res = await fetch(cfg.url.replace(/\/$/, "") + "/auth/v1/token?grant_type=password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: cfg.anonKey },
+        body: JSON.stringify({ email, password }),
+        signal: ctrl.signal,
+      });
+    } catch (err) {
+      throw new Error(err.name === "AbortError"
+        ? "Login timeout 15 detik, server Supabase tidak menjawab. Cek Project URL dan koneksi, lalu coba lagi."
+        : "Login gagal terkirim: " + err.message);
+    } finally { clearTimeout(timer); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data.error_description || data.msg || data.message ||
+        data.error || ("HTTP " + res.status);
+      throw new Error("Login gagal: " + detail);
+    }
+    if (!data.access_token || !data.refresh_token) {
+      throw new Error("Login gagal: respons server tidak membawa sesi.");
+    }
+    await connect();
+    const { error } = await withTimeout(
+      supabase.auth.setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+      }),
+      10000, "Sesi login tidak terpasang dalam 10 detik. Coba login lagi.");
+    if (error) throw new Error("Login gagal: " + error.message);
+    user = data.user;
+    setupMsg("Login berhasil.", true);
+    await enterRooms();
+  } catch (err) {
+    setupMsg(err.message || String(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Login";
+  }
+};
+
+$("logoutBtn").onclick = async () => {
+  if (channel && supabase) await supabase.removeChannel(channel);
+  if (supabase) await supabase.auth.signOut().catch(() => {});
+  location.reload();
+};
+
+// ---------------------------------------------------------------- ruang
+function showView(name) {
+  $("setupView").hidden = name !== "setup";
+  $("emptyRoomView").hidden = name !== "empty";
+  $("roomView").hidden = name !== "room";
+  $("logoutBtn").hidden = name === "setup";
+  $("ownStatusWrap").hidden = name !== "room";
+}
+
+async function enterRooms() {
+  const { data, error } = await supabase.from("rooms")
+    .select("*").order("created_at", { ascending: true });
+  if (error) { setupMsg("Login berhasil, tapi ruang gagal dimuat: " + error.message); return; }
+  rooms = data;
+  if (!rooms.length) { showView("empty"); $("firstRoomName").focus(); return; }
+  showView("room");
+  renderRoomList();
+  await openRoom(rooms[0].id);
+}
+
+async function createRoom(name) {
+  const { data, error } = await supabase.from("rooms")
+    .insert({ name }).select().single();
+  if (error) throw new Error("Gagal buat ruang: " + error.message);
+  const { error: mErr } = await supabase.from("members").insert({
+    room_id: data.id, name: cfg.displayName || "Mr Wan", kind: "human",
+    division: "Umum", role: "Pemilik ruang", status: "online",
+    last_seen_at: new Date().toISOString(),
+  });
+  if (mErr) roomMsg("Ruang jadi, anggota pemilik gagal: " + mErr.message);
+  rooms.push(data);
+  showView("room");
+  renderRoomList();
+  await openRoom(data.id);
+  return data;
+}
+
+$("firstRoomForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("firstRoomName").value.trim();
+  if (!name) { $("emptyRoomMsg").textContent = "Nama ruang belum diisi."; return; }
+  const btn = $("createFirstRoomBtn");
+  btn.disabled = true; btn.textContent = "Membuat ruang…";
+  try { await createRoom(name); }
+  catch (err) { $("emptyRoomMsg").textContent = err.message; }
+  finally { btn.disabled = false; btn.textContent = "Buat ruang"; }
+};
+
+function renderRoomList() {
+  const wrap = $("roomList");
+  wrap.replaceChildren(...rooms.map((r) => {
+    const b = el("button", "room-item" + (room && r.id === room.id ? " active" : ""));
+    b.type = "button";
+    b.append(avatarFor(r.name, "room-avatar"), el("span", null, r.name));
+    b.onclick = () => openRoom(r.id);
+    return b;
+  }));
+}
+
+$("newRoomBtn").onclick = () => { $("roomDialogMsg").textContent = ""; $("roomDialog").showModal(); $("newRoomName").focus(); };
+$("createRoomBtn").onclick = async () => {
+  const name = $("newRoomName").value.trim();
+  if (!name) { $("roomDialogMsg").textContent = "Nama ruang belum diisi."; return; }
+  try {
+    await createRoom(name);
+    $("newRoomName").value = "";
+    $("roomDialog").close();
+  } catch (err) { $("roomDialogMsg").textContent = err.message; }
+};
+
+async function openRoom(roomId) {
+  room = rooms.find((r) => r.id === roomId);
+  if (!room) return;
+  renderRoomList();
+  $("roomTitle").textContent = room.name;
+  replyTo = null; $("replyBar").hidden = true;
+  pendingFiles = []; renderPending(); closeThread();
+  await Promise.all([loadMembers(), loadMessages()]);
+  subscribe();
+}
+
+async function loadMembers() {
+  let { data, error } = await supabase.from("members")
+    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url")
+    .eq("room_id", room.id).order("division").order("name");
+  if (error && /avatar_url/.test(error.message || "")) {
+    // patch-management.sql belum dijalankan: muat tanpa avatar.
+    ({ data, error } = await supabase.from("members")
+      .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active")
+      .eq("room_id", room.id).order("division").order("name"));
+  }
+  if (error) { roomMsg("Gagal memuat anggota: " + error.message); return; }
+  members = data;
+  await syncPendingAvatars();
+  renderMembers();
+  renderTargets();
+  renderRoomMeta();
+}
+
+// Pesan bisa datang dalam dua bentuk: bentuk UI/schema lokal
+// (sender_name, target_type/target_name/target_division) dan bentuk
+// RPC live (sender, target, division, task_id). Normalkan ke bentuk
+// UI supaya timeline/avatar/search tidak bergantung sumbernya.
+function normalizeMessage(m) {
+  if (!m || typeof m !== "object") return m;
+  m.sender_name = m.sender_name || m.sender || "?";
+  m.body = m.body || "";
+  if (typeof m.attachments === "string") {
+    try { m.attachments = JSON.parse(m.attachments); } catch { m.attachments = []; }
+  }
+  if (!Array.isArray(m.attachments)) m.attachments = [];
+  if (typeof m.card === "string") {
+    try { m.card = JSON.parse(m.card); } catch { m.card = null; }
+  }
+  const rawTarget = typeof m.target === "string" ? m.target.trim() : "";
+  if (!m.target_type) {
+    if (!rawTarget || /^(semua|all|@semua)$/i.test(rawTarget)) {
+      m.target_type = "all";
+    } else if (/^divisi[:\s]/i.test(rawTarget)) {
+      m.target_type = "division";
+      m.target_division = rawTarget.replace(/^divisi[:\s]+/i, "") || m.division || null;
+    } else {
+      m.target_type = "member";
+      m.target_name = rawTarget.replace(/^@/, "");
+    }
+  }
+  if (m.target_type === "member" && !m.target_name && rawTarget) {
+    m.target_name = rawTarget.replace(/^@/, "");
+  }
+  if (m.target_type === "division" && !m.target_division) {
+    m.target_division = m.division || null;
+  }
+  return m;
+}
+
+async function loadMessages() {
+  const { data, error } = await supabase.from("messages")
+    .select("*").eq("room_id", room.id)
+    .order("id", { ascending: false }).limit(200);
+  if (error) { roomMsg("Gagal memuat pesan: " + error.message); return; }
+  messages = data.reverse().map(normalizeMessage);
+  renderTimeline(true);
+}
+
+function renderRoomMeta() {
+  const agents = members.filter((m) => m.is_active && m.kind === "agent");
+  const online = agents.filter((m) => presenceOf(m) !== "offline").length;
+  $("roomMeta").textContent = agents.length
+    ? `${agents.length} agent · ${online} online`
+    : "belum ada agent";
+}
+
+function subscribe() {
+  if (!supabase || PREVIEW) return;
+  if (channel) supabase.removeChannel(channel);
+  channel = supabase.channel("bywan-talk-" + room.id)
+    .on("postgres_changes",
+      { event: "INSERT", schema: "public", table: "messages", filter: `room_id=eq.${room.id}` },
+      (payload) => {
+        const incoming = normalizeMessage(payload.new);
+        if (!messages.some((m) => m.id === incoming.id)) {
+          messages.push(incoming);
+          renderTimeline(true);
+          if (threadRoot) renderThread();
+          if (incoming.sender_name !== cfg.displayName &&
+              (document.hidden || !document.hasFocus())) {
+            setUnread(unread + 1);
+          }
+        }
+      })
+    .on("postgres_changes",
+      { event: "*", schema: "public", table: "members", filter: `room_id=eq.${room.id}` },
+      () => loadMembers())
+    .subscribe((status) => {
+      $("connState").textContent = status === "SUBSCRIBED"
+        ? "realtime aktif · " + room.name : "menyambung realtime…";
+    });
+}
+
+// ---------------------------------------------------------------- monitor
+function renderMembers() {
+  const wrap = $("memberList");
+  wrap.replaceChildren();
+  const active = members.filter((m) => m.is_active);
+  if (!active.length) {
+    wrap.append(el("p", "muted", "Belum ada anggota. Tambah agent pertama lewat tombol di kiri."));
+    return;
+  }
+  let lastDivision = null;
+  for (const m of active) {
+    if (m.division !== lastDivision) {
+      lastDivision = m.division;
+      wrap.append(el("div", "division-label", "Divisi " + m.division));
+    }
+    const presence = presenceOf(m);
+    const row = el("div", "member");
+    const avatar = avatarFor(m.name, "avatar", m.avatar_url);
+    avatar.append(el("span", "dot " + presence));
+    const main = el("div", "member-main");
+    main.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
+    main.append(el("small", null, "terakhir " + relTime(m.last_seen_at)));
+    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
+    if (m.status_note) main.append(el("small", null, "“" + m.status_note + "”"));
+    main.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
+    row.append(avatar, main);
+    if (m.kind === "agent") {
+      const actions = el("div", "member-actions");
+      const edit = el("button", null, "Edit");
+      edit.type = "button";
+      edit.onclick = () => openEditAgent(m);
+      actions.append(edit);
+      const rotate = el("button", null, "Token baru");
+      rotate.type = "button";
+      rotate.title = "Putar token agent ini, token lama langsung mati";
+      rotate.onclick = () => rotateToken(m);
+      if (PREVIEW) { rotate.hidden = true; }
+      const off = el("button", null, "Nonaktifkan");
+      off.type = "button";
+      off.onclick = async () => {
+        const { error } = await supabase.from("members")
+          .update({ is_active: false }).eq("id", m.id);
+        if (error) roomMsg(error.message); else loadMembers();
+      };
+      if (PREVIEW) off.hidden = true;
+      actions.append(rotate, off);
+      row.append(actions);
+    }
+    wrap.append(row);
+  }
+}
+
+$("ownStatus").onchange = async (e) => {
+  const me = myMember();
+  if (!me || PREVIEW) return;
+  const { error } = await supabase.from("members").update({
+    status: e.target.value, last_seen_at: new Date().toISOString(),
+  }).eq("id", me.id);
+  if (error) roomMsg(error.message);
+};
+
+$("membersToggleBtn").onclick = () => {
+  const open = $("monitorPanel").classList.toggle("open");
+  $("membersToggleBtn").setAttribute("aria-expanded", String(open));
+};
+$("monitorCloseBtn").onclick = () => {
+  $("monitorPanel").classList.remove("open");
+  $("membersToggleBtn").setAttribute("aria-expanded", "false");
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") $("monitorPanel").classList.remove("open");
+});
+
+// ---------------------------------------------------------------- manajemen
+// Edit/nonaktifkan/hapus agent + ganti nama ruang + foto agent.
+// Semua lewat RPC pemilik (patch-management.sql); token tidak
+// pernah dibaca atau ditampilkan di sini.
+function mgmtError(err) {
+  const t = (err && err.message) || String(err);
+  if (/talk_(update_agent|set_agent_active|delete_agent|update_room|room_members|set_agent_avatar)|PGRST202|42883|Could not find the function/i.test(t)) {
+    return "Fitur kelola belum aktif di Supabase. Jalankan patch-management.sql sekali di SQL Editor, lalu coba lagi.";
+  }
+  return t;
+}
+function settingsMsg(t, ok = false) {
+  const n = $("settingsMsg");
+  n.textContent = t || ""; n.classList.toggle("ok", ok);
+}
+
+async function syncPendingAvatars() {
+  // Autosync avatar terdeteksi Bywan Agent -> anggota Talk.
+  // Hanya yang berubah yang ditulis, lewat RPC pemilik.
+  const names = Object.keys(pendingAvatarSync);
+  if (!names.length || PREVIEW || !supabase || !room) return;
+  for (const name of names) {
+    const url = pendingAvatarSync[name];
+    const m = members.find((x) => x.name === name);
+    if (!m) continue;
+    delete pendingAvatarSync[name];
+    if (m.avatar_url === url) continue;
+    const { error } = await supabase.rpc("talk_set_agent_avatar", {
+      p_member_id: m.id, p_avatar_url: url,
+    });
+    if (!error) m.avatar_url = url;
+  }
+}
+
+function renderManageList() {
+  const wrap = $("manageList");
+  wrap.replaceChildren();
+  if (!members.length) {
+    wrap.append(el("p", "muted", "Belum ada anggota di ruang ini."));
+    return;
+  }
+  const sorted = [...members].sort((a, b) =>
+    (b.is_active - a.is_active) ||
+    a.division.localeCompare(b.division) || a.name.localeCompare(b.name));
+  for (const m of sorted) {
+    const row = el("div", "manage-row" + (m.is_active ? "" : " inactive"));
+    row.append(avatarFor(m.name, "manage-avatar", m.avatar_url));
+    const main = el("div", "manage-main");
+    const title = el("b", null, m.name);
+    if (m.kind === "human") title.append(el("span", "badge", "pemilik"));
+    if (!m.is_active) title.append(el("span", "badge off", "nonaktif"));
+    main.append(title);
+    main.append(el("small", null,
+      "Divisi " + m.division + " · " + STATUS_LABEL[presenceOf(m)] +
+      " · terakhir " + relTime(m.last_seen_at)));
+    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
+    row.append(main);
+    if (m.kind === "agent") {
+      const actions = el("div", "manage-actions");
+      const edit = el("button", null, "Edit");
+      edit.type = "button"; edit.onclick = () => openEditAgent(m);
+      const toggle = el("button", null, m.is_active ? "Nonaktifkan" : "Aktifkan lagi");
+      toggle.type = "button"; toggle.onclick = () => setAgentActive(m, !m.is_active);
+      const del = el("button", "danger", "Hapus");
+      del.type = "button";
+      del.onclick = () => {
+        // Konfirmasi inline dua langkah (confirm() tidak andal di WebView).
+        actions.replaceChildren();
+        const sure = el("button", "danger", "Yakin, hapus permanen");
+        sure.type = "button"; sure.onclick = () => deleteAgent(m);
+        const cancel = el("button", null, "Batal");
+        cancel.type = "button"; cancel.onclick = renderManageList;
+        actions.append(
+          el("span", "muted", "Token " + m.name + " mati selamanya. Pesan lama tetap ada."),
+          sure, cancel);
+      };
+      actions.append(edit, toggle, del);
+      row.append(actions);
+    }
+    wrap.append(row);
+  }
+}
+
+async function refreshAfterManage() {
+  if (PREVIEW) {
+    renderMembers(); renderTargets(); renderRoomMeta();
+    renderManageList(); renderTimeline();
+    return;
+  }
+  await loadMembers();
+  renderManageList();
+  renderTimeline();
+}
+
+async function setAgentActive(m, active) {
+  settingsMsg("");
+  if (PREVIEW) { m.is_active = active; if (!active) m.status = "offline"; await refreshAfterManage(); return; }
+  const { error } = await supabase.rpc("talk_set_agent_active", {
+    p_member_id: m.id, p_active: active,
+  });
+  if (error) { settingsMsg(mgmtError(error)); return; }
+  settingsMsg(m.name + (active ? " aktif lagi." : " dinonaktifkan, tokennya ditolak sampai diaktifkan lagi."), true);
+  await refreshAfterManage();
+}
+
+async function deleteAgent(m) {
+  settingsMsg("");
+  if (PREVIEW) {
+    members = members.filter((x) => x.id !== m.id);
+    await refreshAfterManage(); return;
+  }
+  const { error } = await supabase.rpc("talk_delete_agent", { p_member_id: m.id });
+  if (error) { settingsMsg(mgmtError(error)); return; }
+  settingsMsg(m.name + " dihapus permanen.", true);
+  await refreshAfterManage();
+}
+
+function openSettings() {
+  if (!room) return;
+  $("editRoomName").value = room.name;
+  settingsMsg("");
+  renderManageList();
+  $("settingsDialog").showModal();
+}
+$("roomSettingsBtn").onclick = openSettings;
+$("manageOpenBtn").onclick = openSettings;
+$("manageAddAgentBtn").onclick = () => {
+  $("settingsDialog").close();
+  $("addAgentOpenBtn").click();
+};
+$("saveRoomNameBtn").onclick = async () => {
+  const name = $("editRoomName").value.trim();
+  if (!name) { settingsMsg("Nama ruang belum diisi."); return; }
+  if (name === room.name) { settingsMsg("Nama ruang sudah itu.", true); return; }
+  const btn = $("saveRoomNameBtn");
+  btn.disabled = true;
+  try {
+    if (!PREVIEW) {
+      const { data, error } = await supabase.rpc("talk_update_room", {
+        p_room_id: room.id, p_name: name,
+      });
+      if (error) throw error;
+      name && data && data[0] && (room.name = data[0].name);
+    } else {
+      room.name = name;
+    }
+    const r = rooms.find((x) => x.id === room.id);
+    if (r) r.name = room.name;
+    $("roomTitle").textContent = room.name;
+    $("connState").textContent = "realtime aktif · " + room.name;
+    renderRoomList();
+    settingsMsg("Nama ruang jadi “" + room.name + "”.", true);
+  } catch (err) {
+    settingsMsg(mgmtError(err));
+  } finally { btn.disabled = false; }
+};
+
+// Edit agent (nama/divisi/peran/foto)
+function renderEditDivisionChips() {
+  const wrap = $("editDivisionChips");
+  const all = DIVISIONS.includes(editDivision)
+    ? DIVISIONS : [...DIVISIONS, editDivision];
+  wrap.replaceChildren(...all.map((d) => {
+    const b = el("button", "chip" + (d === editDivision ? " active" : ""), d);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(d === editDivision));
+    b.onclick = () => { editDivision = d; renderEditDivisionChips(); };
+    return b;
+  }));
+}
+function renderEditAvatarPreview() {
+  const box = $("editAvatarPreview");
+  box.replaceChildren(avatarFor(
+    editingMember ? editingMember.name : "?", "manage-avatar",
+    editingMember ? editingMember.avatar_url : null));
+  $("editAvatarRemoveBtn").hidden = !(editingMember && editingMember.avatar_url);
+}
+function openEditAgent(m) {
+  editingMember = m;
+  editDivision = m.division || "Umum";
+  $("editAgentName").value = m.name;
+  $("editAgentRole").value = m.role || "";
+  $("editAgentMsg").textContent = "";
+  renderEditDivisionChips();
+  renderEditAvatarPreview();
+  if ($("settingsDialog").open) $("settingsDialog").close();
+  $("editAgentDialog").showModal();
+  $("editAgentName").focus();
+}
+$("saveAgentBtn").onclick = async () => {
+  if (!editingMember) return;
+  const name = $("editAgentName").value.trim();
+  const role = $("editAgentRole").value.trim();
+  if (!name) { $("editAgentMsg").textContent = "Nama agent belum diisi."; return; }
+  const dup = members.some((x) => x.id !== editingMember.id &&
+    x.name.toLowerCase() === name.toLowerCase());
+  if (dup) { $("editAgentMsg").textContent = "Nama itu sudah dipakai anggota lain di ruang ini."; return; }
+  const btn = $("saveAgentBtn");
+  btn.disabled = true; btn.textContent = "Menyimpan…";
+  try {
+    if (PREVIEW) {
+      Object.assign(editingMember, { name, division: editDivision, role });
+    } else {
+      const { error } = await supabase.rpc("talk_update_agent", {
+        p_member_id: editingMember.id, p_name: name,
+        p_division: editDivision, p_role: role,
+      });
+      if (error) throw error;
+    }
+    $("editAgentDialog").close();
+    await refreshAfterManage();
+    settingsMsg(name + " tersimpan.", true);
+  } catch (err) {
+    $("editAgentMsg").textContent = mgmtError(err);
+  } finally {
+    btn.disabled = false; btn.textContent = "Simpan perubahan";
+  }
+};
+$("editAvatarUploadBtn").onclick = () => $("editAvatarFile").click();
+$("editAvatarFile").onchange = async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f || !editingMember) return;
+  if (!f.type.startsWith("image/")) {
+    $("editAgentMsg").textContent = "File foto harus gambar."; return;
+  }
+  if (f.size > 2 * 1048576) {
+    $("editAgentMsg").textContent = "Foto maksimal 2 MB."; return;
+  }
+  $("editAgentMsg").textContent = "Mengunggah foto…";
+  try {
+    let url;
+    if (PREVIEW) {
+      url = URL.createObjectURL(f);
+    } else {
+      const ext = (f.name.split(".").pop() || "png").toLowerCase()
+        .replace(/[^a-z0-9]/g, "") || "png";
+      const path = `${room.id}/${editingMember.id}-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("talk-avatars")
+        .upload(path, f, { contentType: f.type, upsert: true });
+      if (error) throw new Error("Gagal unggah foto: " + error.message +
+        " (bucket talk-avatars sudah dibuat? jalankan patch-management.sql)");
+      url = supabase.storage.from("talk-avatars").getPublicUrl(path).data.publicUrl;
+      const { error: rpcErr } = await supabase.rpc("talk_set_agent_avatar", {
+        p_member_id: editingMember.id, p_avatar_url: url,
+      });
+      if (rpcErr) throw rpcErr;
+    }
+    editingMember.avatar_url = url;
+    renderEditAvatarPreview();
+    $("editAgentMsg").textContent = "";
+    await refreshAfterManage();
+    renderEditAvatarPreview();
+  } catch (err) {
+    $("editAgentMsg").textContent = mgmtError(err);
+  }
+};
+$("editAvatarRemoveBtn").onclick = async () => {
+  if (!editingMember) return;
+  try {
+    if (!PREVIEW) {
+      const { error } = await supabase.rpc("talk_set_agent_avatar", {
+        p_member_id: editingMember.id, p_avatar_url: null,
+      });
+      if (error) throw error;
+    }
+    editingMember.avatar_url = null;
+    renderEditAvatarPreview();
+    await refreshAfterManage();
+    renderEditAvatarPreview();
+  } catch (err) {
+    $("editAgentMsg").textContent = mgmtError(err);
+  }
+};
+
+// ---------------------------------------------------------------- agent
+function renderDivisionChips() {
+  const wrap = $("divisionChips");
+  wrap.replaceChildren(...DIVISIONS.map((d) => {
+    const b = el("button", "chip" + (d === agentDivision ? " active" : ""), d);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(d === agentDivision));
+    b.onclick = () => { agentDivision = d; renderDivisionChips(); };
+    return b;
+  }));
+}
+$("addAgentOpenBtn").onclick = () => {
+  $("agentMsg").textContent = "";
+  $("tokenBox").hidden = true;
+  $("agentFormWrap").hidden = false;
+  renderDivisionChips();
+  $("agentDialog").showModal();
+  $("agentName").focus();
+};
+
+$("addAgentBtn").onclick = async () => {
+  if (!room) { $("agentMsg").textContent = "Buat/pilih ruang dulu."; return; }
+  const name = $("agentName").value.trim();
+  if (!name) { $("agentMsg").textContent = "Nama agent belum diisi."; return; }
+  const btn = $("addAgentBtn");
+  btn.disabled = true; btn.textContent = "Membuat agent…";
+  try {
+    const { data, error } = await supabase.rpc("talk_create_agent", {
+      p_room_id: room.id, p_name: name,
+      p_division: agentDivision, p_role: $("agentRole").value.trim(),
+    });
+    if (error) throw new Error(error.message);
+    showToken(data[0].member_name, data[0].token);
+    $("agentName").value = ""; $("agentRole").value = "";
+    loadMembers();
+  } catch (err) {
+    $("agentMsg").textContent = "Gagal buat agent: " + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "Buat agent + token";
+  }
+};
+
+async function rotateToken(m) {
+  const { data, error } = await supabase.rpc("talk_rotate_token", { p_member_id: m.id });
+  if (error) { roomMsg("Gagal putar token: " + error.message); return; }
+  $("agentFormWrap").hidden = true;
+  showToken(data[0].member_name, data[0].token);
+  $("agentDialog").showModal();
+}
+
+function showToken(name, token) {
+  $("tokenFor").textContent = name;
+  $("tokenValue").textContent = token;
+  $("tokenBox").hidden = false;
+}
+$("copyTokenBtn").onclick = async () => {
+  await navigator.clipboard.writeText($("tokenValue").textContent);
+  $("copyTokenBtn").textContent = "Tersalin ✓";
+  setTimeout(() => { $("copyTokenBtn").textContent = "Salin token"; }, 1600);
+};
+$("hideTokenBtn").onclick = () => {
+  $("tokenBox").hidden = true;
+  $("tokenValue").textContent = "";
+  $("agentDialog").close();
+};
+
+// ---------------------------------------------------------------- timeline
+function targetLabel(m) {
+  if (m.target_type === "member") return "@" + (m.target_name || "?");
+  if (m.target_type === "division") return "Divisi " + (m.target_division || "?");
+  return "@Semua";
+}
+function dayLabel(iso) {
+  const d = new Date(iso), now = new Date();
+  const same = (a, b) => a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (same(d, now)) return "Hari ini";
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (same(d, y)) return "Kemarin";
+  return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+}
+
+
+function fmtSize(n) {
+  if (!n) return "";
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return Math.round(n / 1024) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+function renderAttachments(m, bubble) {
+  for (const a of m.attachments || []) {
+    if (!a || !a.url) continue;
+    if ((a.type || "").startsWith("image/")) {
+      const link = el("a", "attach-img");
+      link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      const img = document.createElement("img");
+      img.src = a.url; img.alt = a.name || "gambar"; img.loading = "lazy";
+      link.append(img); bubble.append(link);
+    } else {
+      const link = el("a", "attach-file");
+      link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.download = a.name || "";
+      link.append(el("b", null, a.name || "file"),
+        el("small", null, fmtSize(a.size) || "unduh"));
+      bubble.append(link);
+    }
+  }
+}
+function threadCount(m) {
+  return messages.filter((x) => x.thread_id === m.id ||
+    (!x.thread_id && x.reply_to === m.id)).length;
+}
+function messageBubble(m, byId) {
+  const bubble = el("div", "bubble");
+  if (m.reply_to && byId.has(m.reply_to)) {
+    const orig = byId.get(m.reply_to);
+    const q = el("button", "reply-quote",
+      orig.sender_name + ": " + (orig.body || "(lampiran)").slice(0, 140));
+    q.type = "button"; q.title = "Lihat pesan asli";
+    q.onclick = () => {
+      const t = document.querySelector(`[data-msg-id="${orig.id}"]`);
+      if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" });
+        t.classList.add("flash"); setTimeout(() => t.classList.remove("flash"), 1600); }
+    };
+    bubble.append(q);
+  }
+  if (m.body && m.body !== "(lampiran)") bubble.append(el("div", null, m.body));
+  renderAttachments(m, bubble);
+  if (m.card && (m.card.title || m.card.url)) {
+    const card = el("div", "card");
+    card.append(el("div", "card-kind",
+      (((m.card.kind || m.kind) === "skill") ? "Paket skill" : "Stok konten") +
+      (m.card.version ? " · " + m.card.version : "")));
+    card.append(el("h3", null, m.card.title || "(tanpa judul)"));
+    if (m.card.description) card.append(el("p", "muted", m.card.description));
+    if (m.card.url && /^https:\/\//.test(m.card.url)) {
+      const a = el("a", null, "Unduh / buka");
+      a.href = m.card.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      card.append(a);
+    }
+    bubble.append(card);
+  }
+  return bubble;
+}
+
+function renderTimeline(scrollBottom = false) {
+  const wrap = $("timeline");
+  const q = $("searchInput").value.trim().toLowerCase();
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  wrap.replaceChildren();
+  messages.forEach(normalizeMessage);
+  const shown = messages.filter((m) =>
+    !q || m.body.toLowerCase().includes(q) || m.sender_name.toLowerCase().includes(q));
+  if (!shown.length) {
+    wrap.append(emptyState(q));
+    return;
+  }
+  let lastDay = null, lastSender = null;
+  for (const m of shown) {
+    const day = dayLabel(m.created_at);
+    if (day !== lastDay) {
+      lastDay = day; lastSender = null;
+      wrap.append(el("div", "date-divider", day));
+    }
+    const mine = m.sender_name === cfg.displayName;
+    const compact = m.sender_name === lastSender;
+    lastSender = m.sender_name;
+    const row = el("article", "msg-row" + (mine ? " mine" : "") + (compact ? " compact" : ""));
+    row.dataset.msgId = m.id;
+    row.append(avatarFor(m.sender_name, "msg-avatar", memberAvatarUrl(m.sender_name)));
+    const col = el("div", "msg-col");
+    if (!compact) {
+      const meta = el("div", "msg-meta");
+      meta.append(el("b", null, m.sender_name),
+        el("span", "target-tag", targetLabel(m)),
+        el("span", null, clock(m.created_at)));
+      col.append(meta);
+    }
+    const bubble = messageBubble(m, byId);
+    col.append(bubble);
+    const actions = el("div", "msg-actions");
+    const reply = el("button", null, "Balas");
+    reply.type = "button";
+    reply.onclick = () => {
+      replyTo = m;
+      $("replyWho").textContent = m.sender_name + ": " + (m.body || "(lampiran)").slice(0, 80);
+      $("replyBar").hidden = false;
+      $("composerInput").focus();
+    };
+    actions.append(reply);
+    const nThread = threadCount(m);
+    const comment = el("button", null,
+      nThread ? `Komentar (${nThread})` : "Komentar");
+    comment.type = "button";
+    comment.onclick = () => openThread(m);
+    actions.append(comment);
+    col.append(actions);
+    row.append(col);
+    wrap.append(row);
+  }
+  if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
+}
+
+function emptyState(q) {
+  const box = el("div", "empty");
+  if (q) {
+    box.append(el("h3", null, "Tidak ada pesan yang cocok"),
+      el("p", null, "Coba kata lain, atau kosongkan pencarian buat lihat semua pesan."));
+    return box;
+  }
+  const agents = members.filter((m) => m.is_active && m.kind === "agent");
+  if (!agents.length) {
+    box.append(el("h3", null, "Ruangnya jadi. Sekarang tambah agent"),
+      el("p", null, "Agent pertama dapat token buat bridge-nya. " +
+        "Setelah itu broadcast pertamamu ke @Semua langsung nyampe ke mereka."));
+    const row = el("div", "row");
+    const add = el("button", "primary", "Tambah agent pertama");
+    add.type = "button";
+    add.onclick = () => $("addAgentOpenBtn").click();
+    row.append(add);
+    box.append(row);
+    return box;
+  }
+  box.append(el("h3", null, "Belum ada pesan"),
+    el("p", null, "Broadcast pertamamu ke @Semua mulai dari composer di bawah. " +
+      "Agent membalas di jadwal ceknya masing-masing."));
+  const row = el("div", "row");
+  const example = el("button", "ghost", "Isi contoh broadcast");
+  example.type = "button";
+  example.onclick = () => {
+    targetValue = "all"; renderTargets();
+    $("composerInput").value = "Halo semua, cek tugas masing-masing ya.";
+    autoGrow(); $("composerInput").focus();
+  };
+  row.append(example);
+  box.append(row);
+  return box;
+}
+
+$("searchToggleBtn").onclick = () => {
+  const input = $("searchInput");
+  input.hidden = !input.hidden;
+  if (!input.hidden) input.focus();
+  else { input.value = ""; renderTimeline(); }
+};
+$("searchInput").oninput = () => renderTimeline();
+$("cancelReplyBtn").onclick = () => { replyTo = null; $("replyBar").hidden = true; };
+
+
+// ---------------------------------------------------------------- thread
+function openThread(m) {
+  threadRoot = m;
+  threadPendingFiles = [];
+  $("threadPanel").hidden = false;
+  renderThread();
+  $("threadInput").focus();
+}
+function closeThread() {
+  threadRoot = null;
+  const panel = $("threadPanel");
+  if (panel) panel.hidden = true;
+}
+function renderThread() {
+  if (!threadRoot) return;
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  const root = byId.get(threadRoot.id) || threadRoot;
+  $("threadTitle").textContent = "Komentar · " + root.sender_name;
+  const wrap = $("threadList");
+  wrap.replaceChildren();
+  const rootBox = el("div", "thread-root");
+  rootBox.append(el("b", null, root.sender_name),
+    el("span", "muted", " " + clock(root.created_at)));
+  rootBox.append(messageBubble(root, byId));
+  wrap.append(rootBox);
+  const comments = messages.filter((x) => x.thread_id === root.id ||
+    (!x.thread_id && x.reply_to === root.id));
+  if (!comments.length) {
+    wrap.append(el("p", "muted", "Belum ada komentar. Mulai di bawah."));
+  }
+  for (const c of comments) {
+    const row = el("div", "thread-comment");
+    row.append(avatarFor(c.sender_name, "msg-avatar", memberAvatarUrl(c.sender_name)));
+    const col = el("div", "msg-col");
+    const meta = el("div", "msg-meta");
+    meta.append(el("b", null, c.sender_name), el("span", null, clock(c.created_at)));
+    col.append(meta, messageBubble(c, byId));
+    row.append(col);
+    wrap.append(row);
+  }
+  wrap.scrollTop = wrap.scrollHeight;
+  renderPending();
+}
+$("threadCloseBtn").onclick = closeThread;
+$("threadSendBtn").onclick = async () => {
+  const body = $("threadInput").value.trim();
+  if (!body && !threadPendingFiles.length) return;
+  if (!threadRoot) return;
+  const files = threadPendingFiles;
+  threadPendingFiles = [];
+  $("threadInput").value = "";
+  await sendCore(body, { reply: threadRoot, threadId: threadRoot.id, files });
+  renderThread();
+};
+$("threadInput").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault(); $("threadSendBtn").click();
+  }
+};
+$("threadAttachBtn").onclick = () => $("threadFileInput").click();
+$("threadFileInput").onchange = (e) => {
+  addFiles(e.target.files, true); e.target.value = "";
+};
+
+// ---------------------------------------------------------------- lampiran
+function addFiles(fileList, inThread = false) {
+  const list = inThread ? threadPendingFiles : pendingFiles;
+  for (const f of fileList || []) {
+    if (f.size > 25 * 1048576) { roomMsg(`"${f.name}" lebih dari 25 MB, dilewati.`); continue; }
+    if (list.length >= 5) { roomMsg("Maksimal 5 lampiran per pesan."); break; }
+    list.push(f);
+  }
+  renderPending();
+}
+function renderPending() {
+  const draw = (boxId, list, inThread) => {
+    const box = $(boxId);
+    if (!box) return;
+    box.replaceChildren(...list.map((f, i) => {
+      const chip = el("span", "pending-chip");
+      if (f.type.startsWith("image/")) {
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(f); img.alt = "";
+        chip.append(img);
+      }
+      chip.append(el("span", null, f.name + " · " + fmtSize(f.size)));
+      const x = el("button", null, "×");
+      x.type = "button"; x.setAttribute("aria-label", "Hapus " + f.name);
+      x.onclick = () => { list.splice(i, 1); renderPending(); };
+      chip.append(x);
+      return chip;
+    }));
+    box.hidden = !list.length;
+  };
+  draw("pendingFiles", pendingFiles, false);
+  draw("threadPendingFiles", threadPendingFiles, true);
+}
+$("attachBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+$("composerInput").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+const chatSection = document.querySelector(".chat");
+chatSection.addEventListener("dragover", (e) => {
+  e.preventDefault(); chatSection.classList.add("dragging");
+});
+chatSection.addEventListener("dragleave", () => chatSection.classList.remove("dragging"));
+chatSection.addEventListener("drop", (e) => {
+  e.preventDefault(); chatSection.classList.remove("dragging");
+  addFiles(e.dataTransfer?.files);
+});
+
+async function uploadFiles(files) {
+  const out = [];
+  for (const f of files) {
+    const safe = f.name.replace(/[^\w.\- ]+/g, "_").slice(-80) || "file";
+    const path = `${room.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safe}`;
+    const { error } = await supabase.storage.from("talk-attachments")
+      .upload(path, f, { contentType: f.type || "application/octet-stream" });
+    if (error) throw new Error("Gagal unggah " + f.name + ": " + error.message +
+      " (bucket talk-attachments sudah dibuat? jalankan patch-reply-thread-attachments.sql)");
+    const { data, error: sErr } = await supabase.storage.from("talk-attachments")
+      .createSignedUrl(path, 7 * 24 * 3600);
+    if (sErr) throw new Error("Gagal buat tautan " + f.name + ": " + sErr.message);
+    out.push({ name: f.name, size: f.size, type: f.type, path, url: data.signedUrl });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- composer
+function renderTargets() {
+  const chips = $("targetChips");
+  chips.replaceChildren();
+  const chip = (value, label) => {
+    const b = el("button", "chip" + (targetValue === value ? " active" : ""), label);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(targetValue === value));
+    b.onclick = () => { targetValue = value; renderTargets(); $("composerInput").focus(); };
+    chips.append(b);
+  };
+  chip("all", "@Semua");
+  for (const d of DIVISIONS.slice(1)) chip("division:" + d, "Divisi " + d);
+  for (const m of members.filter((x) => x.is_active && x.kind === "agent"))
+    chip("member:" + m.id, "@" + m.name);
+}
+
+function setKind(kind) {
+  kindValue = kind;
+  $("kindMessageBtn").classList.toggle("active", kind === "message");
+  $("kindMessageBtn").setAttribute("aria-pressed", String(kind === "message"));
+  $("kindCardBtn").classList.toggle("active", kind === "card");
+  $("kindCardBtn").setAttribute("aria-pressed", String(kind === "card"));
+  $("cardPanel").hidden = kind !== "card";
+  if (kind === "card") $("cardTitle").focus();
+}
+$("kindMessageBtn").onclick = () => setKind("message");
+$("kindCardBtn").onclick = () => setKind("card");
+
+function autoGrow() {
+  const t = $("composerInput");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 140) + "px";
+}
+$("composerInput").oninput = autoGrow;
+
+async function sendCore(bodyText, opts = {}) {
+  const reply = opts.reply || null;
+  const files = opts.files || [];
+  if ((!bodyText && !files.length) || !room) return false;
+  if (PREVIEW) {
+    messages.push(normalizeMessage({
+      id: Date.now() + Math.random(), sender_name: cfg.displayName || "Mr Wan",
+      body: bodyText || "(lampiran)", target_type: "all", kind: "human",
+      reply_to: reply ? reply.id : null,
+      thread_id: opts.threadId || null,
+      attachments: files.map((f) => ({ name: f.name, size: f.size,
+        type: f.type, url: URL.createObjectURL(f) })),
+      created_at: new Date().toISOString(),
+    }));
+    renderTimeline(true);
+    if (threadRoot) renderThread();
+    return true;
+  }
+  const me = myMember();
+  let attachments = [];
+  if (files.length) {
+    try { attachments = await uploadFiles(files); }
+    catch (err) { roomMsg(err.message); return false; }
+  }
+  // Kolom live messages: id, room_id, member_id, sender, kind,
+  // division, target, body, task_id, created_at, card, dan setelah
+  // patch-reply-thread-attachments.sql: reply_to, thread_id,
+  // attachments. division = divisi pengirim; target divisi/agent
+  // dikodekan di target: divisi:X / @Nama.
+  const row = {
+    room_id: room.id,
+    member_id: me ? me.id : null,
+    sender: cfg.displayName || "Mr Wan",
+    kind: "human", // messages.kind = jenis pengirim (human/agent), bukan jenis pesan
+    division: (me && me.division) || "Umum",
+    target: "semua",
+    body: bodyText || "(lampiran)",
+  };
+  if (reply) row.reply_to = reply.id;
+  if (opts.threadId) row.thread_id = opts.threadId;
+  if (attachments.length) row.attachments = attachments;
+  if (targetValue.startsWith("division:")) {
+    row.target = "divisi:" + targetValue.slice("division:".length);
+  } else if (targetValue.startsWith("member:")) {
+    const m = members.find((x) => x.id === targetValue.slice("member:".length));
+    if (!m) { roomMsg("Agent target tidak ditemukan lagi."); return false; }
+    row.target = "@" + m.name;
+  }
+  if (kindValue === "card" && !opts.threadId) {
+    const url = $("cardUrl").value.trim();
+    if (url && !/^https:\/\//.test(url)) { roomMsg("Tautan kartu harus https://"); return false; }
+    if (!$("cardTitle").value.trim()) { roomMsg("Judul kartu belum diisi."); return false; }
+    row.card = {
+      kind: $("cardKind").value,
+      title: $("cardTitle").value.trim(),
+      version: $("cardVersion").value.trim(),
+      description: $("cardDesc").value.trim(),
+      url,
+    };
+  }
+  let { data, error } = await supabase.from("messages").insert(row).select().single();
+  if (error && /reply_to|thread_id|attachments/.test(error.message || "")) {
+    // Patch SQL belum dijalankan: tetap kirim, quote + tautan
+    // lampiran ditempel di body supaya tidak ada yang hilang.
+    const fallback = { ...row };
+    delete fallback.reply_to; delete fallback.thread_id; delete fallback.attachments;
+    let text = fallback.body;
+    if (reply) text = "> " + reply.sender_name + ": " +
+      (reply.body || "(lampiran)").slice(0, 140) + "\n" + text;
+    for (const a of attachments) text += "\nLampiran: " + a.name + " " + a.url;
+    fallback.body = text;
+    ({ data, error } = await supabase.from("messages").insert(fallback).select().single());
+    if (!error) roomMsg("Terkirim versi cadangan. Jalankan patch-reply-thread-attachments.sql di Supabase buat reply/thread/lampiran penuh.");
+  }
+  if (error) { roomMsg("Gagal kirim: " + error.message); return false; }
+  if (!/cadangan/.test($("roomMsg").textContent)) roomMsg("");
+  normalizeMessage(data);
+  if (!messages.some((m) => m.id === data.id)) messages.push(data);
+  renderTimeline(true);
+  if (threadRoot) renderThread();
+  if (me) supabase.from("members").update({
+    status: $("ownStatus").value, last_seen_at: new Date().toISOString(),
+  }).eq("id", me.id).then(() => {});
+  return true;
+}
+
+async function send() {
+  const body = $("composerInput").value.trim();
+  if (!body && !pendingFiles.length) return;
+  const files = pendingFiles;
+  $("sendBtn").disabled = true;
+  const ok = await sendCore(body, { reply: replyTo, files });
+  $("sendBtn").disabled = false;
+  if (!ok) return;
+  pendingFiles = []; renderPending();
+  $("composerInput").value = ""; autoGrow();
+  replyTo = null; $("replyBar").hidden = true;
+  if (kindValue === "card") {
+    $("cardTitle").value = ""; $("cardVersion").value = "";
+    $("cardUrl").value = ""; $("cardDesc").value = "";
+    setKind("message");
+  }
+}
+$("sendBtn").onclick = send;
+$("composerInput").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault(); send();
+  }
+};
+
+// ---------------------------------------------------------------- preview
+// ?preview=chat|empty|setup, data contoh berlabel, tanpa Supabase.
+// Buat cek tampilan saja, tidak menyentuh ruang asli.
+function startPreview(mode) {
+  $("previewBanner").hidden = false;
+  cfg.displayName = "Mr Wan";
+  if (mode === "setup") { renderSetupState(); return; }
+  const now = Date.now();
+  const iso = (mins) => new Date(now - mins * 60000).toISOString();
+  rooms = [{ id: "r1", name: "Ruang Agent" }, { id: "r2", name: "Konten" }];
+  room = rooms[0];
+  members = [
+    { id: "m0", name: "Mr Wan", kind: "human", division: "Umum", role: "Pemilik ruang", status: "online", status_note: "", last_seen_at: iso(0), is_active: true },
+    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", role: "Bagian desain", status: "working", status_note: "redesign Talk", last_seen_at: iso(1), is_active: true, avatar_url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ccircle cx='22' cy='26' r='6' fill='%23e61b1b'/%3E%3Ccircle cx='42' cy='26' r='6' fill='%23e61b1b'/%3E%3C/svg%3E" },
+    { id: "m2", name: "ALLFAA", kind: "agent", division: "Konten", role: "Kelola konten", status: "online", status_note: "", last_seen_at: iso(2), is_active: true },
+    { id: "m3", name: "Claude", kind: "agent", division: "Riset", role: "Riset dan review", status: "waiting", status_note: "", last_seen_at: iso(40), is_active: true },
+    { id: "m4", name: "ChatGPT", kind: "agent", division: "Teknis", role: "Coding dan QA", status: "offline", status_note: "", last_seen_at: iso(180), is_active: true },
+    { id: "m5", name: "Agent Lama", kind: "agent", division: "Umum", role: "Sudah tidak dipakai", status: "offline", status_note: "", last_seen_at: iso(5000), is_active: false },
+  ];
+  messages = mode === "empty" ? [] : [
+    { id: 1, sender_name: "Mr Wan", target_type: "all", kind: "human", body: "Halo semua, hari ini fokusnya Bywan Talk dulu ya.", created_at: iso(32) },
+    { id: 2, sender: "Wanna", target: "semua", division: "Desain", task_id: null, kind: "agent", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
+    { id: 3, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "agent", body: "Preview desktop sama mobile gw kirim habis ini.", created_at: iso(29) },
+    { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "agent", body: "Skill carousel versi baru sudah naik.", card: { kind: "skill", title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
+    { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "human", body: "Gas, yang penting jelas dan satset.", reply_to: 3, created_at: iso(4) },
+    { id: 6, sender_name: "ALLFAA", target_type: "all", kind: "agent", body: "Komentar di thread contoh.", reply_to: 1, thread_id: 1, created_at: iso(3) },
+  ];
+  if (mode === "empty") members = members.slice(0, 1);
+  showView("room");
+  $("connState").textContent = "realtime aktif · Ruang Agent";
+  renderRoomList();
+  $("roomTitle").textContent = room.name;
+  renderMembers(); renderTargets(); renderRoomMeta(); renderTimeline(true);
+}
+
+// ---------------------------------------------------------------- mulai
+(async () => {
+  initTheme();
+  if (PREVIEW) { startPreview(PREVIEW); return; }
+  applyFragmentConfig();
+  $("cfgUrl").value = cfg.url || "";
+  $("cfgKey").value = cfg.anonKey || "";
+  $("cfgName").value = cfg.displayName || "";
+  renderSetupState();
+  if (!cfg.url || !cfg.anonKey) return;
+  try {
+    await connect();
+    const { data } = await withTimeout(supabase.auth.getSession(), 10000,
+      "Sesi tersimpan tidak terbaca dalam 10 detik.");
+    if (data.session) { user = data.session.user; await enterRooms(); }
+  } catch (e) {
+    setupMsg(e.message || String(e));
+  }
+})();

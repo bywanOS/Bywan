@@ -1,0 +1,75 @@
+'use strict';
+
+// Tombol melayang ikon Bywan: klik membuka daftar agent, seret memindah
+// posisinya (diingat app). Tanpa header, halaman memenuhi jendela.
+
+const btn = document.getElementById('btn-float');
+let drag = null;
+
+btn.addEventListener('pointerdown', (event) => {
+  drag = { x: event.screenX, y: event.screenY, moved: false };
+  btn.setPointerCapture(event.pointerId);
+});
+
+btn.addEventListener('pointermove', (event) => {
+  if (!drag) return;
+  const dx = event.screenX - drag.x;
+  const dy = event.screenY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) < 4 && !drag.moved) return;
+  drag.moved = true;
+  drag.x = event.screenX;
+  drag.y = event.screenY;
+  window.bywanAgent.moveButton(dx, dy);
+});
+
+btn.addEventListener('pointerup', () => {
+  const wasDrag = drag && drag.moved;
+  drag = null;
+  if (!wasDrag) window.bywanAgent.toggleOverlay('agents');
+});
+
+// Hanya avatar MANUAL agent aktif yang menggantikan ikon bawaan
+// tombol. Avatar otomatis hanya untuk daftar/pop-out: deteksi
+// halaman bisa salah ambil ikon generik (mis. jam) dan tombol
+// melayang adalah identitas app pilihan Mr Wan.
+const floatImg = document.getElementById('btn-float-img');
+function renderAvatar(state) {
+  const active = state && Array.isArray(state.accounts)
+    ? state.accounts.find((a) => a.id === state.activeId) : null;
+  const rounded = state && Number.isInteger(state.themeStyle)
+    && state.themeStyle > 0;
+  const src = (active && active.manualAvatar)
+    || (rounded ? 'button-icon-rounded.png' : 'button-icon.png');
+  // Tint HANYA hitam/putih dari luminansi latar halaman aktif:
+  // latar terang -> hitam, gelap/merah/ungu -> putih. Tanpa
+  // blend/inversi warna (tidak ada tosca di atas merah).
+  const lum = state && typeof state.pageBgLum === 'number'
+    ? state.pageBgLum : 0;
+  floatImg.classList.toggle('on-light', !(active && active.manualAvatar) && lum > 550);
+  if (floatImg.dataset.src !== src) {
+    floatImg.dataset.src = src;
+    floatImg.src = src;
+  }
+  floatImg.classList.toggle('has-avatar', !!(active && active.manualAvatar));
+}
+
+// Titik merah selama ada agent yang belum dikunjungi.
+const dot = document.getElementById('unread-dot');
+function renderDot(state) {
+  window.applyBywanTheme(state);
+  renderAvatar(state);
+  const hasUnread = !!(state && state.hasUnread);
+  dot.hidden = !hasUnread;
+  btn.setAttribute('aria-label', hasUnread
+    ? 'Daftar agent, ada notifikasi belum dibaca' : 'Daftar agent');
+  btn.title = hasUnread ? 'Daftar agent, ada notifikasi belum dibaca' : 'Daftar agent';
+}
+window.bywanAgent.onState(renderDot);
+window.bywanAgent.getState().then(renderDot);
+
+btn.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    window.bywanAgent.toggleOverlay('agents');
+  }
+});
