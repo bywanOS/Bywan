@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.7.0";
+pub const VERSION: &str = "4.8.0";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -17,7 +17,7 @@ pub const SILENT_ARG: &str = "/S";
 /// Agent bawaan Bywan Talk (ruang grup realtime), selalu urutan pertama.
 /// Space Grup lama sudah dihapus Mr Wan; roster tidak lagi memuatnya.
 pub const TALK_ID: &str = "talk";
-pub const TALK_PAGE_URL: &str = "https://bywan.my.id/bywan-talk/";
+pub const TALK_PAGE_URL: &str = "http://tauri.localhost/talk/index.html";
 /// Prefill Project URL Supabase Mr Wan saja (bukan rahasia). Anon/
 /// publishable key TIDAK di-hardcode: diisi sekali di Pengaturan,
 /// tersimpan di state, tampil ter-mask. Pengguna lain mengganti
@@ -87,7 +87,7 @@ fn account(
     }
 }
 
-/// Agent Grup/Talk bawaan: halaman Bywan Talk ter-host, profil
+/// Agent Grup/Talk bawaan: halaman Bywan Talk lokal terbundel di app (src/talk), profil
 /// WebView2 sendiri "talk" (sesi login pemilik Talk terpisah dari
 /// semua agent lain). URL halaman tetap; config Supabase diteruskan
 /// sekali lewat fragment saat webview dibuat/config berubah
@@ -915,11 +915,11 @@ pub fn service_for_url(url: &str) -> String {
                 .map(|h| h.trim_start_matches("www.").to_string())
         })
         .unwrap_or_default();
-    if host == "bywan.my.id" {
+    if host == "tauri.localhost" || host == "bywan.my.id" {
         let path = url::Url::parse(url)
             .map(|u| u.path().to_string())
             .unwrap_or_default();
-        if path.starts_with("/bywan-talk") {
+        if path.starts_with("/talk") || path.starts_with("/bywan-talk") {
             return "talk".into();
         }
     }
@@ -1071,21 +1071,35 @@ fn base64_url_encode(bytes: &[u8]) -> String {
 }
 
 /// URL muat tab Talk. Config lengkap -> fragment sekali pakai
-/// `#bywan-talk-config=<base64url JSON {url, anonKey}>`; halaman Talk
-/// membacanya sekali, menyimpan ke localStorage profilnya, lalu
-/// menghapus fragment (history.replaceState) jadi reload/riwayat
-/// tidak membawa key. Config belum lengkap -> halaman polos, yang
-/// menampilkan form setup-nya sendiri.
-pub fn talk_launch_url(supabase_url: &str, anon_key: &str) -> String {
+/// `#bywan-talk-config=<base64url JSON {url, anonKey, themeStyle,
+/// theme}>`; halaman Talk membacanya sekali, menyimpan config +
+/// tema app ke localStorage profilnya, lalu menghapus fragment
+/// (history.replaceState) jadi reload/riwayat tidak membawa key.
+/// Tema (gaya x warna) selalu ikut supaya Talk mengikuti tema
+/// Bywan Agent; config belum lengkap -> fragment tema saja
+/// `#themeStyle=<i>&theme=<i>`, halaman menampilkan form setup-nya
+/// sendiri dengan tema app.
+pub fn talk_launch_url(
+    supabase_url: &str,
+    anon_key: &str,
+    theme_style: usize,
+    theme: usize,
+) -> String {
+    let style = sanitize_theme_style(theme_style as i64);
+    let color = sanitize_theme_index(theme as i64);
     match validate_talk_config(supabase_url, anon_key) {
         Ok((url, key)) => {
-            let payload = serde_json::json!({ "url": url, "anonKey": key }).to_string();
+            let payload = serde_json::json!({
+                "url": url, "anonKey": key,
+                "themeStyle": style, "theme": color,
+            })
+            .to_string();
             format!(
                 "{TALK_PAGE_URL}#bywan-talk-config={}",
                 base64_url_encode(payload.as_bytes())
             )
         }
-        Err(_) => TALK_PAGE_URL.to_string(),
+        Err(_) => format!("{TALK_PAGE_URL}#themeStyle={style}&theme={color}"),
     }
 }
 
@@ -1731,7 +1745,7 @@ mod tests {
         assert_eq!(accounts.len(), 3);
         assert_eq!(accounts[0].id, "talk");
         assert_eq!(accounts[0].name, "Grup / Talk");
-        assert_eq!(accounts[0].url, "https://bywan.my.id/bywan-talk/");
+        assert_eq!(accounts[0].url, "http://tauri.localhost/talk/index.html");
         assert_eq!(accounts[0].profile, "talk");
         assert_eq!(accounts[0].service, "talk");
         assert!(!accounts[0].custom);
@@ -1832,13 +1846,22 @@ mod tests {
         assert_eq!(mask_talk_key(""), "");
         // Fragment sekali pakai: key tidak tampil mentah di URL,
         // config belum lengkap -> halaman polos tanpa fragment.
-        let launch = talk_launch_url("https://abc.supabase.co", "sb_publishable_1234567890");
-        assert!(launch.starts_with("https://bywan.my.id/bywan-talk/#bywan-talk-config="));
+        let launch = talk_launch_url("https://abc.supabase.co", "sb_publishable_1234567890", 4, 3);
+        assert!(launch.starts_with("http://tauri.localhost/talk/index.html#bywan-talk-config="));
         assert!(!launch.contains("sb_publishable"));
-        assert_eq!(talk_launch_url("", ""), TALK_PAGE_URL);
+        // Config belum lengkap: tema app tetap dikirim lewat fragment.
         assert_eq!(
-            talk_launch_url(DEFAULT_TALK_SUPABASE_URL, ""),
-            TALK_PAGE_URL
+            talk_launch_url("", "", 2, 5),
+            format!("{TALK_PAGE_URL}#themeStyle=2&theme=5")
+        );
+        assert_eq!(
+            talk_launch_url(DEFAULT_TALK_SUPABASE_URL, "", 0, 0),
+            format!("{TALK_PAGE_URL}#themeStyle=0&theme=0")
+        );
+        // Indeks tema di luar rentang disanitasi, bukan diteruskan mentah.
+        assert_eq!(
+            talk_launch_url("", "", 99, 99),
+            format!("{TALK_PAGE_URL}#themeStyle=0&theme=0")
         );
         // Riwayat shell tidak mencatat fragment config Talk;
         // fragment agent lain (Crosswalk) tidak disentuh.
