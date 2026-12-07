@@ -1,8 +1,8 @@
 {
-  "version": "4.0.1",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.1/BywanAgent-Setup-4.0.1.exe",
-  "sha256": "a30243b2817bd10eb32f95c6af4cd3548f1628ef7791818941a4e1c4b615ceb3",
-  "notes": "Fix hang",
+  "version": "4.0.2",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.2/BywanAgent-Setup-4.0.2.exe",
+  "sha256": "e33654fc3b07e1f5bb976d13e1d8c1a96ea5057c5663d92972faee2a1c07c968",
+  "notes": "WhatsApp agent",
   "apk_version": "2.6.0",
   "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.6.0/BywanAgent-2.6.0.apk",
   "apk_sha256": "2964e77956685b0f19d1b0a8821dc64eaac581e484009b53097cd947de180fa7"
