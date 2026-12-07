@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.8.0";
+pub const VERSION: &str = "4.8.1";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -1285,6 +1285,7 @@ pub enum Signal {
     Badge { count: u32, marked: bool },
     BadgeClear,
     Live,
+    PageBg { lum_milli: u32 },
 }
 
 pub fn sanitize_text(value: &str, max: usize) -> String {
@@ -1319,6 +1320,13 @@ pub fn parse_signal_message(message: &str) -> Option<Signal> {
         }),
         "badge-clear" => Some(Signal::BadgeClear),
         "live" => Some(Signal::Live),
+        "page-bg" => Some(Signal::PageBg {
+            lum_milli: raw
+                .get("lum")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0)
+                .min(1000) as u32,
+        }),
         _ => None,
     }
 }

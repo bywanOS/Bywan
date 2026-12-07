@@ -123,7 +123,7 @@ impl Default for Persisted {
             legacy_roster: false,
             account_names: HashMap::new(),
             account_avatars: HashMap::new(),
-            account_auto_avatars: HashMap::new(),            auto_avatar_epoch: 1,
+            account_auto_avatars: HashMap::new(),
             talk_url: default_talk_url(),
             talk_anon_key: String::new(),
         }
@@ -184,6 +184,9 @@ struct Inner {
     avatar_fetch_at: HashMap<String, (String, Instant)>,
     /// Terakhir agent dibuka/ditinggalkan, untuk hemat memori.
     last_used: HashMap<String, Instant>,
+    /// Luminansi latar halaman per agent (0..1000) untuk tint
+    /// hitam/putih ikon tombol melayang.
+    page_bg_lum: HashMap<String, u32>,
     /// Environment WebView2 per agent, supaya popup login memakai
     /// environment yang sama dengan webview pembukanya (syarat Windows).
     #[cfg(windows)]
@@ -365,6 +368,7 @@ fn public_state(
         },
         "unread": inner.persisted.unread,
         "hasUnread": !inner.persisted.unread.is_empty(),
+        "pageBgLum": inner.page_bg_lum.get(&inner.persisted.active_id).copied(),
         "presets": presets(),
         "shortcutHint": shortcut_hint(roster.len()),
         "accounts": roster.iter().map(|a| serde_json::json!({
@@ -607,6 +611,19 @@ fn show_system_notification(app: &AppHandle, account: &Account, title: &str, bod
 }
 
 fn handle_signal(app: &AppHandle, account_id: &str, signal: Signal) {
+    if let Signal::PageBg { lum_milli } = signal {
+        let changed = {
+            let state = app.state::<AppState>();
+            let mut inner = lock(&state);
+            let old = inner.page_bg_lum.insert(account_id.to_string(), lum_milli);
+            old.map_or(true, |o| o.abs_diff(lum_milli) > 60)
+                && inner.persisted.active_id == account_id
+        };
+        if changed {
+            push_state(app);
+        }
+        return;
+    }
     let focused = app_focused(app);
     let minimized = main_minimized(app);
     let (account, decision, title, body) = {
@@ -637,7 +654,7 @@ fn handle_signal(app: &AppHandle, account_id: &str, signal: Signal) {
             Signal::Notification { title, .. } => format!("notification|{title}"),
             Signal::Badge { .. } => "badge".into(),
             Signal::Live => "live".into(),
-            Signal::BadgeClear => unreachable!(),
+            Signal::BadgeClear | Signal::PageBg { .. } => unreachable!(),
         };
         let key = format!("{account_id}|{kind}");
         let now = Instant::now();
@@ -2476,6 +2493,7 @@ fn main() {
             avatar_chunks: HashMap::new(),
             avatar_fetch_at: HashMap::new(),
             last_used: HashMap::new(),
+            page_bg_lum: HashMap::new(),
             #[cfg(windows)]
             environments: HashMap::new(),
         })))

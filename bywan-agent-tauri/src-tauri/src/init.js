@@ -156,6 +156,44 @@
     }
   } catch (e) { /* diam */ }
 
+
+  // --- Luminansi latar halaman -------------------------------------------
+  // Hanya angka luminansi (0..1000) di titik kiri atas halaman, untuk
+  // tint hitam/putih ikon tombol melayang. Tanpa isi halaman.
+  let lastBgLum = -1;
+  const samplePageBg = () => {
+    try {
+      let el = document.elementFromPoint(24, 24) || document.body;
+      let rgb = null;
+      while (el && el !== document.documentElement) {
+        const bg = getComputedStyle(el).backgroundColor || '';
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (m && (m[4] === undefined || Number(m[4]) > 0.05)) {
+          rgb = [Number(m[1]), Number(m[2]), Number(m[3])];
+          break;
+        }
+        el = el.parentElement;
+      }
+      if (!rgb) {
+        const bg = getComputedStyle(document.documentElement).backgroundColor || '';
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        rgb = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+      }
+      const lum = Math.round((0.2126 * rgb[0] + 0.7152 * rgb[1]
+        + 0.0722 * rgb[2]) / 255 * 1000);
+      if (Math.abs(lum - lastBgLum) > 60) {
+        lastBgLum = lum;
+        signal(NOTIFY, { kind: 'page-bg', lum });
+      }
+    } catch (e) { /* diam */ }
+  };
+  try {
+    samplePageBg();
+    setInterval(samplePageBg, 3000);
+    new MutationObserver(samplePageBg).observe(document.documentElement,
+      { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+  } catch (e) { /* diam */ }
+
   // --- Avatar otomatis --------------------------------------------------
   // Hanya di webview agent utama (Rust menyuntikkan __bywanAvatarHost;
   // popup login tidak), frame teratas, dan host halaman adalah host
