@@ -105,9 +105,35 @@ jobs:
           if (-not (Test-Path "$data\state.json")) { throw "Data pengguna ikut terhapus" }
           "Install/uninstall /S OK, data tetap" | Tee-Object -Append size-report.txt
 
+      - name: Screenshot jendela asli build terinstall (anti-blank)
+        shell: pwsh
+        run: |
+          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-5.0.0.exe -ArgumentList '/S' -PassThru
+          $instProc.WaitForExit()
+          $exe = "$env:LOCALAPPDATA\Programs\Bywan Agent\Bywan Agent.exe"
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 20
+          $kids = Get-Process QtWebEngineProcess -ErrorAction SilentlyContinue
+          "QtWebEngineProcess: $($kids.Count)" | Tee-Object -Append size-report.txt
+          if (-not $kids) { throw "Tidak ada QtWebEngineProcess — renderer gagal spawn" }
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width,$b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size)
+          $bmp.Save("$PWD\bywan-agent-qt-window.png")
+          # Anti-blank: hitung warna unik sampel; jendela kosong = ~1 warna.
+          $colors = @{}
+          for ($x=0; $x -lt $b.Width; $x+=40) { for ($y=0; $y -lt $b.Height; $y+=40) {
+            $colors[$bmp.GetPixel($x,$y).ToArgb()] = 1 } }
+          "Warna unik sampel screenshot: $($colors.Count)" | Tee-Object -Append size-report.txt
+          if ($colors.Count -lt 8) { throw "Screenshot nyaris seragam — jendela kosong" }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+
       - uses: actions/upload-artifact@v4
         with:
           name: bywan-agent-qt-windows
           path: |
             bywan-agent-qt/installer/BywanAgent-Setup-5.0.0.exe
             size-report.txt
+            bywan-agent-qt-window.png
