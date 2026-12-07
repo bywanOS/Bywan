@@ -24,6 +24,7 @@
     onOverlayKind: (callback) => listen('overlay-kind', callback),
     setNotifications: (enabled) => invoke('set_notifications', { enabled }),
     setTheme: (index) => invoke('set_theme', { index }),
+    setThemeStyle: (index) => invoke('set_theme_style', { index }),
     onPopout: (callback) => listen('popout', callback),
     openDownload: (id, target) => invoke('open_download', { id, target }),
     checkUpdate: () => invoke('check_update'),

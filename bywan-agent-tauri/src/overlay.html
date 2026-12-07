@@ -10,21 +10,24 @@
 <section class="agent-dialog" id="agent-dialog" role="dialog" aria-label="Daftar agent" hidden>
   <div id="agent-list-view">
     <header class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
       <div class="brand-text">
-        <h1>Bywan.</h1>
-        <p>Grup agent</p>
+        <h1>Agent</h1>
+        <p>Pilih ruang kerja</p>
       </div>
       <button type="button" id="btn-add-agent" class="add-btn"
-        aria-label="Tambah agent" title="Tambah agent">+</button>
+        aria-label="Tambah agent" title="Tambah agent"><span data-icon="plus"></span></button>
     </header>
     <ul class="agent-list" id="agent-list"></ul>
     <footer class="dialog-foot">
       <div class="dialog-nav">
-        <button type="button" id="btn-back" class="ghost" aria-label="Kembali">Kembali</button>
-        <button type="button" id="btn-forward" class="ghost" aria-label="Maju">Maju</button>
-        <button type="button" id="btn-reload" class="ghost" aria-label="Muat ulang">Muat ulang</button>
-        <button type="button" id="btn-open-settings" class="ghost">Pengaturan</button>
+        <button type="button" id="btn-back" class="nav-btn" aria-label="Kembali">
+          <span data-icon="back"></span><span>Kembali</span></button>
+        <button type="button" id="btn-forward" class="nav-btn" aria-label="Maju">
+          <span data-icon="forward"></span><span>Maju</span></button>
+        <button type="button" id="btn-reload" class="nav-btn" aria-label="Muat ulang">
+          <span data-icon="reload"></span><span>Muat ulang</span></button>
+        <button type="button" id="btn-open-settings" class="nav-btn" aria-label="Pengaturan">
+          <span data-icon="gear"></span><span>Pengaturan</span></button>
       </div>
       <p id="dialog-hint">Ctrl+1 sampai 7 pindah tab, Ctrl+, Pengaturan. Login tiap tab sekali, sesi tersimpan di laptop ini.</p>
     </footer>
@@ -32,17 +35,19 @@
 
   <div id="custom-form-view" hidden>
     <header class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="head-tile accent" aria-hidden="true"><span data-icon="userPlus"></span></span>
       <div class="brand-text">
-        <h1 id="custom-form-title">Tambah agent</h1>
-        <p>Akun/AI sendiri, sesi login terpisah</p>
+        <h1 id="custom-form-title">Tambah akun</h1>
+        <p id="custom-form-subtitle">Sesi login terpisah untuk tiap agent</p>
       </div>
     </header>
     <form class="custom-form" id="custom-form" novalidate>
-      <label for="custom-preset">Jenis</label>
-      <select id="custom-preset"></select>
+      <span class="field-label" id="preset-label">Jenis</span>
+      <div class="preset-chips" id="preset-chips" role="group" aria-labelledby="preset-label"></div>
+      <!-- Select asli tetap jadi sumber kebenaran preset; chip menggerakkannya. -->
+      <select id="custom-preset" class="preset-select-hidden" aria-hidden="true" tabindex="-1"></select>
 
-      <label for="custom-name">Nama</label>
+      <label for="custom-name">Nama agent</label>
       <input id="custom-name" type="text" maxlength="40" autocomplete="off"
         placeholder="Contoh: Muse kedua">
 
@@ -51,28 +56,29 @@
         placeholder="https://contoh.ai">
 
       <p class="form-error" id="custom-error" role="alert" hidden></p>
-      <p class="note" id="custom-note">Agent ini dapat tab dan sesi loginnya
-        sendiri, terpisah dari agent lain. Login email/kode sekali di tabnya.</p>
+      <p class="lock-note"><span data-icon="lock"></span><span id="custom-note">Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.</span></p>
 
       <div class="form-actions">
-        <button type="submit" id="btn-custom-save" class="open-btn">Tambah agent</button>
         <button type="button" id="btn-custom-cancel" class="ghost">Batal</button>
+        <button type="submit" id="btn-custom-save" class="open-btn"></button>
       </div>
 
       <div id="custom-delete-zone" hidden>
-        <button type="button" id="btn-custom-delete" class="danger-btn">Hapus agent ini</button>
+        <button type="button" id="btn-custom-delete" class="danger-btn">
+          <span data-icon="trash"></span><span>Hapus agent ini</span></button>
         <div class="delete-confirm" id="custom-delete-confirm" hidden>
           <p id="custom-delete-text">Hapus agent ini dari daftar?</p>
-          <label class="toggle-row delete-session-row" for="custom-delete-session">
-            <input type="checkbox" id="custom-delete-session">
+          <label class="delete-session-row" for="custom-delete-session">
+            <input type="checkbox" id="custom-delete-session" class="switch">
             <span>Hapus juga data sesi/login agent ini
               <span class="toggle-note">Tanpa centang, data sesi tetap tersimpan
                 di laptop ini walau agent-nya dihapus dari daftar.</span>
             </span>
           </label>
           <div class="form-actions">
-            <button type="button" id="btn-custom-delete-yes" class="danger-solid">Ya, hapus</button>
             <button type="button" id="btn-custom-delete-no" class="ghost">Batal hapus</button>
+            <button type="button" id="btn-custom-delete-yes" class="danger-solid">
+              <span data-icon="trash"></span><span>Ya, hapus</span></button>
           </div>
         </div>
       </div>
@@ -82,44 +88,74 @@
 
 <section class="settings" id="settings" role="dialog" aria-label="Pengaturan dan tentang" hidden>
   <div class="settings-head">
-    <h2>Pengaturan / Tentang</h2>
-    <button type="button" id="btn-settings-close" class="ghost">Tutup</button>
+    <span class="head-tile" aria-hidden="true"><span data-icon="gear"></span></span>
+    <div class="settings-head-text">
+      <h2>Pengaturan</h2>
+      <p>Tema, notifikasi, update</p>
+    </div>
+    <button type="button" id="btn-settings-close" class="icon-close-btn"
+      aria-label="Tutup Pengaturan" title="Tutup"><span data-icon="close"></span></button>
   </div>
-  <dl class="settings-rows">
-    <div><dt>Versi app</dt><dd id="set-version">-</dd></div>
-    <div><dt>Folder sesi</dt><dd id="set-profiles">-</dd></div>
-    <div><dt>Server update</dt><dd id="set-manifest">-</dd></div>
-  </dl>
-  <p class="note">Login pakai email atau kode di tiap tab, sekali saja per tab.
-    Tombol Google ditolak browser tertanam, itu konsekuensi satu jendela.
-    Sesi tiap tab tersimpan terpisah di laptop ini dan tidak disentuh update. Versi ringan ini memakai WebView2 bawaan Windows, jadi login sekali lagi di tiap tab sesudah pindah dari versi Electron.</p>
 
-  <h3>Tema aplikasi</h3>
-  <p class="note">Tema mewarnai popup daftar agent, Pengaturan, tombol
-    melayang, dan pop-out notifikasi. Halaman agent tidak diubah.</p>
-  <div class="theme-grid" id="theme-grid" role="radiogroup" aria-label="Tema aplikasi"></div>
+  <section aria-labelledby="style-head">
+    <h3 class="section-head" id="style-head"><span data-icon="layers"></span>Gaya tema</h3>
+    <p class="section-note">Bentuk panel, sudut, ikon, dan huruf. Warna di bawah
+      bebas dipasangkan dengan gaya apa pun.</p>
+    <div class="style-grid" id="style-grid" role="radiogroup" aria-label="Gaya tema"></div>
+  </section>
 
-  <h3>Notifikasi</h3>
-  <label class="toggle-row" for="set-notifications">
-    <input type="checkbox" id="set-notifications" checked>
-    <span>Notifikasi agent
-      <span class="toggle-note">Pop-out di dekat tombol agent, titik merah sampai
-        agent-nya dibuka, dan notifikasi Windows saat app di latar. Matikan untuk
-        berhenti menerima semuanya.</span>
-    </span>
-  </label>
+  <section aria-labelledby="theme-head">
+    <h3 class="section-head" id="theme-head"><span data-icon="palette"></span>Warna tema</h3>
+    <p class="section-note">Mewarnai popup daftar agent, Pengaturan, tombol
+      melayang, dan pop-out notifikasi. Halaman agent tidak diubah.</p>
+    <div class="theme-grid" id="theme-grid" role="radiogroup" aria-label="Warna tema"></div>
+  </section>
 
-  <h3>Update</h3>
-  <p class="note">Update dipasang dari sini lewat installer, tidak perlu install manual. App terinstall di Programs, sesi tidak disentuh.</p>
-  <div class="update-actions">
-    <button type="button" id="btn-check-update" class="ghost">Periksa update</button>
-    <button type="button" id="btn-apply-update" class="open-btn" hidden>Update sekarang</button>
-  </div>
-  <p class="update-status" id="update-status" role="status"></p>
-  <p class="update-notes" id="update-notes" hidden></p>
+  <section aria-labelledby="notif-head">
+    <h3 class="section-head" id="notif-head"><span data-icon="bell"></span>Notifikasi</h3>
+    <label class="setting-row toggle-row" for="set-notifications">
+      <span class="row-icon" data-icon="bell" aria-hidden="true"></span>
+      <span class="setting-row-text">Notifikasi agent
+        <span class="toggle-note">Pop-out di dekat tombol agent, titik merah sampai
+          agent-nya dibuka, dan notifikasi Windows saat app di latar. Matikan untuk
+          berhenti menerima semuanya.</span>
+      </span>
+      <input type="checkbox" id="set-notifications" class="switch" checked>
+    </label>
+  </section>
+
+  <section aria-labelledby="update-head">
+    <h3 class="section-head" id="update-head"><span data-icon="update"></span>Update</h3>
+    <div class="setting-row">
+      <span class="row-icon" data-icon="update" aria-hidden="true"></span>
+      <span class="setting-row-text">Update aplikasi
+        <span class="toggle-note">Periksa versi terbaru dari sini. Update dipasang
+          lewat installer, sesi tidak disentuh.</span>
+      </span>
+      <div class="update-actions">
+        <button type="button" id="btn-check-update" class="ghost">Periksa</button>
+        <button type="button" id="btn-apply-update" class="open-btn" hidden>Update sekarang</button>
+      </div>
+    </div>
+    <p class="update-status" id="update-status" role="status"></p>
+    <p class="update-notes" id="update-notes" hidden></p>
+  </section>
+
+  <section aria-labelledby="about-head">
+    <h3 class="section-head" id="about-head"><span data-icon="info"></span>Tentang</h3>
+    <dl class="settings-rows">
+      <div><span data-icon="tag" aria-hidden="true"></span><dt>Versi app</dt><dd id="set-version">-</dd></div>
+      <div><span data-icon="folder" aria-hidden="true"></span><dt>Folder sesi</dt><dd id="set-profiles">-</dd></div>
+      <div><span data-icon="server" aria-hidden="true"></span><dt>Server update</dt><dd id="set-manifest">-</dd></div>
+    </dl>
+    <p class="note">Login pakai email atau kode di tiap tab, sekali saja per tab.
+      Tombol Google ditolak browser tertanam, itu konsekuensi satu jendela.
+      Sesi tiap tab tersimpan terpisah di laptop ini dan tidak disentuh update. Versi ringan ini memakai WebView2 bawaan Windows, jadi login sekali lagi di tiap tab sesudah pindah dari versi Electron.</p>
+  </section>
 </section>
 
 <script src="bridge.js"></script>
+<script src="icons.js"></script>
 <script src="theme-apply.js"></script>
 <script src="overlay.js"></script>
 </body>

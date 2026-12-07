@@ -2,6 +2,7 @@
 
 // Pop-out notifikasi di dekat tombol melayang. Klik membuka agent-nya;
 // kalau didiamkan, proses utama menyembunyikannya lagi sesudah 4 detik.
+// Tile ikon: lonceng untuk notifikasi, unduh untuk unduhan + bar progres.
 
 let currentId = null;
 let currentDownload = null;
@@ -18,6 +19,28 @@ window.bywanAgent.onPopout((payload) => {
   const body = document.getElementById('popout-body');
   body.textContent = payload.body || '';
   body.hidden = !payload.body;
+  document.getElementById('popout-tile').innerHTML =
+    window.bywanIcon(currentDownload ? 'download' : 'bell');
+  document.getElementById('popout-dot').hidden = !!currentDownload;
+  // Payload unduhan tidak membawa persen (total tidak diketahui proses
+  // utama), jadi bar berjalan tak tentu saat progres dan penuh saat
+  // selesai/gagal. Kalau persen suatu saat ada, bar jadi tentu.
+  const progress = document.getElementById('popout-progress');
+  const fill = progress.querySelector('.popout-progress-fill');
+  progress.hidden = !currentDownload;
+  progress.className = 'popout-progress';
+  fill.style.width = '';
+  if (currentDownload) {
+    if (typeof payload.percent === 'number') {
+      fill.style.width = Math.max(0, Math.min(100, payload.percent)) + '%';
+    } else if (currentDownload.state === 'completed') {
+      progress.classList.add('done');
+    } else if (currentDownload.state === 'failed') {
+      progress.classList.add('failed');
+    } else {
+      progress.classList.add('indeterminate');
+    }
+  }
   document.getElementById('popout')
     .setAttribute('aria-label', 'Buka ' + payload.agentName + ': ' + payload.title);
 });

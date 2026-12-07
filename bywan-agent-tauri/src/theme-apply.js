@@ -1,8 +1,14 @@
 'use strict';
 
-// Terapkan warna tema shell dari state proses utama sebagai CSS variable.
-// Dipakai semua jendela shell: overlay, tombol melayang, pop-out, utama.
+// Terapkan tema shell dua lapis dari state proses utama:
+// gaya (data-style: bentuk/radius/blur/huruf) + warna (CSS variable).
+// Keduanya independen; ganti gaya tidak mereset warna, sebaliknya juga.
+// Dipakai semua jendela shell: overlay, tombol melayang, pop-out.
 window.applyBywanTheme = function applyBywanTheme(state) {
+  const styles = ['bywan', 'rounded', 'glass', 'android'];
+  const index = state && Number.isInteger(state.themeStyle)
+    ? state.themeStyle : 0;
+  document.documentElement.dataset.style = styles[index] || 'bywan';
   const c = state && state.themeColors;
   if (!c) return;
   const root = document.documentElement.style;
