@@ -1,0 +1,25 @@
+name: temp publish
+on: push
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/publish-v450'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BywanAgent-Setup-4.5.0
+          run-id: 47782188778
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: ls -l; cat BywanAgent-Setup-4.5.0.exe.sha256
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.5.0
+          name: Bywan Agent 4.5.0
+          body: Avatar auto, ikon resmi.
+          make_latest: "true"
+          files: |
+            BywanAgent-Setup-4.5.0.exe
+            BywanAgent-Setup-4.5.0.exe.sha256
