@@ -368,8 +368,14 @@ fn show_popout(
     }
     // Penjaga waktu sembunyi: thread ringan memeriksa tenggat terakhir.
     let handle = app.clone();
+    let download_owned: Option<(String, String)> =
+        download.map(|(id, state)| (id.to_string(), state.to_string()));
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(if download.is_some() { 8 } else { 4 }));
+        std::thread::sleep(Duration::from_secs(if download_owned.is_some() {
+            8
+        } else {
+            4
+        }));
         let due = {
             let state = handle.state::<AppState>();
             let inner = lock(&state);
@@ -387,7 +393,8 @@ fn show_popout(
 fn show_system_notification(app: &AppHandle, account: &Account, title: &str, body: &str) {
     {
         let state = app.state::<AppState>();
-        lock(&state).last_system_account = Some(account.id.clone());
+        let mut inner = lock(&state);
+        inner.last_system_account = Some(account.id.clone());
     }
     let heading = if title != account.name && !title.is_empty() {
         format!("{}: {}", account.name, title)
@@ -794,7 +801,8 @@ fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String
         })
         .on_page_load(move |_webview, payload| {
             let state = app_load.state::<AppState>();
-            lock(&state).loading.insert(
+            let mut inner = lock(&state);
+            inner.loading.insert(
                 account_load.id.clone(),
                 payload.event() == PageLoadEvent::Started,
             );
@@ -872,7 +880,8 @@ fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String
             {
                 let environment = {
                     let state = app_popup.state::<AppState>();
-                    lock(&state).environments.get(&account_popup.id).cloned()
+                    let inner = lock(&state);
+                    inner.environments.get(&account_popup.id).cloned()
                 };
                 if let Some(environment) = environment {
                     builder = builder.with_environment(environment.0);
@@ -905,7 +914,8 @@ fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String
     }
     let zoom = {
         let state = app.state::<AppState>();
-        lock(&state).persisted.zoom.get(&account.id).copied()
+        let inner = lock(&state);
+        inner.persisted.zoom.get(&account.id).copied()
     };
     if let Some(zoom) = zoom {
         let _ = webview.set_zoom(zoom);
@@ -941,7 +951,8 @@ fn layout_agent_webviews(app: &AppHandle) {
 fn close_overlay_inner(app: &AppHandle) {
     {
         let state = app.state::<AppState>();
-        lock(&state).overlay_kind = None;
+        let mut inner = lock(&state);
+        inner.overlay_kind = None;
     }
     if let Some(overlay) = app.get_webview_window("overlay") {
         let _ = overlay.hide();
@@ -952,7 +963,8 @@ fn close_overlay_inner(app: &AppHandle) {
 fn open_overlay_inner(app: &AppHandle, kind: &str) {
     {
         let state = app.state::<AppState>();
-        lock(&state).overlay_kind = Some(kind.to_string());
+        let mut inner = lock(&state);
+        inner.overlay_kind = Some(kind.to_string());
     }
     position_overlay(app);
     let _ = app.emit_to("overlay", "overlay-kind", kind);
@@ -1238,7 +1250,12 @@ fn move_button(app: AppHandle, dx: i32, dy: i32) -> serde_json::Value {
     };
     position_button(&app);
     position_popout(&app);
-    if lock(&app.state::<AppState>()).overlay_kind.is_some() {
+    let overlay_open = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        inner.overlay_kind.is_some()
+    };
+    if overlay_open {
         position_overlay(&app);
     }
     serde_json::json!({ "ok": true, "buttonPos": { "x": pos.0, "y": pos.1 } })
@@ -1292,7 +1309,8 @@ fn parse_color(hex: &str) -> Option<tauri::window::Color> {
 fn open_download(app: AppHandle, id: String, target: String) -> serde_json::Value {
     let record = {
         let state = app.state::<AppState>();
-        lock(&state).downloads.get(&id).cloned()
+        let inner = lock(&state);
+        inner.downloads.get(&id).cloned()
     };
     let Some(record) = record else {
         return serde_json::json!({ "ok": false });
@@ -1430,7 +1448,8 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let theme = resolve_theme(persisted.theme, true);
     {
         let state = app.state::<AppState>();
-        lock(&state).persisted = persisted;
+        let mut inner = lock(&state);
+        inner.persisted = persisted;
     }
 
     let main = tauri::WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -1440,7 +1459,12 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .min_inner_size(720.0, 520.0)
         .background_color(parse_color(&theme.bg).unwrap_or(tauri::window::Color(0, 0, 0, 255)))
         .build()?;
-    if lock(&app.state::<AppState>()).persisted.maximized {
+    let maximized = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        inner.persisted.maximized
+    };
+    if maximized {
         let _ = main.maximize();
     }
 
@@ -1580,7 +1604,8 @@ fn main() {
             let _ = handle.notification().on_action(move |_action| {
                 let account_id = {
                     let state = click_handle.state::<AppState>();
-                    lock(&state).last_system_account.clone()
+                    let inner = lock(&state);
+                    inner.last_system_account.clone()
                 };
                 if let Some(window) = click_handle.get_window("main") {
                     let _ = window.unminimize();
@@ -1602,7 +1627,12 @@ fn main() {
                     layout_agent_webviews(&app);
                     position_button(&app);
                     position_popout(&app);
-                    if lock(&app.state::<AppState>()).overlay_kind.is_some() {
+                    let overlay_open = {
+                        let state = app.state::<AppState>();
+                        let inner = lock(&state);
+                        inner.overlay_kind.is_some()
+                    };
+                    if overlay_open {
                         position_overlay(&app);
                     }
                     if main_minimized(&app) {
