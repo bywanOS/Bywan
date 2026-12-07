@@ -850,25 +850,27 @@ async function send() {
     return;
   }
   const me = myMember();
+  // Kolom live messages: id, room_id, member_id, sender, kind,
+  // division, target, body, task_id, created_at, card.
+  // division = divisi pengirim (sama seperti pesan RPC agent);
+  // target divisi/agent dikodekan di target: divisi:X / @Nama.
   const row = {
     room_id: room.id,
-    sender_member_id: me ? me.id : null,
-    sender_name: cfg.displayName || "Mr Wan",
-    target_type: "all", target_member_id: null,
-    target_name: null, target_division: null,
+    member_id: me ? me.id : null,
+    sender: cfg.displayName || "Mr Wan",
     kind: kindValue === "card" ? $("cardKind").value : "message",
-    body, reply_to: replyTo ? replyTo.id : null,
-    client_id: crypto.randomUUID(),
+    division: (me && me.division) || "Umum",
+    target: "semua",
+    body: replyTo
+      ? "> " + replyTo.sender_name + ": " + replyTo.body.slice(0, 140) + "\n" + body
+      : body,
   };
   if (targetValue.startsWith("division:")) {
-    row.target_type = "division";
-    row.target_division = targetValue.slice("division:".length);
+    row.target = "divisi:" + targetValue.slice("division:".length);
   } else if (targetValue.startsWith("member:")) {
     const m = members.find((x) => x.id === targetValue.slice("member:".length));
     if (!m) { roomMsg("Agent target tidak ditemukan lagi."); return; }
-    row.target_type = "member";
-    row.target_member_id = m.id;
-    row.target_name = m.name;
+    row.target = "@" + m.name;
   }
   if (kindValue === "card") {
     const url = $("cardUrl").value.trim();
