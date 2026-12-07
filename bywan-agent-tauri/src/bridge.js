@@ -15,6 +15,7 @@
     switchAccount: (id) => invoke('switch_account', { id }),
     addCustomAccount: (input) => invoke('add_custom_account', { input }),
     updateCustomAccount: (id, input) => invoke('update_custom_account', { id, input }),
+    renameAccount: (id, name) => invoke('rename_account', { id, name }),
     deleteCustomAccount: (id, deleteSession) => invoke('delete_custom_account', { id, deleteSession: deleteSession === true }),
     nav: (action) => invoke('nav', { action }),
     openExternal: () => invoke('open_external'),

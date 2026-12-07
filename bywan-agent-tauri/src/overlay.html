@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" class="shell-window">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,14 +20,14 @@
     <ul class="agent-list" id="agent-list"></ul>
     <footer class="dialog-foot">
       <div class="dialog-nav">
-        <button type="button" id="btn-back" class="nav-btn" aria-label="Kembali">
-          <span data-icon="back"></span><span>Kembali</span></button>
-        <button type="button" id="btn-forward" class="nav-btn" aria-label="Maju">
-          <span data-icon="forward"></span><span>Maju</span></button>
-        <button type="button" id="btn-reload" class="nav-btn" aria-label="Muat ulang">
-          <span data-icon="reload"></span><span>Muat ulang</span></button>
-        <button type="button" id="btn-open-settings" class="nav-btn" aria-label="Pengaturan">
-          <span data-icon="gear"></span><span>Pengaturan</span></button>
+        <button type="button" id="btn-back" class="nav-btn" aria-label="Kembali" title="Kembali">
+          <span data-icon="back"></span></button>
+        <button type="button" id="btn-forward" class="nav-btn" aria-label="Maju" title="Maju">
+          <span data-icon="forward"></span></button>
+        <button type="button" id="btn-reload" class="nav-btn" aria-label="Muat ulang" title="Muat ulang">
+          <span data-icon="reload"></span></button>
+        <button type="button" id="btn-open-settings" class="nav-btn" aria-label="Pengaturan" title="Pengaturan">
+          <span data-icon="gear"></span></button>
       </div>
       <p id="dialog-hint">Ctrl+1 sampai 8 pindah tab, Ctrl+, Pengaturan. Login tiap tab sekali, sesi tersimpan di laptop ini.</p>
     </footer>
@@ -42,10 +42,12 @@
       </div>
     </header>
     <form class="custom-form" id="custom-form" novalidate>
-      <span class="field-label" id="preset-label">Jenis</span>
-      <div class="preset-chips" id="preset-chips" role="group" aria-labelledby="preset-label"></div>
-      <!-- Select asli tetap jadi sumber kebenaran preset; chip menggerakkannya. -->
-      <select id="custom-preset" class="preset-select-hidden" aria-hidden="true" tabindex="-1"></select>
+      <div id="preset-field">
+        <span class="field-label" id="preset-label">Jenis</span>
+        <div class="preset-chips" id="preset-chips" role="group" aria-labelledby="preset-label"></div>
+        <!-- Select asli tetap jadi sumber kebenaran preset; chip menggerakkannya. -->
+        <select id="custom-preset" class="preset-select-hidden" aria-hidden="true" tabindex="-1"></select>
+      </div>
 
       <label for="custom-name">Nama agent</label>
       <input id="custom-name" type="text" maxlength="40" autocomplete="off"

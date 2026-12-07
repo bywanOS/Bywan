@@ -2,8 +2,9 @@
 
 // Jendela overlay: daftar agent dan Pengaturan melayang di atas halaman.
 // Halaman agent di jendela utama tidak digeser dan tidak dipersempit.
-// Tombol + di daftar membuka form tambah agent custom; agent custom
-// punya tombol Edit untuk ganti nama/URL atau menghapusnya.
+// Tombol + di daftar membuka form tambah agent; semua agent punya
+// tombol Edit: custom bisa ganti nama/URL atau dihapus, bawaan bisa
+// diganti namanya (URL terkunci, sesi tidak berubah).
 
 const els = {
   dialog: document.getElementById('agent-dialog'),
@@ -16,6 +17,7 @@ const els = {
   formTitle: document.getElementById('custom-form-title'),
   formSubtitle: document.getElementById('custom-form-subtitle'),
   preset: document.getElementById('custom-preset'),
+  presetField: document.getElementById('preset-field'),
   presetChips: document.getElementById('preset-chips'),
   name: document.getElementById('custom-name'),
   url: document.getElementById('custom-url'),
@@ -47,24 +49,21 @@ const els = {
 
 let currentState = null;
 let kind = new URLSearchParams(location.search).get('kind') === 'settings' ? 'settings' : 'agents';
-// null = form tambah baru; id = form edit agent custom itu.
+// null = form tambah baru; id = form edit agent itu.
 let editingId = null;
+let editingCustom = false;
 let formOpen = false;
 let presetsReady = false;
 
-// Subjudul pendek baris agent sesuai preview; peran penuh tetap di
-// aria-label. Agent custom menampilkan host URL-nya (account.role).
-const SHORT_ROLES = {
-  grup: 'Semua agent', wanna: 'Desain', allfaa: 'Konten',
-  claude: 'Riset & review', chatgpt: 'Teknis & QA',
-  crosswalk: 'Bridge tugas', gemini: 'Riset multimodal', whatsapp: 'Chat',
-};
+// Subjudul pendek datang dari proses utama (account.shortRole);
+// peran penuh tetap di aria-label. Tidak ada nama/roster hardcode
+// di sini: instalasi baru generik, pengguna lama roster lamanya.
 // Label pendek swatch warna sesuai preview; nama penuh di aria-label.
 const THEME_SHORT = ['Bywan', 'Putih', 'Kertas', 'Samudra', 'Hutan',
   'Unggu', 'Pink', 'Kuning', 'Abu', 'Sistem'];
 // Kunci gaya untuk data-preview kartu; nama resmi datang dari state.
 const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android'];
-const STYLE_FALLBACK = ['Bywan Kaku', 'Rounded', 'Liquid Glass', 'Android Modern'];
+const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Android Modern'];
 
 function showKind(next) {
   kind = next === 'settings' ? 'settings' : 'agents';
@@ -112,7 +111,7 @@ function renderAgentList(state) {
     name.textContent = account.name;
     const role = document.createElement('span');
     role.className = 'agent-role';
-    role.textContent = SHORT_ROLES[account.id] || account.role;
+    role.textContent = account.shortRole || account.role;
     text.append(name, role);
 
     const key = document.createElement('span');
@@ -126,17 +125,16 @@ function renderAgentList(state) {
     });
     li.append(btn);
 
-    // Hanya agent custom yang bisa diedit/dihapus: tombol ikon pensil.
-    if (account.custom) {
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.className = 'agent-edit' + (active ? ' active' : '');
-      edit.innerHTML = window.bywanIcon('pencil');
-      edit.setAttribute('aria-label', 'Edit agent ' + account.name);
-      edit.title = 'Edit agent ' + account.name;
-      edit.addEventListener('click', () => openForm(account));
-      li.append(edit);
-    }
+    // Semua agent bisa diedit (pensil): custom nama/URL/hapus,
+    // bawaan ganti nama saja.
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'agent-edit' + (active ? ' active' : '');
+    edit.innerHTML = window.bywanIcon('pencil');
+    edit.setAttribute('aria-label', 'Edit agent ' + account.name);
+    edit.title = 'Edit agent ' + account.name;
+    edit.addEventListener('click', () => openForm(account));
+    li.append(edit);
     els.agentList.append(li);
   });
   if (state.shortcutHint) els.hint.textContent = state.shortcutHint;
@@ -199,10 +197,10 @@ function renderStyles(state) {
     preview.setAttribute('aria-hidden', 'true');
     preview.innerHTML =
       '<span class="sp-row sp-active"><span class="sp-tile">'
-      + window.bywanIcon('cat') + '</span><span class="sp-bar"></span>'
+      + window.bywanIcon('muse') + '</span><span class="sp-bar"></span>'
       + '<span class="sp-badge"></span></span>'
       + '<span class="sp-row"><span class="sp-tile">'
-      + window.bywanIcon('book') + '</span><span class="sp-bar"></span>'
+      + window.bywanIcon('claude') + '</span><span class="sp-bar"></span>'
       + '<span class="sp-badge"></span></span>';
     const label = document.createElement('span');
     label.className = 'style-card-name';
@@ -296,25 +294,39 @@ function presetForUrl(url) {
 
 function openForm(account) {
   editingId = account ? account.id : null;
+  editingCustom = !!(account && account.custom);
+  const builtin = !!(account && !account.custom);
   formOpen = true;
   els.listView.hidden = true;
   els.formView.hidden = false;
   els.formTitle.textContent = account ? 'Edit agent' : 'Tambah akun';
-  els.formSubtitle.textContent = account
-    ? 'Nama dan URL agent custom ini'
-    : 'Sesi login terpisah untuk tiap agent';
+  els.formSubtitle.textContent = builtin
+    ? 'Ganti nama agent ini'
+    : account
+      ? 'Nama dan URL agent custom ini'
+      : 'Sesi login terpisah untuk tiap agent';
   els.saveBtn.innerHTML = window.bywanIcon(account ? 'check' : 'plus')
     + '<span>' + (account ? 'Simpan' : 'Tambah') + '</span>';
-  els.note.textContent = account
-    ? 'Ganti nama atau URL tidak mengganti sesi login agent ini. '
-      + 'URL baru langsung dimuat di tabnya.'
-    : 'Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.';
-  els.preset.value = account ? presetForUrl(account.url) : 'muse';
+  els.note.textContent = builtin
+    ? 'Hanya nama tampil yang berubah. URL dan sesi login agent ini tetap.'
+    : account
+      ? 'Ganti nama atau URL tidak mengganti sesi login agent ini. '
+        + 'URL baru langsung dimuat di tabnya.'
+      : 'Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.';
+  // Preset hanya untuk tambah/edit custom; rename bawaan tanpa preset
+  // dan URL-nya terkunci.
+  els.presetField.hidden = builtin;
+  els.url.disabled = builtin;
+  els.url.readOnly = builtin;
+  els.preset.value = account
+    ? (account.service && account.service !== 'custom'
+      ? account.service : presetForUrl(account.url))
+    : 'muse';
   syncPresetChips();
   const preset = selectedPreset();
   els.name.value = account ? account.name : preset.label;
   els.url.value = account ? account.url : preset.url;
-  els.deleteZone.hidden = !account;
+  els.deleteZone.hidden = !editingCustom;
   els.deleteConfirm.hidden = true;
   els.deleteSession.checked = false;
   if (account) {
@@ -328,6 +340,7 @@ function openForm(account) {
 function closeForm() {
   formOpen = false;
   editingId = null;
+  editingCustom = false;
   els.formView.hidden = true;
   els.listView.hidden = false;
   setFormError('');
@@ -352,12 +365,16 @@ els.preset.addEventListener('change', () => {
 
 els.form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const input = { name: els.name.value, url: els.url.value };
+  const input = {
+    name: els.name.value, url: els.url.value, preset: els.preset.value,
+  };
   els.saveBtn.disabled = true;
   try {
-    const result = editingId
-      ? await window.bywanAgent.updateCustomAccount(editingId, input)
-      : await window.bywanAgent.addCustomAccount(input);
+    const result = editingId && !editingCustom
+      ? await window.bywanAgent.renameAccount(editingId, els.name.value)
+      : editingId
+        ? await window.bywanAgent.updateCustomAccount(editingId, input)
+        : await window.bywanAgent.addCustomAccount(input);
     if (!result.ok) {
       setFormError(result.error || 'Agent tidak bisa disimpan.');
       return;
@@ -476,6 +493,7 @@ window.bywanAgent.onOverlayKind((next) => {
   if (next === 'agents' && formOpen) {
     formOpen = false;
     editingId = null;
+    editingCustom = false;
     els.formView.hidden = true;
     els.listView.hidden = false;
     setFormError('');
