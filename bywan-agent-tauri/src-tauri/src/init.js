@@ -216,6 +216,12 @@
         attrs(holder),
         holder && holder.getAttribute ? (holder.getAttribute('aria-label') || '') : '',
         src.split('?')[0]].join(' ').toLowerCase();
+      // Tolak ikon generik UI (jam/riwayat/jadwal/pengaturan/dll):
+      // itu bukan avatar walau duduk di sidebar dan persegi.
+      if (/clock|history|schedule|calendar|settings|gear|search|menu|home|star|heart|bell|plus|chevron|arrow|play|pause|mic|camera|send|attach|emoji|sticker|logo|brand|sprite|badge|favicon/.test(hay)) return null;
+      // Wajib petunjuk avatar/profil/akun eksplisit; posisi+ukuran
+      // saja tidak cukup (ikon sidebar generik lolos dari situ).
+      if (!/avatar|profile|profil|photo|picture|user|account|akun|pengguna/.test(hay)) return null;
       let score = 0;
       if (/avatar/.test(hay)) score += 100;
       if (/profile|profil|photo|picture/.test(hay)) score += 70;
@@ -227,7 +233,7 @@
       if (/\bicon\b|favicon/.test(hay)) score -= 40;
       if (img.closest && img.closest('main, article, [role="main"]')
           && !/avatar|profile/.test(hay)) score -= 30;
-      return score >= 50 ? { url: src, score } : null;
+      return score >= 90 ? { url: src, score } : null;
     };
 
     const collectDomCandidates = () => {
@@ -257,7 +263,9 @@
             checked += 1;
             try {
               const rect = el.getBoundingClientRect();
-              if (rect.width < 20 || rect.width > 400) return;
+              if (rect.width < 20 || rect.width > 160 || rect.height < 20 || rect.height > 160) return;
+              const elHay = [el.getAttribute('class')||'', el.getAttribute('data-testid')||'', el.getAttribute('aria-label')||''].join(' ').toLowerCase();
+              if (/clock|history|schedule|calendar|settings|gear|logo|icon/.test(elHay)) return;
               const bg = window.getComputedStyle(el).backgroundImage || '';
               const hit = bg.match(/url\(["']?([^"')]+)["']?\)/);
               const url = hit && resolveUrl(hit[1]);

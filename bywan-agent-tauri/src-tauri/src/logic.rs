@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.6.0";
+pub const VERSION: &str = "4.7.0";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -15,7 +15,7 @@ pub const EXE_NAME: &str = "Bywan Agent.exe";
 /// Argumen silent yang dipakai updater Electron sekarang dan updater Tauri.
 pub const SILENT_ARG: &str = "/S";
 /// Agent bawaan Bywan Talk (ruang grup realtime), selalu urutan pertama.
-/// Grup lama (panel snapshot Space) tetap ada sesudahnya selama transisi.
+/// Space Grup lama sudah dihapus Mr Wan; roster tidak lagi memuatnya.
 pub const TALK_ID: &str = "talk";
 pub const TALK_PAGE_URL: &str = "https://bywan.my.id/bywan-talk/";
 /// Prefill Project URL Supabase Mr Wan saja (bukan rahasia). Anon/
@@ -132,21 +132,12 @@ pub fn fresh_builtin_accounts() -> Vec<Account> {
 
 /// Roster bawaan pengguna lama (state file sudah ada sebelum v4.1.0):
 /// dipertahankan persis — id, nama, peran, URL, dan folder sesi tidak
-/// disentuh migrasi. Grup+Wanna berbagi profil "wanna" seperti semula.
-/// Satu-satunya tambahan v4.6.0: Grup/Talk di urutan pertama; Grup lama
-/// tetap ada sesudahnya selama masa transisi.
+/// disentuh migrasi. Wanna memakai profil "wanna" seperti semula.
+/// v4.6.0: Grup/Talk di urutan pertama. v4.7.0: Grup lama
+/// (Space yang sudah dihapus) dicabut dari roster.
 pub fn legacy_builtin_accounts() -> Vec<Account> {
     vec![
         talk_account(),
-        account(
-            "grup",
-            "Grup",
-            "Panel grup agent",
-            "Semua agent",
-            "https://muse.ai/library/artifacts/agent-group-chat-bd2a89391db54301ab96b480cb4f73ab",
-            "wanna",
-            "grup",
-        ),
         account(
             "wanna",
             "Wanna",
@@ -227,6 +218,7 @@ pub fn legacy_builtin_ids() -> Vec<String> {
 /// Semua id bawaan yang pernah ada; id custom tidak boleh menabraknya.
 pub fn known_builtin_ids() -> Vec<String> {
     let mut ids = legacy_builtin_ids();
+    ids.push("grup".to_string()); // id pensiun, dikenali lalu dibuang
     for id in fresh_builtin_ids() {
         if !ids.contains(&id) {
             ids.push(id);
@@ -256,7 +248,7 @@ pub fn sanitize_builtin_ids(value: &[String], legacy: bool) -> Vec<String> {
         // Migrasi v4.6.0: roster tersimpan dari versi lama belum punya
         // "talk"; sisipkan di urutan pertama, urutan/sesi lain persis.
         // Talk bawaan tidak bisa dihapus dari UI, jadi selalu hadir.
-        out.retain(|id| id != TALK_ID);
+        out.retain(|id| id != TALK_ID && id != "grup");
         out.insert(0, TALK_ID.to_string());
         out
     }
@@ -1595,14 +1587,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn roster_grup_wanna_satu_profil_lainnya_terpisah() {
+    fn roster_tanpa_grup_profil_terpisah() {
         let accounts = legacy_builtin_accounts();
-        // v4.6.0: Talk pertama (profil sendiri), Grup lama tetap ada.
-        assert_eq!(accounts.len(), 9);
+        // v4.7.0: Talk pertama, Grup lama (Space terhapus) tidak ada.
+        assert_eq!(accounts.len(), 8);
         assert_eq!(accounts[0].id, "talk");
         assert_eq!(accounts[0].profile, "talk");
-        assert_eq!(accounts[1].id, "grup");
-        assert_eq!(accounts[1].profile, accounts[2].profile);
+        assert_eq!(accounts[1].id, "wanna");
+        assert!(accounts.iter().all(|a| a.id != "grup"));
         let mut profiles: Vec<&str> = accounts[1..].iter().map(|a| a.profile.as_str()).collect();
         profiles.sort();
         profiles.dedup();
@@ -1644,7 +1636,7 @@ mod tests {
         let names = std::collections::HashMap::new();
         assert_eq!(
             merge_accounts(&legacy_builtin_ids(), true, &names, &records).len(),
-            10
+            9
         );
         assert_eq!(
             merge_accounts(&fresh_builtin_ids(), false, &names, &records).len(),
@@ -1760,9 +1752,9 @@ mod tests {
         names.insert("wanna".to_string(), "Desainku".to_string());
         names.insert("grup".to_string(), "Ruangku".to_string());
         let accounts = merge_accounts(&legacy_builtin_ids(), true, &names, &[]);
-        assert_eq!(accounts.len(), 9);
+        assert_eq!(accounts.len(), 8);
         assert_eq!(accounts[0].id, "talk");
-        assert_eq!(accounts[1].id, "grup");
+        assert_eq!(accounts[1].id, "wanna");
         let wanna = accounts.iter().find(|a| a.id == "wanna").unwrap();
         assert_eq!(wanna.name, "Desainku");
         assert_eq!(wanna.profile, "wanna");
@@ -1775,7 +1767,7 @@ mod tests {
         names.insert("muse".to_string(), "X".to_string());
         names.insert("claude".to_string(), "   ".to_string());
         let clean = sanitize_account_names(&names, &legacy_builtin_ids());
-        assert_eq!(clean.len(), 2);
+        assert_eq!(clean.len(), 1); // grup pensiun, namanya ikut dibuang
         assert!(validate_name("  Nama   Baru ").is_ok());
         assert!(validate_name("").is_err());
     }
@@ -1813,7 +1805,7 @@ mod tests {
         );
         assert_eq!(
             sanitize_builtin_ids(&["grup".into(), "wanna".into(), "whatsapp".into()], true),
-            ["talk", "grup", "wanna", "whatsapp"]
+            ["talk", "wanna", "whatsapp"]
         );
         assert_eq!(
             sanitize_builtin_ids(&["wanna".into(), "talk".into()], true),

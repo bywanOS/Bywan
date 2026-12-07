@@ -77,6 +77,11 @@ struct Persisted {
     /// data URL gambar kecil + hash dedupe + asal deteksi.
     #[serde(default)]
     account_auto_avatars: HashMap<String, AutoAvatarRecord>,
+    /// Epoch deteksi avatar otomatis. State sebelum v4.7.0 (epoch 0)
+    /// bisa menyimpan ikon generik salah deteksi (mis. jam); sekali
+    /// dibersihkan saat load, deteksi ketat mengisi ulang yang benar.
+    #[serde(default)]
+    auto_avatar_epoch: u32,
     /// Bywan Talk: Project URL Supabase (prefill URL Mr Wan, bisa
     /// diganti proyek sendiri) + anon/publishable key. Key hanya di
     /// state file lokal ini; ke shell hanya bentuk ter-mask, ke
@@ -269,6 +274,12 @@ fn load_persisted(app: &AppHandle) -> Persisted {
     }
     let valid: Vec<String> = roster.iter().map(|a| a.id.clone()).collect();
     persisted.account_avatars = sanitize_account_avatars(&persisted.account_avatars, &valid);
+    if persisted.auto_avatar_epoch < 1 {
+        // Sekali: buang hasil deteksi lama yang bisa salah ambil
+        // ikon generik; deteksi ketat v4.7.0 mengisi ulang.
+        persisted.account_auto_avatars.clear();
+        persisted.auto_avatar_epoch = 1;
+    }
     persisted.account_auto_avatars = sanitize_auto_avatars(&persisted.account_auto_avatars, &valid);
     persisted.unread = sanitize_unread(&persisted.unread, &valid);
     // Config Talk tersimpan dibersihkan: URL tidak valid kembali ke
