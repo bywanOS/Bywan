@@ -29,6 +29,94 @@ const AVATAR_GRADIENTS = [
 ];
 const PREVIEW = new URLSearchParams(location.search).get("preview");
 
+// Tema sama seperti Bywan Agent: gaya x warna, indeks sama persis
+// (themeStyle 0-4, theme 0-9) supaya app bisa mengirim tema aktifnya
+// lewat fragment/query: #style=4&color=3 atau nama gaya/warna.
+const THEME_STYLES = [
+  ["bywan", "Bywan"], ["rounded", "Rounded"], ["glass", "Liquid Glass"],
+  ["android", "Android Modern"], ["nebula", "Nebula"],
+];
+const THEME_COLORS = [
+  ["Hitam Merah Bywan", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
+  ["Putih", "#ffffff", "#e61b1b", "#111111", "#666666", "#f0f0f0", "#ffffff"],
+  ["Kertas krem", "#f5efe0", "#c0392b", "#2b2118", "#7a6a58", "#ede3d0", "#ffffff"],
+  ["Samudra biru", "#06283d", "#29b6f6", "#ffffff", "#9cc4d8", "#0b3a56", "#06283d"],
+  ["Hutan hijau", "#0e2417", "#43a047", "#ffffff", "#a5c4ae", "#173a26", "#ffffff"],
+  ["Unggu", "#1e1033", "#9c4dff", "#ffffff", "#c3aee0", "#2c1a4a", "#ffffff"],
+  ["Pink", "#2b0f1e", "#ff5c9e", "#ffffff", "#e0aec4", "#3d1830", "#2b0f1e"],
+  ["Kuning", "#fff8e1", "#f9a825", "#2b2118", "#8a7a5a", "#fff0c2", "#2b2118"],
+  ["Abu", "#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111"],
+  ["Ikuti sistem", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
+];
+const THEME_KEY = "bywan-talk-theme";
+let theme = { style: 4, color: 0 };
+try { theme = { ...theme, ...JSON.parse(localStorage.getItem(THEME_KEY)) }; } catch {}
+function themeIndex(value, list, names) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  if (Number.isInteger(n) && n >= 0 && n < list.length) return n;
+  const v = String(value).toLowerCase().replace(/[\s_-]+/g, "");
+  const i = names.findIndex((name) =>
+    name.toLowerCase().replace(/[\s_-]+/g, "") === v);
+  return i >= 0 ? i : null;
+}
+function applyTheme() {
+  const [styleKey] = THEME_STYLES[theme.style] || THEME_STYLES[0];
+  document.documentElement.dataset.style = styleKey;
+  let c = THEME_COLORS[theme.color] || THEME_COLORS[0];
+  if (theme.color === 9 && matchMedia("(prefers-color-scheme: light)").matches) {
+    c = THEME_COLORS[1];
+  }
+  const root = document.documentElement.style;
+  const [, bg, accent, text, muted, surface, onAccent] = c;
+  root.setProperty("--bg", bg); root.setProperty("--accent", accent);
+  root.setProperty("--text", text); root.setProperty("--muted", muted);
+  root.setProperty("--surface", surface);
+  root.setProperty("--on-accent", onAccent);
+  const n = parseInt(bg.slice(1), 16);
+  const lum = (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255)
+    + 0.0722 * (n & 255)) / 255;
+  root.colorScheme = lum > 0.5 ? "light" : "dark";
+  localStorage.setItem(THEME_KEY, JSON.stringify(theme));
+  document.querySelectorAll("#themeStyles .theme-opt").forEach((b, i) =>
+    b.classList.toggle("active", i === theme.style));
+  document.querySelectorAll("#themeColors .theme-opt").forEach((b, i) =>
+    b.classList.toggle("active", i === theme.color));
+}
+function initTheme() {
+  // Tema dari app: query ?style=&color= atau fragment #style=&color=
+  // (juga menerima themeStyle/theme), menang atas simpanan lokal.
+  const q = new URLSearchParams(location.search);
+  const f = new URLSearchParams(location.hash.slice(1));
+  const style = themeIndex(q.get("style") ?? f.get("style") ?? f.get("themeStyle"),
+    THEME_STYLES, THEME_STYLES.map(([k, label]) => label));
+  const color = themeIndex(q.get("color") ?? f.get("color") ?? f.get("theme"),
+    THEME_COLORS, THEME_COLORS.map(([name]) => name));
+  if (style != null) theme.style = style;
+  if (color != null) theme.color = color;
+  const stylesBox = $("themeStyles"), colorsBox = $("themeColors");
+  THEME_STYLES.forEach(([key, label], i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "theme-opt"; b.textContent = label;
+    b.onclick = () => { theme.style = i; applyTheme(); };
+    stylesBox.append(b);
+  });
+  THEME_COLORS.forEach(([name, bg, accent], i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "theme-opt";
+    const sw = document.createElement("span");
+    sw.className = "theme-swatch"; sw.style.background = bg;
+    const dot = document.createElement("i"); dot.style.background = accent;
+    sw.append(dot); b.append(sw, document.createTextNode(name));
+    b.onclick = () => { theme.color = i; applyTheme(); };
+    colorsBox.append(b);
+  });
+  $("themeBtn").onclick = () => $("themeDialog").showModal();
+  matchMedia("(prefers-color-scheme: light)")
+    .addEventListener("change", applyTheme);
+  applyTheme();
+}
+
 let cfg = loadCfg();
 let supabase = null;
 let user = null;
@@ -71,6 +159,13 @@ function applyFragmentConfig() {
       if (u && !/^https:\/\/.+\.supabase\.co$/.test(u)) { setupMsg("Link setup tidak valid."); return; }
       cfg = { url: u || cfg.url || "", anonKey: (j.anonKey || j.key || "").trim() || cfg.anonKey || "", displayName: cfg.displayName || "Mr Wan" };
       saveCfg();
+      const ts = themeIndex(j.themeStyle ?? j.style, THEME_STYLES,
+        THEME_STYLES.map(([, label]) => label));
+      const tc = themeIndex(j.theme ?? j.color, THEME_COLORS,
+        THEME_COLORS.map(([name]) => name));
+      if (ts != null) theme.style = ts;
+      if (tc != null) theme.color = tc;
+      if (ts != null || tc != null) applyTheme();
     } catch { setupMsg("Link setup tidak valid."); }
     return;
   }
@@ -762,7 +857,7 @@ async function send() {
     target_type: "all", target_member_id: null,
     target_name: null, target_division: null,
     kind: kindValue === "card" ? $("cardKind").value : "message",
-    body, card: null, reply_to: replyTo ? replyTo.id : null,
+    body, reply_to: replyTo ? replyTo.id : null,
     client_id: crypto.randomUUID(),
   };
   if (targetValue.startsWith("division:")) {
@@ -847,6 +942,7 @@ function startPreview(mode) {
 
 // ---------------------------------------------------------------- mulai
 (async () => {
+  initTheme();
   if (PREVIEW) { startPreview(PREVIEW); return; }
   applyFragmentConfig();
   $("cfgUrl").value = cfg.url || "";
