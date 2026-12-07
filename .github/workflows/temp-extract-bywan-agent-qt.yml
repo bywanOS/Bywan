@@ -1,0 +1,30 @@
+name: Temp extract bywan-agent-qt
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract Qt fix zip over bywan-agent-qt and remove temp uploads
+        run: |
+          set -euo pipefail
+          unzip -l bywan-agent-qt-source.zip
+          unzip -o bywan-agent-qt-source.zip -x 'bywan-agent-qt/.github/*'
+          rm bywan-agent-qt-source.zip bywan-agent-qt-windows.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A bywan-agent-qt bywan-agent-qt-source.zip bywan-agent-qt-windows.yml
+          git status --short
+          git diff --cached --stat
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "fix qt blank"
+          git push
