@@ -8,7 +8,10 @@
 // Batas yang dipertahankan: tidak mengetik otomatis, tidak scraping isi
 // percakapan, tidak impor cookie, tidak auto-approve, tidak mengambil
 // token. Halaman agent remote tidak diberi akses API Tauri; satu-satunya
-// script suntikan adalah pendengar notifikasi + shortcut (init.js).
+// script suntikan adalah pendengar notifikasi + shortcut + deteksi
+// avatar agent dari halamannya sendiri (init.js). Avatar otomatis
+// hanya gambar avatar/profil/og:image/favicon halaman agent itu,
+// dikecilkan di halaman; cookie/token sesi tidak pernah dikirim ke app.
 // Login email/kode per tab; tombol Google ditolak browser tertanam.
 
 mod logic;
@@ -67,6 +70,13 @@ struct Persisted {
     /// tidak menyentuhnya karena kuncinya id, bukan nama.
     #[serde(default)]
     account_avatars: HashMap<String, String>,
+    /// Avatar otomatis per id agent, hasil deteksi init.js dari
+    /// halaman agent itu sendiri. Terpisah dari avatar manual di atas:
+    /// manual selalu menang, hapus manual kembali ke otomatis ini.
+    /// URL sumber tidak disimpan (bisa berisi token CDN), hanya
+    /// data URL gambar kecil + hash dedupe + asal deteksi.
+    #[serde(default)]
+    account_auto_avatars: HashMap<String, AutoAvatarRecord>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -95,6 +105,7 @@ impl Default for Persisted {
             legacy_roster: false,
             account_names: HashMap::new(),
             account_avatars: HashMap::new(),
+            account_auto_avatars: HashMap::new(),
         }
     }
 }
@@ -146,6 +157,11 @@ struct Inner {
     last_bounds_save: Option<Instant>,
     history: HashMap<String, (Vec<String>, usize)>,
     loading: HashMap<String, bool>,
+    /// Perakit chunk data URL avatar otomatis per agent + waktunya.
+    avatar_chunks: HashMap<String, (AvatarChunkAssembler, Instant)>,
+    /// Percobaan fetch avatar URL terakhir per agent (hash, waktu):
+    /// dedupe + throttle supaya halaman tidak menyuruh fetch beruntun.
+    avatar_fetch_at: HashMap<String, (String, Instant)>,
     /// Terakhir agent dibuka/ditinggalkan, untuk hemat memori.
     last_used: HashMap<String, Instant>,
     /// Environment WebView2 per agent, supaya popup login memakai
@@ -238,6 +254,7 @@ fn load_persisted(app: &AppHandle) -> Persisted {
     }
     let valid: Vec<String> = roster.iter().map(|a| a.id.clone()).collect();
     persisted.account_avatars = sanitize_account_avatars(&persisted.account_avatars, &valid);
+    persisted.account_auto_avatars = sanitize_auto_avatars(&persisted.account_auto_avatars, &valid);
     persisted.unread = sanitize_unread(&persisted.unread, &valid);
     persisted
 }
@@ -304,7 +321,18 @@ fn public_state(
             "id": a.id, "name": a.name, "role": a.role,
             "shortRole": a.short_role, "url": a.url,
             "service": a.service, "custom": a.custom,
-            "avatar": inner.persisted.account_avatars.get(&a.id),
+            // avatar = yang tampil (manual menang atas otomatis);
+            // manualAvatar/autoAvatar untuk form edit.
+            "avatar": effective_avatar(
+                inner.persisted.account_avatars.get(&a.id),
+                inner.persisted.account_auto_avatars.get(&a.id),
+            ),
+            "manualAvatar": inner.persisted.account_avatars.get(&a.id),
+            "autoAvatar": inner
+                .persisted
+                .account_auto_avatars
+                .get(&a.id)
+                .map(|r| &r.data_url),
             "created": created.contains(&a.id),
             "unread": inner.persisted.unread.contains(&a.id),
         })).collect::<Vec<_>>(),
@@ -452,7 +480,10 @@ fn show_popout(
     let avatar = {
         let state = app.state::<AppState>();
         let inner = lock(&state);
-        inner.persisted.account_avatars.get(&account.id).cloned()
+        effective_avatar(
+            inner.persisted.account_avatars.get(&account.id),
+            inner.persisted.account_auto_avatars.get(&account.id),
+        )
     };
     let payload = serde_json::json!({
         "id": account.id,
@@ -621,6 +652,232 @@ fn handle_shortcut(app: &AppHandle, key: &str) {
                     let _ = switch_account_inner(app, &id);
                 }
             }
+        }
+    }
+}
+
+// --- Avatar otomatis ----------------------------------------------------
+
+/// Simpan avatar otomatis kalau berubah; manual tidak disentuh (manual
+/// tetap menang di tampilan). `expected_fetch_hash` untuk jalur fetch:
+/// hasil fetch lama yang selesai belakangan tidak menimpa yang baru.
+fn store_auto_avatar(
+    app: &AppHandle,
+    account_id: &str,
+    record: AutoAvatarRecord,
+    expected_fetch_hash: Option<&str>,
+) {
+    let changed = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        if find_account(&inner, account_id).is_none() {
+            return;
+        }
+        if let Some(hash) = expected_fetch_hash {
+            let current = inner
+                .avatar_fetch_at
+                .get(account_id)
+                .map(|(h, _)| h.as_str());
+            if current != Some(hash) {
+                return;
+            }
+        }
+        let same = inner
+            .persisted
+            .account_auto_avatars
+            .get(account_id)
+            .is_some_and(|old| old.hash == record.hash && old.data_url == record.data_url);
+        if same {
+            false
+        } else {
+            inner
+                .persisted
+                .account_auto_avatars
+                .insert(account_id.to_string(), record);
+            save_persisted(app, &inner);
+            true
+        }
+    };
+    if changed {
+        push_state(app);
+    }
+}
+
+/// Ambil gambar avatar dari URL fallback TANPA cookie/header sesi apa
+/// pun. Setiap lompatan redirect divalidasi ulang (https publik, port
+/// standar, bukan alamat privat — pagar SSRF di logic.rs), tipe dan
+/// ukuran dicek seperti avatar manual. URL-nya sendiri tidak disimpan.
+fn fetch_auto_avatar(url: &str, account_url: &str) -> Option<String> {
+    let local_http =
+        account_url.starts_with("http://localhost") || account_url.starts_with("http://127.0.0.1");
+    let mut current = validate_auto_avatar_url(url, account_url)?;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .https_only(!local_http)
+        .proxy(None)
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .new_agent();
+    for _ in 0..=3 {
+        let mut response = agent
+            .get(&current)
+            .header("accept", "image/png,image/jpeg,image/webp")
+            .call()
+            .ok()?;
+        let status = response.status().as_u16();
+        if (300..400).contains(&status) {
+            let location = response.headers().get("location")?.to_str().ok()?;
+            let next = url::Url::parse(&current).ok()?.join(location).ok()?;
+            current = validate_auto_avatar_url(next.as_str(), account_url)?;
+            continue;
+        }
+        if status != 200 {
+            return None;
+        }
+        if let Some(content_type) = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+        {
+            let mime = content_type
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
+                return None;
+            }
+        }
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit((MAX_AUTO_AVATAR_FETCH_BYTES + 1) as u64)
+            .read_to_vec()
+            .ok()?;
+        return fetched_avatar_data_url(&bytes).ok();
+    }
+    None
+}
+
+/// Sinyal avatar dari webview agent utama (popup tidak pernah sampai
+/// sini). Halaman harus masih di host agent itu sendiri; chunk data
+/// URL dirakit lalu divalidasi sama seperti avatar manual.
+fn handle_avatar_signal(app: &AppHandle, account_id: &str, title: &str) {
+    let Some(signal) = parse_avatar_message(title) else {
+        return;
+    };
+    let account = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        match find_account(&inner, account_id) {
+            Some(account) => account,
+            None => return,
+        }
+    };
+    // Navigasi ke situs lain tidak boleh mengganti avatar agent ini.
+    let on_account_host = app
+        .get_webview(&agent_label(account_id))
+        .and_then(|w| w.url().ok())
+        .is_some_and(|current| host_matches_account(current.as_str(), &account.url));
+    if !on_account_host {
+        return;
+    }
+    match signal {
+        AvatarSignal::Chunk {
+            id,
+            seq,
+            total,
+            source,
+            data,
+        } => {
+            let full = {
+                let state = app.state::<AppState>();
+                let mut inner = lock(&state);
+                let stale = inner
+                    .avatar_chunks
+                    .get(account_id)
+                    .is_some_and(|(assembler, at)| {
+                        assembler.id() != id
+                            || assembler.total() != total
+                            || at.elapsed() > Duration::from_secs(120)
+                    });
+                if stale || !inner.avatar_chunks.contains_key(account_id) {
+                    inner.avatar_chunks.insert(
+                        account_id.to_string(),
+                        (AvatarChunkAssembler::new(id.clone(), total), Instant::now()),
+                    );
+                }
+                let (assembler, _) = inner.avatar_chunks.get_mut(account_id).unwrap();
+                let full = assembler.push(seq, data);
+                if full.is_some() {
+                    inner.avatar_chunks.remove(account_id);
+                }
+                full
+            };
+            let Some(full) = full else { return };
+            // Hash chunk harus cocok dengan isinya (dedupe jujur).
+            if fnv1a64_hex(&full) != id {
+                return;
+            }
+            if let Ok(clean) = validate_avatar_data_url(&full) {
+                store_auto_avatar(
+                    app,
+                    account_id,
+                    AutoAvatarRecord {
+                        data_url: clean,
+                        hash: id,
+                        source,
+                    },
+                    None,
+                );
+            }
+        }
+        AvatarSignal::Url { url, hash, source } => {
+            {
+                let state = app.state::<AppState>();
+                let mut inner = lock(&state);
+                // Sudah tersimpan dari URL yang sama: tidak fetch lagi.
+                if inner
+                    .persisted
+                    .account_auto_avatars
+                    .get(account_id)
+                    .is_some_and(|old| old.hash == hash)
+                {
+                    return;
+                }
+                // Throttle: URL sama maks sekali/10 menit, fetch apa
+                // pun untuk agent ini maks sekali/10 detik.
+                if let Some((last_hash, at)) = inner.avatar_fetch_at.get(account_id) {
+                    let elapsed = at.elapsed();
+                    if elapsed < Duration::from_secs(10)
+                        || (last_hash == &hash && elapsed < Duration::from_secs(600))
+                    {
+                        return;
+                    }
+                }
+                inner
+                    .avatar_fetch_at
+                    .insert(account_id.to_string(), (hash.clone(), Instant::now()));
+            }
+            // Fetch blocking di thread sendiri, UI tidak menunggu.
+            let handle = app.clone();
+            let account_id = account_id.to_string();
+            let account_url = account.url.clone();
+            std::thread::spawn(move || {
+                if let Some(data_url) = fetch_auto_avatar(&url, &account_url) {
+                    store_auto_avatar(
+                        &handle,
+                        &account_id,
+                        AutoAvatarRecord {
+                            data_url,
+                            hash: hash.clone(),
+                            source,
+                        },
+                        Some(&hash),
+                    );
+                }
+            });
         }
     }
 }
@@ -1007,9 +1264,25 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
     let account_popup = account.clone();
     let profile_popup = profile_dir.clone();
 
+    // Deteksi avatar hanya di webview agent utama ini: host agent
+    // disuntikkan supaya init.js tahu halaman mana yang boleh
+    // melaporkan avatar. Popup (handle_new_window) memakai
+    // INIT_SCRIPT polos tanpa host, jadi tidak pernah melaporkan.
+    // Halaman library/artifact Muse (mis. panel Grup) bukan halaman
+    // agent: avatar di sana milik peserta lain, jadi tidak dideteksi.
+    let avatar_host = if url.path().starts_with("/library/") {
+        String::new()
+    } else {
+        url.host_str().unwrap_or_default().to_string()
+    };
+    let init_script = format!(
+        "window.__bywanAvatarHost = {};\n{}",
+        serde_json::to_string(&avatar_host).unwrap_or_else(|_| "\"\"".into()),
+        INIT_SCRIPT
+    );
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .data_directory(profile_dir)
-        .initialization_script(INIT_SCRIPT)
+        .initialization_script(init_script)
         .auto_resize()
         .on_navigation(move |url| {
             if url_action(url.scheme()) == UrlAction::InApp {
@@ -1054,7 +1327,9 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
             }
         })
         .on_document_title_changed(move |_webview, title| {
-            if let Some(signal) = parse_signal_message(&title) {
+            if title.starts_with(AVATAR_PREFIX) {
+                handle_avatar_signal(&app_title, &account_title.id, &title);
+            } else if let Some(signal) = parse_signal_message(&title) {
                 handle_signal(&app_title, &account_title.id, signal);
             } else if let Some(json) = title.strip_prefix(SHORTCUT_PREFIX) {
                 if let Ok(value) = serde_json::from_str::<serde_json::Value>(json) {
@@ -1374,6 +1649,7 @@ async fn update_custom_account(
             );
         };
         let changed = record.url != url;
+        let host_changed = host_of(&record.url) != host_of(&url);
         record.name = name;
         record.url = url.clone();
         let service = sanitize_service(input.get("preset").and_then(|v| v.as_str()).unwrap_or(""));
@@ -1382,6 +1658,12 @@ async fn update_custom_account(
         } else {
             service
         };
+        if host_changed {
+            // Pindah layanan: avatar otomatis lama bukan milik agent
+            // ini lagi; deteksi di halaman baru yang mengisi ulang.
+            // Avatar manual pilihan pengguna tetap dipertahankan.
+            inner.persisted.account_auto_avatars.remove(&id);
+        }
         save_persisted(&app, &inner);
         changed
     };
@@ -1440,11 +1722,13 @@ async fn rename_account(
     Ok(serde_json::json!({ "ok": true, "id": id }))
 }
 
-/// Pasang/hapus avatar custom agent apa pun (bawaan termasuk Muse,
+/// Pasang/hapus avatar manual agent apa pun (bawaan termasuk Muse,
 /// dan custom), dari form edit. Avatar data URL gambar kecil hasil
-/// kecilkan UI; None/kosong = hapus, kembali ke ikon merek. Kuncinya
-/// id agent, jadi rename/restart tidak menghilangkan avatar dan sesi
-/// login tidak disentuh.
+/// kecilkan UI; None/kosong = hapus manual, tampil kembali avatar
+/// otomatis hasil deteksi halaman (atau ikon merek kalau belum ada).
+/// Manual selalu menimpa otomatis. Kuncinya id agent, jadi
+/// rename/restart tidak menghilangkan avatar dan sesi login tidak
+/// disentuh.
 #[tauri::command]
 async fn set_account_avatar(
     app: AppHandle,
@@ -1518,6 +1802,7 @@ async fn delete_custom_account(
         let mut inner = lock(&state);
         inner.persisted.custom_accounts.retain(|r| r.id != id);
         inner.persisted.account_avatars.remove(&id);
+        inner.persisted.account_auto_avatars.remove(&id);
         inner.persisted.unread.retain(|u| u != &id);
         inner.persisted.zoom.remove(&id);
         save_persisted(&app, &inner);
@@ -2033,6 +2318,8 @@ fn main() {
             last_bounds_save: None,
             history: HashMap::new(),
             loading: HashMap::new(),
+            avatar_chunks: HashMap::new(),
+            avatar_fetch_at: HashMap::new(),
             last_used: HashMap::new(),
             #[cfg(windows)]
             environments: HashMap::new(),

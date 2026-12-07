@@ -1,22 +1,62 @@
-// Script suntikan halaman agent: pendengar notifikasi + shortcut Ctrl.
+// Script suntikan halaman agent: pendengar notifikasi, shortcut Ctrl,
+// dan deteksi avatar agent dari halamannya sendiri.
 // Halaman remote tidak diberi API Tauri; sinyal dikirim lewat perubahan
 // judul dokumen sesaat yang dibaca Rust (on_document_title_changed),
 // lalu judul asli dikembalikan. Isi percakapan tidak dibaca: hanya
 // judul/isi yang situs berikan ke Notification API, angka badge judul,
-// atau sinyal aria-live generik tanpa isi.
+// sinyal aria-live generik tanpa isi, dan gambar avatar agent itu
+// sendiri (elemen avatar/profil, og:image, atau favicon halaman).
+// Tidak ada cookie/token yang dikirim ke app; gambar avatar
+// dikecilkan di halaman dan dikirim sebagai data URL terpotong-potong,
+// atau URL gambarnya saja kalau konversi di halaman terhalang CORS
+// (app mengambilnya tanpa cookie sesi).
 (() => {
   if (window.__bywanAgentInstalled) return;
   window.__bywanAgentInstalled = true;
   const NOTIFY = '__BYWAN_NOTIFY__';
   const SHORTCUT = '__BYWAN_SHORTCUT__';
+  const AVATAR = '__BYWAN_AVATAR__';
   let restoring = false;
-  const signal = (prefix, payload) => {
+  // Sinyal diantrikan satu-satu: data URL avatar datang sebagai
+  // beberapa chunk judul, dan sinyal lain tidak boleh menyela di
+  // tengahnya sampai judul asli kembali. Notifikasi/shortcut
+  // menyalip antrean chunk avatar (perakit di Rust menerima chunk
+  // tidak urut), supaya Ctrl+angka tidak menunggu avatar selesai.
+  const signalQueue = [];
+  let signalBusy = false;
+  const pumpSignals = () => {
+    if (signalBusy) return;
+    const text = signalQueue.shift();
+    if (text == null) return;
+    signalBusy = true;
     try {
       const original = document.title;
       restoring = true;
-      document.title = prefix + JSON.stringify(payload);
-      setTimeout(() => { document.title = original; restoring = false; }, 0);
-    } catch (e) { /* diam */ }
+      document.title = text;
+      setTimeout(() => {
+        // Hanya kembalikan kalau judul masih sinyal kita; kalau situs
+        // sudah mengganti judulnya sendiri, jangan timpa judul situs.
+        if (document.title === text) document.title = original;
+        restoring = false;
+        signalBusy = false;
+        pumpSignals();
+      }, 40);
+    } catch (e) {
+      restoring = false;
+      signalBusy = false;
+    }
+  };
+  const signal = (prefix, payload) => {
+    if (signalQueue.length > 300) return;
+    const text = prefix + JSON.stringify(payload);
+    if (prefix === AVATAR) {
+      signalQueue.push(text);
+    } else {
+      const firstAvatar = signalQueue.findIndex((item) => item.startsWith(AVATAR));
+      if (firstAvatar === -1) signalQueue.push(text);
+      else signalQueue.splice(firstAvatar, 0, text);
+    }
+    pumpSignals();
   };
 
   // Notification API situs ditekan, app yang menampilkan pop-out/titik.
@@ -74,7 +114,8 @@
     if (nowMs - lastTitleCheckAt < 250) return;
     lastTitleCheckAt = nowMs;
     if (restoring || document.title.startsWith(NOTIFY)
-        || document.title.startsWith(SHORTCUT)) return;
+        || document.title.startsWith(SHORTCUT)
+        || document.title.startsWith(AVATAR)) return;
     const badge = parseTitleBadge(document.title);
     if (badge.count > lastCount || (badge.marked && !lastMarked)) {
       signal(NOTIFY, { kind: 'badge', count: badge.count, marked: badge.marked });
@@ -114,6 +155,351 @@
       liveObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
     }
   } catch (e) { /* diam */ }
+
+  // --- Avatar otomatis --------------------------------------------------
+  // Hanya di webview agent utama (Rust menyuntikkan __bywanAvatarHost;
+  // popup login tidak), frame teratas, dan host halaman adalah host
+  // agent itu sendiri/subdomain-nya. Yang dibaca hanya gambar avatar:
+  // elemen avatar/profil di DOM, og:image, favicon. Teks percakapan,
+  // cookie, dan token tidak dibaca/dikirim. Gambar dikecilkan di sini
+  // (canvas persegi maks 256px) dan dikirim sebagai chunk data URL;
+  // kalau CORS menghalangi konversi, URL gambarnya yang dikirim dan
+  // app mengambilnya tanpa cookie sesi. Avatar berubah -> terdeteksi
+  // ulang lewat MutationObserver (throttle) + poll, dedupe hash.
+  const avatarHost = typeof window.__bywanAvatarHost === 'string'
+    ? window.__bywanAvatarHost.toLowerCase().replace(/^www\./, '') : '';
+  let avatarTopFrame = false;
+  try { avatarTopFrame = window.top === window.self; } catch (e) { avatarTopFrame = false; }
+  if (avatarHost && avatarTopFrame) {
+    const avatarHostMatches = () => {
+      const host = location.hostname.toLowerCase().replace(/^www\./, '');
+      return host === avatarHost || host.endsWith('.' + avatarHost);
+    };
+    // FNV-1a 64-bit, sama persis dengan logic.rs (id chunk + dedupe).
+    const fnv1a64 = (text) => {
+      let hash = 14695981039346656037n;
+      const prime = 1099511628211n;
+      const mask = (1n << 64n) - 1n;
+      const bytes = typeof TextEncoder !== 'undefined'
+        ? new TextEncoder().encode(text)
+        : Array.from(text, (c) => c.charCodeAt(0) & 0xff);
+      for (const byte of bytes) {
+        hash ^= BigInt(byte);
+        hash = (hash * prime) & mask;
+      }
+      return hash.toString(16).padStart(16, '0');
+    };
+    const resolveUrl = (value) => {
+      try { return new URL(value, location.href).href; } catch (e) { return null; }
+    };
+
+    // Skor kandidat <img>: kata avatar/profil, posisi header/sidebar,
+    // ukuran wajar avatar, persegi. Logo/emoji/banner dihukum/ditolak.
+    const scoreImg = (img) => {
+      const src = img.currentSrc || img.src || '';
+      if (!/^(https?:|blob:|data:image\/(png|jpeg|webp|gif);)/i.test(src)) return null;
+      const nw = img.naturalWidth || 0;
+      const nh = img.naturalHeight || 0;
+      if (!nw || !nh || Math.min(nw, nh) < 24) return null;
+      const ratio = nw / nh;
+      if (ratio < 0.5 || ratio > 2) return null;
+      let rect = { width: 0, height: 0 };
+      try { rect = img.getBoundingClientRect(); } catch (e) { /* diam */ }
+      if (rect.width && (rect.width < 14 || rect.width > 400
+          || rect.height < 14 || rect.height > 400)) return null;
+      const attrs = (el) => (el && el.getAttribute
+        ? [el.getAttribute('class'), el.getAttribute('id'),
+          el.getAttribute('data-testid')].join(' ') : '');
+      const holder = img.closest
+        ? img.closest('button, a, [class*="avatar" i], [class*="profile" i]') : null;
+      const hay = [img.alt || '', attrs(img), attrs(img.parentElement),
+        attrs(holder),
+        holder && holder.getAttribute ? (holder.getAttribute('aria-label') || '') : '',
+        src.split('?')[0]].join(' ').toLowerCase();
+      let score = 0;
+      if (/avatar/.test(hay)) score += 100;
+      if (/profile|profil|photo|picture/.test(hay)) score += 70;
+      if (/user|account|akun|pengguna/.test(hay)) score += 50;
+      if (img.closest && img.closest('header, nav, aside, [role="banner"], [role="navigation"]')) score += 40;
+      if (rect.width >= 20 && rect.width <= 128) score += 30;
+      if (ratio >= 0.8 && ratio <= 1.25) score += 20;
+      if (/logo|brand|emoji|sprite|badge/.test(hay)) score -= 70;
+      if (/\bicon\b|favicon/.test(hay)) score -= 40;
+      if (img.closest && img.closest('main, article, [role="main"]')
+          && !/avatar|profile/.test(hay)) score -= 30;
+      return score >= 50 ? { url: src, score } : null;
+    };
+
+    const collectDomCandidates = () => {
+      const seen = new Set();
+      const out = [];
+      const add = (candidate) => {
+        if (candidate && !seen.has(candidate.url)) {
+          seen.add(candidate.url);
+          out.push(candidate);
+        }
+      };
+      // Tingkat 1: selector avatar/profil eksplisit (murah di DOM besar).
+      try {
+        document.querySelectorAll(
+          'img[class*="avatar" i], img[alt*="avatar" i], img[src*="avatar" i],'
+          + '[class*="avatar" i] img, [data-testid*="avatar" i] img,'
+          + 'img[class*="profile" i], img[alt*="profile" i], [class*="profile" i] img,'
+          + 'button[aria-label*="profile" i] img, button[aria-label*="account" i] img',
+        ).forEach((img) => add(scoreImg(img)));
+      } catch (e) { /* diam */ }
+      // Avatar berupa background-image di div (bukan <img>).
+      try {
+        let checked = 0;
+        document.querySelectorAll('[class*="avatar" i], [data-testid*="avatar" i]')
+          .forEach((el) => {
+            if (el.tagName === 'IMG' || checked >= 40) return;
+            checked += 1;
+            try {
+              const rect = el.getBoundingClientRect();
+              if (rect.width < 20 || rect.width > 400) return;
+              const bg = window.getComputedStyle(el).backgroundImage || '';
+              const hit = bg.match(/url\(["']?([^"')]+)["']?\)/);
+              const url = hit && resolveUrl(hit[1]);
+              if (url && /^(https?:|data:image\/)/i.test(url)) {
+                add({ url, score: 110 });
+              }
+            } catch (e) { /* diam */ }
+          });
+      } catch (e) { /* diam */ }
+      // Tingkat 2: pindai semua <img> hanya kalau belum ada kandidat
+      // meyakinkan (mis. avatar Muse di header tanpa kata "avatar").
+      if (!out.some((c) => c.score >= 100)) {
+        try {
+          document.querySelectorAll('img').forEach((img) => add(scoreImg(img)));
+        } catch (e) { /* diam */ }
+      }
+      out.sort((a, b) => b.score - a.score);
+      return out.slice(0, 3);
+    };
+
+    const metaImage = () => {
+      try {
+        const meta = document.querySelector(
+          'meta[property="og:image"], meta[name="twitter:image"],'
+          + 'meta[property="twitter:image"]');
+        const content = meta && meta.getAttribute('content');
+        return content ? resolveUrl(content) : null;
+      } catch (e) { return null; }
+    };
+    const faviconImage = () => {
+      try {
+        const links = Array.from(document.querySelectorAll(
+          'link[rel~="icon"], link[rel="apple-touch-icon"],'
+          + 'link[rel="apple-touch-icon-precomposed"]'));
+        const scored = links.map((link) => {
+          const sizes = (link.getAttribute('sizes') || '')
+            .match(/(\d+)x(\d+)/g) || [];
+          const size = sizes.reduce(
+            (max, s) => Math.max(max, parseInt(s, 10) || 0), 0);
+          const apple = /apple-touch-icon/.test(link.getAttribute('rel') || '');
+          return { url: resolveUrl(link.getAttribute('href') || ''), size, apple };
+        }).filter((item) => item.url);
+        scored.sort((a, b) => (b.apple - a.apple) || (b.size - a.size));
+        return scored.length ? scored[0].url : null;
+      } catch (e) { return null; }
+    };
+
+    const rejectError = (message) => {
+      const error = new Error(message);
+      error.avatarReject = true;
+      return error;
+    };
+    const loadImage = (src, crossOrigin) => new Promise((resolve, reject) => {
+      const img = new Image();
+      if (crossOrigin) img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('gambar tidak termuat'));
+      img.src = src;
+    });
+    // Potong tengah persegi, maks 256px, WebP (JPEG latar putih kalau
+    // WebP tidak didukung), data URL tidak boleh lewat 512 KiB.
+    const drawAvatar = (img, minRatio, maxRatio) => {
+      const nw = img.naturalWidth || 0;
+      const nh = img.naturalHeight || 0;
+      if (!nw || !nh || Math.min(nw, nh) < 16) throw rejectError('terlalu kecil');
+      const ratio = nw / nh;
+      if (ratio < minRatio || ratio > maxRatio) throw rejectError('bukan persegi');
+      const side = Math.min(nw, nh);
+      const sizes = [...new Set([Math.min(256, side), 192, 128])];
+      for (const size of sizes) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, (nw - side) / 2, (nh - side) / 2, side, side,
+          0, 0, size, size);
+        let dataUrl = canvas.toDataURL('image/webp', 0.85);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        }
+        if (dataUrl.length <= 512 * 1024) return dataUrl;
+      }
+      throw rejectError('terlalu besar');
+    };
+    // Ambil gambar dalam sesi halaman ini: same-origin memakai sesi
+    // (avatar sendiri memang butuh login), cross-origin TANPA cookie.
+    const convertToAvatar = async (url, minRatio, maxRatio, force) => {
+      if (url.startsWith('data:')) {
+        return drawAvatar(await loadImage(url, false), minRatio, maxRatio);
+      }
+      let sameOrigin = false;
+      try { sameOrigin = new URL(url).origin === location.origin; } catch (e) { /* diam */ }
+      try {
+        const response = await fetch(url, {
+          credentials: sameOrigin ? 'include' : 'omit',
+          cache: force ? 'no-cache' : 'default',
+          headers: { accept: 'image/png,image/jpeg,image/webp,image/*' },
+        });
+        if (!response.ok) throw new Error('http ' + response.status);
+        const blob = await response.blob();
+        if (blob.size > 5 * 1024 * 1024) throw rejectError('sumber terlalu besar');
+        if (blob.type && !blob.type.startsWith('image/')) {
+          throw rejectError('bukan gambar');
+        }
+        const objectUrl = URL.createObjectURL(blob);
+        try {
+          return drawAvatar(await loadImage(objectUrl, false), minRatio, maxRatio);
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      } catch (error) {
+        if (error && error.avatarReject) throw error;
+        // Fetch terhalang CORS: <img crossorigin> kadang tetap diberi
+        // ACAO. Kalau canvas tetap ter-taint, toDataURL melempar dan
+        // pemanggil jatuh ke kirim-URL.
+        const img = await loadImage(url, true);
+        return drawAvatar(img, minRatio, maxRatio);
+      }
+    };
+
+    let lastSentHash = '';
+    let lastCandidateKey = '';
+    let lastUrlFallback = { url: '', at: 0 };
+    const sendAvatarData = (dataUrl, source) => {
+      const hash = fnv1a64(dataUrl);
+      if (hash === lastSentHash) return;
+      lastSentHash = hash;
+      const total = Math.ceil(dataUrl.length / 6000);
+      for (let seq = 0; seq < total; seq += 1) {
+        signal(AVATAR, {
+          kind: 'chunk', id: hash, seq, total, source,
+          data: dataUrl.slice(seq * 6000, (seq + 1) * 6000),
+        });
+      }
+    };
+    const sendAvatarUrl = (url, source) => {
+      const localHttp = location.hostname === 'localhost'
+        || location.hostname === '127.0.0.1';
+      if (!/^https:/i.test(url) && !(localHttp && /^http:/i.test(url))) return;
+      const now = Date.now();
+      if (lastUrlFallback.url === url && now - lastUrlFallback.at < 600000) return;
+      lastUrlFallback = { url, at: now };
+      signal(AVATAR, { kind: 'url', url, hash: fnv1a64(url), source });
+    };
+
+    let avatarBusy = false;
+    const checkAvatar = async (force) => {
+      if (avatarBusy || !avatarHostMatches()) return;
+      avatarBusy = true;
+      try {
+        const dom = collectDomCandidates();
+        let og = dom.length ? null : metaImage();
+        let favicon = dom.length ? null : faviconImage();
+        const key = dom.length
+          ? dom.map((c) => c.url).join('|')
+          : (og || '') + '|' + (favicon || '');
+        if (!key.replace(/\|/g, '')) return;
+        if (!force && key === lastCandidateKey) return;
+        lastCandidateKey = key;
+        let corsBlocked = null;
+        for (const candidate of dom) {
+          try {
+            const dataUrl = await convertToAvatar(candidate.url, 0.5, 2, force);
+            sendAvatarData(dataUrl, 'dom');
+            return;
+          } catch (error) {
+            if (error && error.avatarReject) continue;
+            corsBlocked = candidate;
+            break;
+          }
+        }
+        if (corsBlocked) {
+          sendAvatarUrl(corsBlocked.url, 'dom');
+          return;
+        }
+        // Tanpa avatar DOM yang lolos: og:image (wajib nyaris persegi,
+        // banner generik ditolak), lalu favicon.
+        if (!og) og = metaImage();
+        if (!favicon) favicon = faviconImage();
+        if (og) {
+          try {
+            sendAvatarData(await convertToAvatar(og, 0.6, 1.67, force), 'og');
+            return;
+          } catch (error) {
+            if (!(error && error.avatarReject)) {
+              sendAvatarUrl(og, 'og');
+              return;
+            }
+          }
+        }
+        if (favicon) {
+          try {
+            sendAvatarData(
+              await convertToAvatar(favicon, 0.25, 4, force), 'favicon');
+          } catch (error) {
+            if (!(error && error.avatarReject)) sendAvatarUrl(favicon, 'favicon');
+          }
+        }
+      } catch (e) { /* diam: avatar gagal tidak boleh mengganggu halaman */ } finally {
+        avatarBusy = false;
+      }
+    };
+
+    // Awal (SPA merender belakangan), perubahan DOM (throttle 10 dtk),
+    // poll 30 dtk, dan revalidasi paksa tiap 5 menit untuk avatar yang
+    // isinya berubah di URL yang sama (hash dedupe menahan kirim ulang).
+    [800, 2500, 6000, 15000].forEach((delay) => {
+      setTimeout(() => checkAvatar(false), delay);
+    });
+    let avatarTimer = null;
+    const scheduleAvatarCheck = (delay) => {
+      if (avatarTimer) return;
+      avatarTimer = setTimeout(() => {
+        avatarTimer = null;
+        checkAvatar(false);
+      }, delay);
+    };
+    const observeAvatar = () => {
+      if (!document.body) return;
+      try {
+        new MutationObserver(() => scheduleAvatarCheck(10000))
+          .observe(document.body, {
+            childList: true, subtree: true,
+            attributes: true, attributeFilter: ['src', 'class'],
+          });
+      } catch (e) { /* diam */ }
+    };
+    if (document.body) observeAvatar();
+    else document.addEventListener('DOMContentLoaded', observeAvatar);
+    let lastForceAt = Date.now();
+    setInterval(() => {
+      const force = Date.now() - lastForceAt >= 300000;
+      if (force) lastForceAt = Date.now();
+      checkAvatar(force);
+    }, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) scheduleAvatarCheck(1000);
+    });
+  }
 
   // Shortcut app: Ctrl+1..9 tab, Ctrl+, Pengaturan, Ctrl +/-/0 zoom.
   window.addEventListener('keydown', (event) => {

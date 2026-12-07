@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.4.0";
+pub const VERSION: &str = "4.5.0";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -324,6 +324,432 @@ pub fn sanitize_account_avatars(
                 .map(|clean| (id.clone(), clean))
         })
         .collect()
+}
+
+// --- Avatar otomatis ----------------------------------------------------
+//
+// Avatar terdeteksi dari halaman agent itu sendiri oleh init.js
+// (elemen avatar/profil di DOM, og:image, favicon), dikecilkan di
+// halaman jadi persegi maks 256px, lalu dikirim ke app lewat jembatan
+// sinyal judul yang sama dengan notifikasi, terpotong-potong (chunk)
+// supaya satu judul tidak membawa data URL utuh. Kalau canvas halaman
+// ter-taint CORS, halaman mengirim URL gambarnya saja dan app
+// mengambilnya TANPA cookie/token sesi (fetch polos, validasi ketat
+// di bawah). URL sumber tidak pernah disimpan — bisa berisi token
+// tanda tangan CDN — hanya hash-nya untuk dedupe. Avatar otomatis
+// tersimpan terpisah dari avatar manual: manual selalu menang, hapus
+// manual kembali ke otomatis, tanpa keduanya ikon merek tampil.
+
+pub const AVATAR_PREFIX: &str = "__BYWAN_AVATAR__";
+/// Batas byte gambar hasil fetch URL fallback. Lebih kecil dari batas
+/// data URL karena base64 menggelembung ~4/3: 384 KiB mentah menjadi
+/// data URL di bawah MAX_AVATAR_DATA_URL_LEN (512 KiB).
+pub const MAX_AUTO_AVATAR_FETCH_BYTES: usize = 384 * 1024;
+/// Dimensi maks gambar fetch fallback (tidak bisa dikecilkan tanpa
+/// decoder gambar di Rust; jalur canvas halaman selalu maks 256px).
+pub const MAX_AUTO_AVATAR_DIMENSION: u32 = 1024;
+pub const MAX_AVATAR_CHUNKS: usize = 128;
+pub const MAX_AVATAR_CHUNK_LEN: usize = 8192;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AutoAvatarRecord {
+    pub data_url: String,
+    /// Hash dedupe: FNV-1a data URL (jalur chunk) atau URL sumber
+    /// (jalur fetch). Bukan untuk keamanan, hanya "sudah sama belum".
+    pub hash: String,
+    /// dom | og | favicon (asal deteksi di halaman).
+    pub source: String,
+}
+
+pub fn sanitize_avatar_source(value: &str) -> String {
+    match value {
+        "dom" | "og" | "favicon" => value.to_string(),
+        _ => "dom".into(),
+    }
+}
+
+/// Avatar otomatis valid saja, untuk id yang masih ada di roster.
+/// State lama tanpa field ini menghasilkan map kosong.
+pub fn sanitize_auto_avatars(
+    value: &std::collections::HashMap<String, AutoAvatarRecord>,
+    valid_ids: &[String],
+) -> std::collections::HashMap<String, AutoAvatarRecord> {
+    value
+        .iter()
+        .filter(|(id, _)| valid_ids.contains(id))
+        .filter_map(|(id, record)| {
+            let data_url = validate_avatar_data_url(&record.data_url).ok()?;
+            let hash = record.hash.trim();
+            if hash.is_empty()
+                || hash.len() > 64
+                || !hash.chars().all(|c| c.is_ascii_alphanumeric())
+            {
+                return None;
+            }
+            Some((
+                id.clone(),
+                AutoAvatarRecord {
+                    data_url,
+                    hash: hash.to_string(),
+                    source: sanitize_avatar_source(&record.source),
+                },
+            ))
+        })
+        .collect()
+}
+
+/// Avatar yang tampil: unggahan manual selalu menimpa hasil deteksi
+/// otomatis; tanpa manual, otomatis yang tampil; tanpa keduanya
+/// None (ikon merek / ikon tombol bawaan).
+pub fn effective_avatar(
+    manual: Option<&String>,
+    auto: Option<&AutoAvatarRecord>,
+) -> Option<String> {
+    manual.cloned().or_else(|| auto.map(|r| r.data_url.clone()))
+}
+
+/// FNV-1a 64-bit sebagai hex 16 digit. Harus sama persis dengan
+/// implementasi BigInt di init.js (id chunk + dedupe dua sisi).
+pub fn fnv1a64_hex(value: &str) -> String {
+    let mut hash: u64 = 14695981039346656037;
+    for byte in value.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(1099511628211);
+    }
+    format!("{hash:016x}")
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AvatarSignal {
+    /// Potongan data URL hasil kecilkan canvas halaman.
+    Chunk {
+        id: String,
+        seq: usize,
+        total: usize,
+        source: String,
+        data: String,
+    },
+    /// URL gambar yang tidak bisa dikonversi di halaman (CORS);
+    /// app mengambilnya tanpa cookie, dengan validasi ketat.
+    Url {
+        url: String,
+        hash: String,
+        source: String,
+    },
+}
+
+pub fn parse_avatar_message(message: &str) -> Option<AvatarSignal> {
+    let json = message.strip_prefix(AVATAR_PREFIX)?;
+    let raw: serde_json::Value = serde_json::from_str(json).ok()?;
+    let source = sanitize_avatar_source(raw.get("source").and_then(|v| v.as_str()).unwrap_or(""));
+    match raw.get("kind")?.as_str()? {
+        "chunk" => {
+            let id = raw.get("id")?.as_str()?;
+            if id.len() != 16 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+                return None;
+            }
+            let total = raw.get("total")?.as_u64()? as usize;
+            let seq = raw.get("seq")?.as_u64()? as usize;
+            let data = raw.get("data")?.as_str()?;
+            if total == 0
+                || total > MAX_AVATAR_CHUNKS
+                || seq >= total
+                || data.is_empty()
+                || data.len() > MAX_AVATAR_CHUNK_LEN
+            {
+                return None;
+            }
+            Some(AvatarSignal::Chunk {
+                id: id.to_string(),
+                seq,
+                total,
+                source,
+                data: data.to_string(),
+            })
+        }
+        "url" => {
+            let url = raw.get("url")?.as_str()?;
+            let hash = raw.get("hash")?.as_str()?;
+            if url.is_empty()
+                || url.len() > 2048
+                || hash.len() != 16
+                || !hash.chars().all(|c| c.is_ascii_hexdigit())
+                || fnv1a64_hex(url) != hash
+            {
+                return None;
+            }
+            Some(AvatarSignal::Url {
+                url: url.to_string(),
+                hash: hash.to_string(),
+                source,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Perakit chunk data URL per agent. Chunk boleh datang tidak urut
+/// atau dobel; lengkap -> data URL utuh dikembalikan sekali.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AvatarChunkAssembler {
+    id: String,
+    total: usize,
+    parts: Vec<Option<String>>,
+    received: usize,
+}
+
+impl AvatarChunkAssembler {
+    pub fn new(id: String, total: usize) -> Self {
+        Self {
+            id,
+            total,
+            parts: vec![None; total],
+            received: 0,
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn total(&self) -> usize {
+        self.total
+    }
+
+    pub fn push(&mut self, seq: usize, data: String) -> Option<String> {
+        if seq >= self.total {
+            return None;
+        }
+        if self.parts[seq].is_none() {
+            self.received += 1;
+        }
+        self.parts[seq] = Some(data);
+        if self.received < self.total {
+            return None;
+        }
+        let mut full = String::new();
+        for part in &self.parts {
+            full.push_str(part.as_deref()?);
+        }
+        Some(full)
+    }
+}
+
+pub fn host_of(url: &str) -> Option<String> {
+    url::Url::parse(url).ok().and_then(|u| {
+        u.host_str()
+            .map(|h| h.trim_start_matches("www.").to_ascii_lowercase())
+    })
+}
+
+/// Halaman yang boleh melaporkan avatar agent ini: host URL agent itu
+/// sendiri atau subdomain-nya (mis. muse.ai -> app.muse.ai).
+/// Navigasi ke situs lain tidak mengganti avatar agent.
+pub fn host_matches_account(page_url: &str, account_url: &str) -> bool {
+    let (Some(page), Some(account)) = (host_of(page_url), host_of(account_url)) else {
+        return false;
+    };
+    page == account || page.ends_with(&format!(".{account}"))
+}
+
+fn is_public_ip(host: &str) -> Option<bool> {
+    let ip: std::net::IpAddr = host.parse().ok()?;
+    Some(match ip {
+        std::net::IpAddr::V4(v4) => {
+            !v4.is_private()
+                && !v4.is_loopback()
+                && !v4.is_link_local()
+                && !v4.is_multicast()
+                && !v4.is_broadcast()
+                && !v4.is_documentation()
+                && !v4.is_unspecified()
+        }
+        std::net::IpAddr::V6(v6) => {
+            let seg = v6.segments();
+            !v6.is_loopback()
+                && !v6.is_unspecified()
+                && !v6.is_multicast()
+                && (seg[0] & 0xfe00) != 0xfc00 // unique local fc00::/7
+                && (seg[0] & 0xffc0) != 0xfe80 // link local fe80::/10
+        }
+    })
+}
+
+/// URL gambar fallback yang boleh diambil app: hanya https publik
+/// (http hanya untuk agent custom lokal http://localhost), tanpa
+/// kredensial di URL, port standar, host bukan alamat privat/lokal.
+/// Ini pagar SSRF: halaman agent tidak boleh menyuruh app mengambil
+/// alamat internal. Pengambilan tanpa cookie/header sesi apa pun.
+pub fn validate_auto_avatar_url(raw: &str, account_url: &str) -> Option<String> {
+    let parsed = url::Url::parse(raw.trim()).ok()?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let account_is_local_http =
+        account_url.starts_with("http://localhost") || account_url.starts_with("http://127.0.0.1");
+    if account_is_local_http && (host == "localhost" || host == "127.0.0.1") {
+        if parsed.scheme() != "http" && parsed.scheme() != "https" {
+            return None;
+        }
+        return Some(parsed.to_string());
+    }
+    if parsed.scheme() != "https" {
+        return None;
+    }
+    if let Some(port) = parsed.port() {
+        if port != 443 {
+            return None;
+        }
+    }
+    if host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+        || !host.contains('.')
+    {
+        return None;
+    }
+    if let Some(public) = is_public_ip(&host) {
+        if !public {
+            return None;
+        }
+    }
+    Some(parsed.to_string())
+}
+
+/// Kenali gambar raster dari magic bytes + baca dimensinya dari
+/// header (PNG IHDR / JPEG SOF / WebP VP8*), tanpa decoder penuh.
+/// SVG/ICO/GIF ditolak sama seperti avatar manual.
+pub fn probe_raster_image(bytes: &[u8]) -> Option<(&'static str, u32, u32)> {
+    // PNG
+    if bytes.len() >= 24
+        && bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
+        && &bytes[12..16] == b"IHDR"
+    {
+        let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+        let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+        return Some(("image/png", width, height));
+    }
+    // JPEG: jalan menyusuri marker sampai Start Of Frame.
+    if bytes.len() >= 4 && bytes.starts_with(&[0xff, 0xd8]) {
+        let mut i = 2usize;
+        while i + 4 <= bytes.len() {
+            if bytes[i] != 0xff {
+                return None;
+            }
+            let marker = bytes[i + 1];
+            if marker == 0xd9 || marker == 0xda {
+                return None; // EOI / SOS sebelum SOF: tidak terbaca
+            }
+            if marker == 0x01 || (0xd0..=0xd8).contains(&marker) {
+                i += 2;
+                continue;
+            }
+            let len = usize::from(u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]));
+            let is_sof = matches!(
+                marker,
+                0xc0 | 0xc1
+                    | 0xc2
+                    | 0xc3
+                    | 0xc5
+                    | 0xc6
+                    | 0xc7
+                    | 0xc9
+                    | 0xca
+                    | 0xcb
+                    | 0xcd
+                    | 0xce
+                    | 0xcf
+            );
+            if is_sof {
+                // Cukup byte header SOF-nya; sisa segmen tidak perlu ada.
+                if len < 7 || i + 9 > bytes.len() {
+                    return None;
+                }
+                let height = u32::from(u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]));
+                let width = u32::from(u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]));
+                return Some(("image/jpeg", width, height));
+            }
+            if len < 2 || i + 2 + len > bytes.len() {
+                return None;
+            }
+            i += 2 + len;
+        }
+        return None;
+    }
+    // WebP
+    if bytes.len() >= 30 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        let le24 = |at: usize| -> u32 {
+            u32::from(bytes[at])
+                | (u32::from(bytes[at + 1]) << 8)
+                | (u32::from(bytes[at + 2]) << 16)
+        };
+        return match &bytes[12..16] {
+            b"VP8X" => Some(("image/webp", le24(24) + 1, le24(27) + 1)),
+            b"VP8L" if bytes[20] == 0x2f => {
+                let bits = u32::from_le_bytes(bytes[21..25].try_into().ok()?);
+                Some((
+                    "image/webp",
+                    (bits & 0x3fff) + 1,
+                    ((bits >> 14) & 0x3fff) + 1,
+                ))
+            }
+            b"VP8 " if &bytes[23..26] == [0x9d, 0x01, 0x2a] => {
+                let width = u32::from(u16::from_le_bytes([bytes[26], bytes[27]])) & 0x3fff;
+                let height = u32::from(u16::from_le_bytes([bytes[28], bytes[29]])) & 0x3fff;
+                Some(("image/webp", width, height))
+            }
+            _ => None,
+        };
+    }
+    None
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            u32::from(chunk[0]),
+            u32::from(*chunk.get(1).unwrap_or(&0)),
+            u32::from(*chunk.get(2).unwrap_or(&0)),
+        ];
+        let n = (b[0] << 16) | (b[1] << 8) | b[2];
+        out.push(TABLE[(n >> 18) as usize & 63] as char);
+        out.push(TABLE[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+/// Gambar hasil fetch fallback -> data URL tersimpan, dengan batas
+/// yang sama seperti avatar manual: png/jpeg/webp saja, data URL
+/// maks 512 KiB, dimensi wajar (bom dekompresi ditolak di header).
+pub fn fetched_avatar_data_url(bytes: &[u8]) -> Result<String, String> {
+    if bytes.is_empty() || bytes.len() > MAX_AUTO_AVATAR_FETCH_BYTES {
+        return Err("Gambar avatar terlalu besar.".into());
+    }
+    let (mime, width, height) = probe_raster_image(bytes)
+        .ok_or_else(|| "Avatar harus gambar PNG, JPEG, atau WebP.".to_string())?;
+    if width == 0
+        || height == 0
+        || width > MAX_AUTO_AVATAR_DIMENSION
+        || height > MAX_AUTO_AVATAR_DIMENSION
+    {
+        return Err("Dimensi gambar avatar tidak wajar.".into());
+    }
+    validate_avatar_data_url(&format!("data:{mime};base64,{}", base64_encode(bytes)))
 }
 
 // --- Agent custom -------------------------------------------------------
@@ -1138,15 +1564,15 @@ mod tests {
         assert_eq!(INSTALL_DIR_SUFFIX, "Programs\\Bywan Agent");
         assert_eq!(EXE_NAME, "Bywan Agent.exe");
         let data = serde_json::json!({
-            "version": "4.4.0",
-            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.4.0/BywanAgent-Setup-4.4.0.exe",
+            "version": "4.5.0",
+            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.5.0/BywanAgent-Setup-4.5.0.exe",
             "sha256": "a".repeat(64),
             "notes": "Versi ringan Tauri"
         });
         let manifest = parse_manifest(&data).unwrap();
         assert_eq!(compare_versions(&manifest.version, "3.9.0"), Some(1));
         assert!(parse_manifest(&serde_json::json!({
-            "version": "4.4.0", "zip_url": "https://x/y.zip",
+            "version": "4.5.0", "zip_url": "https://x/y.zip",
             "sha256": "a".repeat(64)
         }))
         .is_none());
@@ -1285,6 +1711,177 @@ mod tests {
             sanitize_account_avatars(&std::collections::HashMap::new(), &["muse".into()])
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn avatar_otomatis_manual_menang_dan_sanitasi() {
+        let manual = "data:image/png;base64,iVBORw0=".to_string();
+        let auto = AutoAvatarRecord {
+            data_url: "data:image/webp;base64,UklGRg==".into(),
+            hash: fnv1a64_hex("data:image/webp;base64,UklGRg=="),
+            source: "dom".into(),
+        };
+        // Manual menimpa otomatis; hapus manual -> otomatis tampil;
+        // tanpa keduanya -> None (ikon merek).
+        assert_eq!(
+            effective_avatar(Some(&manual), Some(&auto)).as_deref(),
+            Some(manual.as_str())
+        );
+        assert_eq!(
+            effective_avatar(None, Some(&auto)).as_deref(),
+            Some(auto.data_url.as_str())
+        );
+        assert_eq!(effective_avatar(None, None), None);
+        // Sanitasi: id asing, data URL invalid, hash kotor dibuang;
+        // source asing dinormalkan.
+        let mut stored = std::collections::HashMap::new();
+        stored.insert("muse".to_string(), auto.clone());
+        stored.insert("hantu".to_string(), auto.clone());
+        stored.insert(
+            "claude".to_string(),
+            AutoAvatarRecord {
+                data_url: "https://contoh.ai/a.png".into(),
+                hash: "abc".into(),
+                source: "dom".into(),
+            },
+        );
+        stored.insert(
+            "gemini".to_string(),
+            AutoAvatarRecord {
+                source: "aneh".into(),
+                ..auto.clone()
+            },
+        );
+        let clean =
+            sanitize_auto_avatars(&stored, &["muse".into(), "claude".into(), "gemini".into()]);
+        assert_eq!(clean.len(), 2);
+        assert_eq!(clean["gemini"].source, "dom");
+        assert!(
+            sanitize_auto_avatars(&std::collections::HashMap::new(), &["muse".into()]).is_empty()
+        );
+        // FNV-1a harus sama dengan init.js (vektor dikenal).
+        assert_eq!(fnv1a64_hex(""), "cbf29ce484222325");
+        assert_eq!(fnv1a64_hex("a"), "af63dc4c8601ec8c");
+    }
+
+    #[test]
+    fn sinyal_avatar_chunk_dan_url() {
+        let expected = "data:image/webp;base64,UklGRg==";
+        let id = fnv1a64_hex(expected);
+        let (a, b) = expected.split_at(10);
+        let msg = |seq: usize, part: &str| {
+            format!(
+                "__BYWAN_AVATAR__{{\"kind\":\"chunk\",\"id\":\"{id}\",\"seq\":{seq},\"total\":2,\"source\":\"dom\",\"data\":\"{part}\"}}"
+            )
+        };
+        let mut assembler = AvatarChunkAssembler::new(id.clone(), 2);
+        // Tidak urut + dobel tetap terakit utuh.
+        for message in [msg(1, b), msg(1, b), msg(0, a)] {
+            match parse_avatar_message(&message) {
+                Some(AvatarSignal::Chunk { seq, data, .. }) => {
+                    if let Some(full) = assembler.push(seq, data) {
+                        assert_eq!(full, expected);
+                    }
+                }
+                other => panic!("sinyal chunk tidak terbaca: {other:?}"),
+            }
+        }
+        // Chunk di luar batas / id kotor ditolak.
+        assert!(parse_avatar_message(&msg(2, a)).is_none());
+        assert!(parse_avatar_message(
+            "__BYWAN_AVATAR__{\"kind\":\"chunk\",\"id\":\"xyz\",\"seq\":0,\"total\":1,\"data\":\"a\"}"
+        )
+        .is_none());
+        assert!(parse_avatar_message("judul biasa").is_none());
+        // URL fallback: hash harus cocok dengan URL-nya.
+        let url = "https://cdn.contoh.ai/avatar.png?sig=rahasia";
+        let ok = format!(
+            "__BYWAN_AVATAR__{{\"kind\":\"url\",\"url\":\"{url}\",\"hash\":\"{}\",\"source\":\"favicon\"}}",
+            fnv1a64_hex(url)
+        );
+        assert!(matches!(
+            parse_avatar_message(&ok),
+            Some(AvatarSignal::Url { source, .. }) if source == "favicon"
+        ));
+        let bad = format!(
+            "__BYWAN_AVATAR__{{\"kind\":\"url\",\"url\":\"{url}\",\"hash\":\"{}\"}}",
+            fnv1a64_hex("lain")
+        );
+        assert!(parse_avatar_message(&bad).is_none());
+    }
+
+    #[test]
+    fn avatar_url_fallback_pagar_ssrf_dan_host_agent() {
+        let account = "https://muse.ai";
+        assert!(validate_auto_avatar_url("https://cdn.contoh.ai/a.png", account).is_some());
+        assert!(validate_auto_avatar_url("https://8.8.8.8/a.png", account).is_some());
+        // http, kredensial, port aneh, host lokal/privat ditolak.
+        for bad in [
+            "http://cdn.contoh.ai/a.png",
+            "https://user:pass@cdn.contoh.ai/a.png",
+            "https://cdn.contoh.ai:8443/a.png",
+            "https://localhost/a.png",
+            "https://app.local/a.png",
+            "https://intranet/a.png",
+            "https://127.0.0.1/a.png",
+            "https://10.0.0.5/a.png",
+            "https://192.168.1.1/a.png",
+            "https://169.254.169.254/latest/meta-data",
+            "https://[::1]/a.png",
+            "https://[fd00::1]/a.png",
+            "javascript:alert(1)",
+        ] {
+            assert!(
+                validate_auto_avatar_url(bad, account).is_none(),
+                "harusnya ditolak: {bad}"
+            );
+        }
+        // Agent custom lokal boleh mengambil dari localhost-nya sendiri.
+        assert!(validate_auto_avatar_url(
+            "http://localhost:3000/avatar.png",
+            "http://localhost:3000"
+        )
+        .is_some());
+        // Host halaman: agent sendiri + subdomain saja.
+        assert!(host_matches_account("https://muse.ai/chat", account));
+        assert!(host_matches_account("https://app.muse.ai/chat", account));
+        assert!(host_matches_account("https://www.muse.ai/", account));
+        assert!(!host_matches_account("https://contoh.ai/", account));
+        assert!(!host_matches_account("https://muse.ai.contoh.ai/", account));
+        assert!(!host_matches_account("about:blank", account));
+    }
+
+    #[test]
+    fn avatar_fetch_validasi_magic_dimensi_ukuran() {
+        // PNG 256x256 (header saja cukup untuk probe).
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&256u32.to_be_bytes());
+        png.extend_from_slice(&256u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        let data_url = fetched_avatar_data_url(&png).unwrap();
+        assert!(data_url.starts_with("data:image/png;base64,iVBOR"));
+        // Dimensi bom dekompresi ditolak dari header.
+        let mut huge = png.clone();
+        huge[16..20].copy_from_slice(&10000u32.to_be_bytes());
+        assert!(fetched_avatar_data_url(&huge).is_err());
+        // SVG/GIF/HTML bukan raster yang diterima.
+        assert!(fetched_avatar_data_url(b"<svg xmlns='x'></svg>").is_err());
+        assert!(fetched_avatar_data_url(b"GIF89a....").is_err());
+        assert!(fetched_avatar_data_url(&[]).is_err());
+        let big = vec![0u8; MAX_AUTO_AVATAR_FETCH_BYTES + 1];
+        assert!(fetched_avatar_data_url(&big).is_err());
+        // JPEG SOF0 128x64 dan WebP VP8X 200x200 terbaca dimensinya.
+        let jpeg = [
+            0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00,
+            0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x40, 0x00,
+            0x80, 0x03,
+        ];
+        assert_eq!(probe_raster_image(&jpeg), Some(("image/jpeg", 128, 64)));
+        let mut webp = b"RIFF\x1a\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00".to_vec();
+        webp.extend_from_slice(&[199, 0, 0, 199, 0, 0]);
+        assert_eq!(probe_raster_image(&webp), Some(("image/webp", 200, 200)));
     }
 
     #[test]
