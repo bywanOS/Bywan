@@ -57,61 +57,101 @@ jobs:
         run: |
           $installer = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $installer) { throw "Installer NSIS tidak ketemu" }
-          Copy-Item $installer.FullName "BywanAgent-Setup-4.8.6.exe"
-          $sizeMb = [math]::Round((Get-Item "BywanAgent-Setup-4.8.6.exe").Length / 1MB, 2)
+          Copy-Item $installer.FullName "BywanAgent-Setup-4.8.5.exe"
+          $sizeMb = [math]::Round((Get-Item "BywanAgent-Setup-4.8.5.exe").Length / 1MB, 2)
           Write-Host "Ukuran installer: $sizeMb MB"
-          if ((Get-Item "BywanAgent-Setup-4.8.6.exe").Length -ge 20MB) {
+          if ((Get-Item "BywanAgent-Setup-4.8.5.exe").Length -ge 20MB) {
             throw "Installer $sizeMb MB, target di bawah 20 MB"
           }
-          $sha = (Get-FileHash "BywanAgent-Setup-4.8.6.exe" -Algorithm SHA256).Hash.ToLower()
+          $sha = (Get-FileHash "BywanAgent-Setup-4.8.5.exe" -Algorithm SHA256).Hash.ToLower()
           Write-Host "SHA256 installer: $sha"
-          $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.8.6.exe.sha256"
+          $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.8.5.exe.sha256"
 
       # RP-39 Receipts, Please: screenshot harus render build asli,
-      # bukan replika. Jalankan exe hasil build, tangkap jendelanya,
-      # upload sebagai artifact buat ACC manusia sebelum publish.
-      - name: Screenshot build asli (RP-39)
+      # bukan replika, dan yang ditampilkan pop-out daftar agent,
+      # bukan UI utama. Mode --screenshot-popout membuka overlay
+      # yang sama seperti klik tombol melayang; CI menangkap rect
+      # jendela pop-out itu saja. Kalau pop-out tidak muncul, step
+      # gagal terang-terangan, tidak diam-diam fallback ke UI utama.
+      - name: Screenshot pop-out build asli (RP-39)
         timeout-minutes: 3
         shell: pwsh
+        env:
+          BYWAN_SCREENSHOT_POPOUT: "1"
         run: |
           $exe = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/*.exe" |
             Where-Object { $_.Name -notmatch 'setup|uninstall' } | Select-Object -First 1
           if (-not $exe) { throw "Exe build tidak ketemu buat screenshot" }
-          Write-Host "Screenshot dari exe asli: $($exe.FullName)"
-          $proc = Start-Process $exe.FullName -PassThru
+          Write-Host "Screenshot pop-out dari exe asli: $($exe.FullName)"
+          $proc = Start-Process $exe.FullName -ArgumentList "--screenshot-popout" -PassThru
           try {
-            # Tunggu jendela utama muncul (maks 30 detik).
-            $deadline = (Get-Date).AddSeconds(30)
-            do {
-              Start-Sleep -Milliseconds 500
-              $proc.Refresh()
-            } while ($proc.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline -and -not $proc.HasExited)
-            if ($proc.HasExited) { throw "App keluar sebelum jendela muncul (exit $($proc.ExitCode))" }
-            if ($proc.MainWindowHandle -eq 0) { throw "Jendela utama tidak muncul dalam 30 detik" }
-            Start-Sleep -Seconds 5  # beri WebView waktu render
             Add-Type -AssemblyName System.Drawing
             Add-Type @"
           using System;
           using System.Runtime.InteropServices;
-          public class WinRect {
-            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
-            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+          using System.Text;
+          public class PopoutWindow {
+            public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
             public struct RECT { public int Left, Top, Right, Bottom; }
+            public static IntPtr Find(uint processId, string title) {
+              IntPtr found = IntPtr.Zero;
+              EnumWindows((hWnd, lParam) => {
+                uint owner;
+                GetWindowThreadProcessId(hWnd, out owner);
+                if (owner != processId || !IsWindowVisible(hWnd)) return true;
+                var text = new StringBuilder(256);
+                GetWindowText(hWnd, text, text.Capacity);
+                if (text.ToString() == title) { found = hWnd; return false; }
+                return true;
+              }, IntPtr.Zero);
+              return found;
+            }
           }
           "@
-            [WinRect]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
+            # Tunggu jendela pop-out daftar agent muncul (maks 30 detik).
+            # Judul khusus mode screenshot membedakannya dari jendela
+            # utama/tombol/pop-out notifikasi yang judulnya sama.
+            $deadline = (Get-Date).AddSeconds(30)
+            $popout = [IntPtr]::Zero
+            do {
+              if ($proc.HasExited) { throw "App keluar sebelum pop-out muncul (exit $($proc.ExitCode))" }
+              $popout = [PopoutWindow]::Find([uint32]$proc.Id, "Bywan Agent Popout Screenshot")
+              if ($popout -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
+            } while ($popout -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+            if ($popout -eq [IntPtr]::Zero) {
+              throw "Pop-out daftar agent tidak muncul dalam 30 detik; screenshot UI utama tidak dipakai sebagai pengganti"
+            }
+            Start-Sleep -Seconds 2  # beri overlay waktu render daftar agent
+            # Fokuskan pop-out-nya saja. Memfokuskan jendela utama akan
+            # mem-blur overlay dan menutupnya sebelum sempat ditangkap.
+            [PopoutWindow]::SetForegroundWindow($popout) | Out-Null
             Start-Sleep -Milliseconds 800
-            $rect = New-Object WinRect+RECT
-            if (-not [WinRect]::GetWindowRect($proc.MainWindowHandle, [ref]$rect)) {
-              throw "GetWindowRect gagal"
+            if (-not [PopoutWindow]::IsWindowVisible($popout)) {
+              throw "Pop-out tertutup sebelum screenshot diambil"
+            }
+            $rect = New-Object PopoutWindow+RECT
+            if (-not [PopoutWindow]::GetWindowRect($popout, [ref]$rect)) {
+              throw "GetWindowRect pop-out gagal"
             }
             $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
-            if ($w -lt 200 -or $h -lt 200) { throw "Jendela terlalu kecil buat screenshot: ${w}x${h}" }
+            # Bentuk pop-out daftar agent: panel sempit-tinggi
+            # (360x744 logis). Ini penjaga supaya yang tertangkap
+            # bukan jendela utama yang lebar.
+            if ($w -lt 240 -or $h -lt 480 -or ($w / $h) -lt 0.35 -or ($w / $h) -gt 0.65) {
+              throw "Ukuran jendela bukan pop-out daftar agent: ${w}x${h}"
+            }
             New-Item -ItemType Directory -Force "screenshots" | Out-Null
             $bmp = New-Object System.Drawing.Bitmap($w, $h)
             $gfx = [System.Drawing.Graphics]::FromImage($bmp)
             $gfx.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmp.Size)
-            $out = Join-Path (Get-Location) "screenshots\bywan-agent-ci.png"
+            $out = Join-Path (Get-Location) "screenshots\bywan-agent-popout-ci.png"
             $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
             # Tolak screenshot kosong/seragam (desktop terkunci di runner):
             # sampel grid piksel, wajib ada variasi warna nyata.
@@ -122,9 +162,9 @@ jobs:
               }
             }
             $gfx.Dispose(); $bmp.Dispose()
-            Write-Host "Screenshot asli: $out (${w}x${h}, $($colors.Count) warna sampel)"
+            Write-Host "Screenshot pop-out asli: $out (${w}x${h}, $($colors.Count) warna sampel)"
             if ($colors.Count -lt 8) {
-              throw "Screenshot nyaris seragam ($($colors.Count) warna) - kemungkinan desktop runner kosong/terkunci, bukan render app"
+              throw "Screenshot pop-out nyaris seragam ($($colors.Count) warna) - kemungkinan desktop runner kosong/terkunci, bukan render app"
             }
           } finally {
             if (-not $proc.HasExited) {
@@ -132,12 +172,12 @@ jobs:
             }
           }
 
-      - name: Upload screenshot build asli
+      - name: Upload screenshot pop-out build asli
         timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
           name: bywan-agent-screenshot-asli
-          path: bywan-agent-tauri/screenshots/bywan-agent-ci.png
+          path: bywan-agent-tauri/screenshots/bywan-agent-popout-ci.png
           if-no-files-found: error
 
       - name: Uji silent /S mengganti Electron di folder Programs yang sama
@@ -145,7 +185,7 @@ jobs:
         shell: pwsh
         run: |
           $installDir = Join-Path $env:LOCALAPPDATA "Programs\Bywan Agent"
-          Write-Host "SHA256 installer: $((Get-FileHash '.\BywanAgent-Setup-4.8.6.exe' -Algorithm SHA256).Hash.ToLower())"
+          Write-Host "SHA256 installer: $((Get-FileHash '.\BywanAgent-Setup-4.8.5.exe' -Algorithm SHA256).Hash.ToLower())"
           function Show-InstallDiagnostics {
             Write-Host "== Diagnostik lokasi install =="
             foreach ($dir in @(
@@ -200,7 +240,7 @@ jobs:
           }
 
           # Persis cara updater Electron sekarang: spawn installer /S.
-          Invoke-SilentWithTimeout ".\BywanAgent-Setup-4.8.6.exe" 120 "Installer /S"
+          Invoke-SilentWithTimeout ".\BywanAgent-Setup-4.8.5.exe" 120 "Installer /S"
 
           # Verifikasi exe/shortcut/registry selagi app hasil relaunch
           # jalan, lalu bunuh app itu apa pun hasil verifikasinya
@@ -227,7 +267,7 @@ jobs:
 
             $uninstall = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent"
             if ($uninstall.InstallLocation -ne $installDir) { throw "InstallLocation salah: $($uninstall.InstallLocation)" }
-            if ($uninstall.DisplayVersion -ne "4.8.6") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
+            if ($uninstall.DisplayVersion -ne "4.8.5") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
             if ($uninstall.QuietUninstallString -notmatch 'uninstall\.exe" /S') { throw "QuietUninstallString salah" }
 
             # Mode diam harus menjalankan app lagi (tunggu maks 15 detik).
@@ -258,7 +298,7 @@ jobs:
         timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
-          name: BywanAgent-Setup-4.8.6
+          name: BywanAgent-Setup-4.8.5
           path: |
-            bywan-agent-tauri/BywanAgent-Setup-4.8.6.exe
-            bywan-agent-tauri/BywanAgent-Setup-4.8.6.exe.sha256
+            bywan-agent-tauri/BywanAgent-Setup-4.8.5.exe
+            bywan-agent-tauri/BywanAgent-Setup-4.8.5.exe.sha256
