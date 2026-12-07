@@ -60,7 +60,7 @@
   ; lokasi install tidak dobel sesudah pindah dari Electron.
   WriteRegStr HKCU "Software\Bywan Agent" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" "DisplayName" "Bywan Agent"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" "DisplayVersion" "4.8.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" "DisplayVersion" "4.8.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" "Publisher" "Bywan"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" "DisplayIcon" "$INSTDIR\Bywan Agent.exe"
