@@ -57,22 +57,22 @@ jobs:
         run: |
           $installer = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $installer) { throw "Installer NSIS tidak ketemu" }
-          Copy-Item $installer.FullName "BywanAgent-Setup-4.0.2.exe"
-          $sizeMb = [math]::Round((Get-Item "BywanAgent-Setup-4.0.2.exe").Length / 1MB, 2)
+          Copy-Item $installer.FullName "BywanAgent-Setup-4.1.0.exe"
+          $sizeMb = [math]::Round((Get-Item "BywanAgent-Setup-4.1.0.exe").Length / 1MB, 2)
           Write-Host "Ukuran installer: $sizeMb MB"
-          if ((Get-Item "BywanAgent-Setup-4.0.2.exe").Length -ge 20MB) {
+          if ((Get-Item "BywanAgent-Setup-4.1.0.exe").Length -ge 20MB) {
             throw "Installer $sizeMb MB, target di bawah 20 MB"
           }
-          $sha = (Get-FileHash "BywanAgent-Setup-4.0.2.exe" -Algorithm SHA256).Hash.ToLower()
+          $sha = (Get-FileHash "BywanAgent-Setup-4.1.0.exe" -Algorithm SHA256).Hash.ToLower()
           Write-Host "SHA256 installer: $sha"
-          $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.0.2.exe.sha256"
+          $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.1.0.exe.sha256"
 
       - name: Uji silent /S mengganti Electron di folder Programs yang sama
         timeout-minutes: 5
         shell: pwsh
         run: |
           $installDir = Join-Path $env:LOCALAPPDATA "Programs\Bywan Agent"
-          Write-Host "SHA256 installer: $((Get-FileHash '.\BywanAgent-Setup-4.0.2.exe' -Algorithm SHA256).Hash.ToLower())"
+          Write-Host "SHA256 installer: $((Get-FileHash '.\BywanAgent-Setup-4.1.0.exe' -Algorithm SHA256).Hash.ToLower())"
           function Show-InstallDiagnostics {
             Write-Host "== Diagnostik lokasi install =="
             foreach ($dir in @(
@@ -127,7 +127,7 @@ jobs:
           }
 
           # Persis cara updater Electron sekarang: spawn installer /S.
-          Invoke-SilentWithTimeout ".\BywanAgent-Setup-4.0.2.exe" 120 "Installer /S"
+          Invoke-SilentWithTimeout ".\BywanAgent-Setup-4.1.0.exe" 120 "Installer /S"
 
           # Verifikasi exe/shortcut/registry selagi app hasil relaunch
           # jalan, lalu bunuh app itu apa pun hasil verifikasinya
@@ -154,7 +154,7 @@ jobs:
 
             $uninstall = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent"
             if ($uninstall.InstallLocation -ne $installDir) { throw "InstallLocation salah: $($uninstall.InstallLocation)" }
-            if ($uninstall.DisplayVersion -ne "4.0.2") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
+            if ($uninstall.DisplayVersion -ne "4.1.0") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
             if ($uninstall.QuietUninstallString -notmatch 'uninstall\.exe" /S') { throw "QuietUninstallString salah" }
 
             # Mode diam harus menjalankan app lagi (tunggu maks 15 detik).
@@ -185,7 +185,7 @@ jobs:
         timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
-          name: BywanAgent-Setup-4.0.2
+          name: BywanAgent-Setup-4.1.0
           path: |
-            bywan-agent-tauri/BywanAgent-Setup-4.0.2.exe
-            bywan-agent-tauri/BywanAgent-Setup-4.0.2.exe.sha256
+            bywan-agent-tauri/BywanAgent-Setup-4.1.0.exe
+            bywan-agent-tauri/BywanAgent-Setup-4.1.0.exe.sha256
