@@ -6,11 +6,9 @@
 // (byte-per-byte, hash sama dengan index.json pustaka ikon) ke
 // src/assets/brand/ dan ditampilkan sebagai <img> tanpa gambar
 // ulang, tanpa tint, tanpa filter: Claude, ChatGPT, Gemini,
-// WhatsApp, Crosswalk, Perplexity, Grok. Pengecualian jujur: Muse
-// BELUM resmi -- fetch muse.ai terblokir dari VM (status "blocked"
-// di index.json, tidak ada aset), jadi tanda Muse di bawah masih
-// gambar ulang lama untuk sementara sampai aset resminya berhasil
-// diambil. Avatar agent (manual menimpa otomatis) tetap menimpa
+// WhatsApp, Crosswalk, Perplexity, Grok, Muse (m gelombang biru
+// di tile putih, kandidat 400px ACC Mr Wan 2026-12-07; muse.ai
+// sendiri masih terblokir dari VM, ganti aset resmi kalau bisa). Avatar agent (manual menimpa otomatis) tetap menimpa
 // ikon merek di daftar, preview form, pop-out, dan tombol melayang;
 // ikon merek hanya tampil kalau tidak ada avatar. Tanpa hotlink,
 // tanpa emoji/font ikon. Tombol melayang tetap memakai
@@ -20,16 +18,7 @@
     // Talk: gelembung chat grup (bukan merek layanan luar).
     talk: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',
     users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.6c2.4.1 4.2 1.6 4.9 4.4"/>',
-    // Muse (SEMENTARA, belum aset resmi -- lihat kepala file):
-    // M cair biru gradasi gambar ulang lama, warna merek.
-    // __GRAD__ diganti id unik per ikon di icon(): referensi gradasi
-    // ke defs di subtree tersembunyi (dialog lain) tidak terlukis.
-    muse: '<defs><linearGradient id="__GRAD__" x1="0" y1="0" x2="1" y2="1">'
-      + '<stop offset="0" stop-color="#38bdf8"/><stop offset=".55" stop-color="#2f7bff"/>'
-      + '<stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>'
-      + '<path class="brand-muse" fill="url(#__GRAD__)" d="M2.8 20.2V8.2c0-3.3 2.8-4.8 5.3-2.6L12 9.1l3.9-3.5'
-      + 'c2.5-2.2 5.3-.7 5.3 2.6v12h-4v-9.6L12 15.2 6.8 10.6v9.6z"/>',
-    // Claude/ChatGPT/Gemini/WhatsApp/Crosswalk/Perplexity/Grok
+    // Muse/Claude/ChatGPT/Gemini/WhatsApp/Crosswalk/Perplexity/Grok
     // tidak digambar di sini lagi: aset resminya di BRAND_ASSETS.
     userPlus: '<circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.4 3-5 6-5 1.5 0 2.8.5 3.8 1.4"/><path d="M18 14v6M15 17h6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -76,7 +65,7 @@
   // Ikon chip preset form tambah agent: merek layanannya.
   const PRESET_ICONS = Object.assign({}, SERVICE_ICONS, { custom: 'plus' });
 
-  const BRAND_ICONS = ['muse', 'claude', 'chatgpt', 'gemini', 'whatsapp',
+  const BRAND_ICONS = ['talk', 'muse', 'claude', 'chatgpt', 'gemini', 'whatsapp',
     'crosswalk', 'perplexity', 'grok'];
 
   // Aset merek resmi, disalin verbatim dari pustaka ikon
@@ -88,12 +77,16 @@
   // manifest 512 dari gstatic; WhatsApp maskable 512 dari
   // static.whatsapp.net; Crosswalk crosswalk.to/logo.svg;
   // Perplexity perplexity.ai/favicon.svg; Grok
-  // grok.com/icon-512x512.png. Path relatif ke dokumen shell --
+  // grok.com/icon-512x512.png; Muse muse-icon-400x400.png
+  // (ACC Mr Wan 2026-12-07). Path relatif ke dokumen shell --
   // semua halaman shell (overlay/popout/button/index) ada di
   // src/, jadi assets/brand/... selalu ketemu, termasuk di
-  // frontendDist Tauri. Muse tidak ada di sini: aset resminya
-  // belum berhasil diambil (blocked), masih PATHS.muse di atas.
+  // frontendDist Tauri.
   const BRAND_ASSETS = {
+    // Talk memakai ikon app Bywan Agent sendiri (B resmi, sama
+    // dengan ikon installer/APK), bukan gelembung chat gambar.
+    talk: 'assets/brand/bywan-b.png',
+    muse: 'assets/brand/muse-icon-400x400.png',
     claude: 'assets/brand/claude-favicon.svg',
     chatgpt: 'assets/brand/chatgpt-favicon.svg',
     gemini: 'assets/brand/gemini-icon-512x512.png',
