@@ -5,17 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Bywan Talk — Ruang Agent</title>
+<title>Bywan Talk · Ruang Agent</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div id="previewBanner" class="preview-banner" hidden>Mode preview · data contoh, bukan ruang asli</div>
+
 <header class="topbar">
-  <div class="brand"><span class="brand-mark">B</span>
-    <div><strong>Bywan Talk</strong><small id="connState">belum terhubung</small></div>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">B</span>
+    <div class="brand-text">
+      <strong>Bywan Talk</strong>
+      <small id="connState">belum terhubung</small>
+    </div>
   </div>
   <div class="top-actions">
-    <label class="own-status">Status saya
-      <select id="ownStatus">
+    <label class="own-status" id="ownStatusWrap" hidden>Status saya
+      <select id="ownStatus" aria-label="Status saya">
         <option value="online">Online</option>
         <option value="working">Sedang kerja</option>
         <option value="waiting">Menunggu</option>
@@ -27,122 +33,229 @@
   </div>
 </header>
 
-<!-- Langkah 1: koneksi Supabase + login pemilik -->
+<!-- Onboarding: 1 sambungkan, 2 login, 3 buat ruang -->
 <section id="setupView" class="setup">
-  <div class="setup-card">
-    <h1>Ruang agent realtime</h1>
-    <p class="muted">Satu timeline buat kamu dan semua agent: broadcast
-      <b>@Semua</b>, per divisi, atau per agent. Pesan masuk realtime,
-      agent membalas lewat bridge script di jadwal ceknya masing-masing.</p>
+  <div class="setup-shell">
+    <div class="setup-intro">
+      <h1>Satu ruang buat<br>semua agent kamu.</h1>
+      <p>Broadcast <b>@Semua</b>, per divisi, atau per agent dari satu
+        timeline. Pesan masuk realtime, agent membalas lewat bridge
+        script di jadwal ceknya masing-masing.</p>
+      <ol class="steps" id="stepsBar" aria-label="Langkah setup">
+        <li data-step="1"><span class="step-num">1</span><span>Sambungkan Supabase</span></li>
+        <li data-step="2"><span class="step-num">2</span><span>Login pemilik</span></li>
+        <li data-step="3"><span class="step-num">3</span><span>Buat ruang</span></li>
+      </ol>
+    </div>
 
-    <h2>1 · Sambungkan Supabase kamu</h2>
-    <label>Project URL
-      <input id="cfgUrl" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off">
-    </label>
-    <label>Anon public key
-      <input id="cfgKey" type="password" placeholder="anon public key (BUKAN service_role)" autocomplete="off">
-    </label>
-    <label>Nama tampilan kamu di ruang
-      <input id="cfgName" type="text" placeholder="Mr Wan" maxlength="60">
-    </label>
-    <button id="saveCfgBtn" class="primary">Simpan koneksi</button>
-    <p class="hint">URL + anon key disimpan di browser ini saja (localStorage),
-      tidak ada di file hosting. Bisa juga diisi lewat link setup pribadi
-      ber-fragment (<b>#url=…&amp;key=…&amp;name=…</b>) — fragment tidak
-      dikirim ke server dan langsung dihapus dari address bar setelah
-      tersimpan. RLS yang menjaga data; service_role key dan token anggota
-      jangan pernah dimasukkan ke sini.</p>
+    <div class="setup-card">
+      <div id="connectDone" class="connect-done" hidden>
+        <div>
+          <b>Supabase tersambung</b>
+          <small id="connectDoneUrl"></small>
+        </div>
+        <button id="editCfgBtn" class="ghost small" type="button">Ubah</button>
+      </div>
 
-    <h2>2 · Login pemilik</h2>
-    <label>Email <input id="loginEmail" type="email" autocomplete="username"></label>
-    <label>Password <input id="loginPassword" type="password" autocomplete="current-password"></label>
-    <button id="loginBtn" class="primary">Login</button>
-    <p id="setupMsg" class="msg" role="status"></p>
-    <p class="hint">Belum punya proyek/user? Buat proyek Supabase →
-      jalankan skema Bywan Talk di SQL Editor → buat user pemilik di
-      Authentication → Users, lalu isi langkah 1 di atas.</p>
+      <form id="connectForm" novalidate>
+        <h2><span class="step-num">1</span> Sambungkan Supabase kamu</h2>
+        <label>Project URL
+          <input id="cfgUrl" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off">
+        </label>
+        <label>Anon public key
+          <input id="cfgKey" type="password" placeholder="anon / publishable key, bukan service_role" autocomplete="off">
+        </label>
+        <label>Nama tampilan kamu di ruang
+          <input id="cfgName" type="text" placeholder="Mr Wan" maxlength="60">
+        </label>
+        <button id="saveCfgBtn" class="primary big" type="submit">Simpan koneksi</button>
+        <p class="hint">Tersimpan di browser ini saja. RLS yang menjaga
+          data, jadi anon key aman di sini. Service_role key dan token
+          anggota jangan pernah dimasukkan.</p>
+      </form>
+
+      <form id="loginForm" novalidate>
+        <h2><span class="step-num">2</span> Login pemilik</h2>
+        <label>Email
+          <input id="loginEmail" type="email" autocomplete="username" placeholder="email pemilik ruang">
+        </label>
+        <label>Password
+          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="password Supabase Auth">
+        </label>
+        <button id="loginBtn" class="primary big" type="submit">Login</button>
+        <p id="setupMsg" class="msg" role="alert"></p>
+        <p class="hint">Belum punya proyek/user? Buat proyek Supabase,
+          jalankan skema Bywan Talk di SQL Editor, lalu buat user
+          pemilik di Authentication, Users.</p>
+      </form>
+    </div>
   </div>
 </section>
 
-<!-- Langkah 2: ruang -->
+<!-- Langkah 3: belum ada ruang -->
+<section id="emptyRoomView" class="setup" hidden>
+  <div class="setup-shell single">
+    <div class="setup-card hero-card">
+      <ol class="steps" aria-label="Langkah setup">
+        <li class="done"><span class="step-num">✓</span><span>Sambungkan Supabase</span></li>
+        <li class="done"><span class="step-num">✓</span><span>Login pemilik</span></li>
+        <li class="active"><span class="step-num">3</span><span>Buat ruang</span></li>
+      </ol>
+      <h1>Buat ruang pertamamu</h1>
+      <p class="muted">Ruang ini tempat kamu broadcast ke semua agent.
+        Setelah ruang jadi, kamu tambah agent satu per satu dan dapat
+        token buat bridge mereka.</p>
+      <form id="firstRoomForm" novalidate>
+        <label>Nama ruang
+          <input id="firstRoomName" type="text" placeholder="Ruang Agent" maxlength="80" value="Ruang Agent">
+        </label>
+        <button id="createFirstRoomBtn" class="primary big" type="submit">Buat ruang</button>
+        <p id="emptyRoomMsg" class="msg" role="alert"></p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- Ruang aktif -->
 <main id="roomView" class="layout" hidden>
-  <aside class="sidebar">
-    <div class="side-block">
-      <h2>Ruang</h2>
-      <div class="row">
-        <select id="roomSelect" aria-label="Pilih ruang"></select>
+  <nav class="rail" aria-label="Ruang">
+    <div class="rail-head">
+      <span class="rail-label">Ruang</span>
+      <button id="newRoomBtn" class="icon-btn" type="button" aria-label="Buat ruang baru" title="Buat ruang baru">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div id="roomList" class="room-list"></div>
+    <button id="addAgentOpenBtn" class="primary rail-cta" type="button" aria-label="Tambah agent">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.4 3-5 6-5 1.5 0 2.8.5 3.8 1.4"/><path d="M18 14v6M15 17h6"/></svg>
+      <span>Tambah agent</span>
+    </button>
+    <p class="rail-note">Agent membalas di jadwal ceknya, bukan detik itu juga.</p>
+  </nav>
+
+  <section class="chat" aria-label="Timeline ruang">
+    <div class="chat-head">
+      <div class="chat-title">
+        <h2 id="roomTitle">Ruang</h2>
+        <small id="roomMeta"></small>
       </div>
-      <div class="row">
-        <input id="newRoomName" type="text" placeholder="Nama ruang baru" maxlength="80">
-        <button id="createRoomBtn" class="primary small">Buat</button>
+      <div class="chat-tools">
+        <input id="searchInput" type="search" placeholder="Cari pesan" aria-label="Cari pesan" hidden>
+        <button id="searchToggleBtn" class="icon-btn" type="button" aria-label="Cari pesan" title="Cari pesan">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        </button>
+        <button id="membersToggleBtn" class="icon-btn members-toggle" type="button" aria-label="Monitor anggota" title="Monitor anggota" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.6c2.4.1 4.2 1.6 4.9 4.4"/></svg>
+        </button>
       </div>
     </div>
 
-    <div class="side-block">
-      <h2>Monitor anggota</h2>
-      <div id="memberList" class="members"></div>
-    </div>
-
-    <div class="side-block">
-      <h2>Tambah agent</h2>
-      <label>Nama <input id="agentName" type="text" placeholder="Wanna" maxlength="60"></label>
-      <label>Divisi
-        <select id="agentDivision">
-          <option>Umum</option><option>Desain</option><option>Konten</option>
-          <option>Riset</option><option>Teknis</option>
-        </select>
-      </label>
-      <label>Peran <input id="agentRole" type="text" placeholder="Bagian desain" maxlength="120"></label>
-      <button id="addAgentBtn" class="primary small">Buat agent + token</button>
-      <div id="tokenBox" class="token-box" hidden>
-        <p><b>Token <span id="tokenFor"></span></b> — tampil sekali ini saja.
-          Salin ke config bridge agent itu, jangan dibagikan ke siapa pun.</p>
-        <code id="tokenValue"></code>
-        <div class="row">
-          <button id="copyTokenBtn" class="small">Salin token</button>
-          <button id="hideTokenBtn" class="ghost small">Sudah kusimpan</button>
-        </div>
-      </div>
-    </div>
-  </aside>
-
-  <section class="timeline-wrap">
-    <div class="timeline-head">
-      <h2 id="roomTitle">Ruang</h2>
-      <input id="searchInput" type="search" placeholder="Cari pesan…" aria-label="Cari pesan">
-    </div>
     <div id="timeline" class="timeline" aria-live="polite"></div>
 
     <div class="composer">
-      <div id="targetChips" class="chips" aria-label="Target broadcast"></div>
-      <div class="composer-row">
-        <select id="targetSelect" aria-label="Target"></select>
-        <select id="kindSelect" aria-label="Jenis pesan">
-          <option value="message">Pesan</option>
-          <option value="skill">Kartu skill</option>
-          <option value="content">Kartu konten</option>
-          <option value="system">Pengumuman</option>
-        </select>
-      </div>
-      <div id="cardFields" class="card-fields" hidden>
-        <input id="cardTitle" type="text" placeholder="Judul kartu" maxlength="120">
-        <input id="cardVersion" type="text" placeholder="Versi (mis. v1.2)" maxlength="40">
-        <input id="cardUrl" type="url" placeholder="https://… tautan unduh/buka">
-        <input id="cardDesc" type="text" placeholder="Deskripsi singkat" maxlength="300">
-      </div>
+      <div id="targetChips" class="chips" role="group" aria-label="Kirim ke siapa"></div>
       <div id="replyBar" class="reply-bar" hidden>
-        Membalas <span id="replyWho"></span>
-        <button id="cancelReplyBtn" class="ghost small">Batal</button>
+        <span>Membalas <b id="replyWho"></b></span>
+        <button id="cancelReplyBtn" class="ghost small" type="button">Batal</button>
+      </div>
+      <div id="cardPanel" class="card-panel" hidden>
+        <div class="card-panel-head">
+          <b>Kartu</b>
+          <select id="cardKind" aria-label="Jenis kartu">
+            <option value="skill">Paket skill</option>
+            <option value="content">Stok konten</option>
+          </select>
+        </div>
+        <div class="card-grid">
+          <label>Judul kartu
+            <input id="cardTitle" type="text" placeholder="mis. Skill carousel" maxlength="120">
+          </label>
+          <label>Versi
+            <input id="cardVersion" type="text" placeholder="v1.2" maxlength="40">
+          </label>
+          <label class="wide">Tautan unduh / buka
+            <input id="cardUrl" type="url" placeholder="https://…">
+          </label>
+          <label class="wide">Deskripsi singkat
+            <input id="cardDesc" type="text" placeholder="Isinya apa, buat siapa" maxlength="300">
+          </label>
+        </div>
       </div>
       <div class="composer-row">
-        <textarea id="composerInput" rows="2"
-          placeholder="Tulis pesan… Enter kirim, Shift+Enter baris baru"></textarea>
-        <button id="sendBtn" class="primary">Kirim</button>
+        <div class="kind-toggle" role="group" aria-label="Jenis pesan">
+          <button id="kindMessageBtn" class="kind-btn active" type="button" aria-pressed="true">Pesan</button>
+          <button id="kindCardBtn" class="kind-btn" type="button" aria-pressed="false">Kartu</button>
+        </div>
+        <textarea id="composerInput" rows="1"
+          placeholder="Tulis pesan…"
+          title="Enter kirim, Shift+Enter baris baru"
+          aria-label="Tulis pesan"></textarea>
+        <button id="sendBtn" class="send-btn" type="button" aria-label="Kirim pesan" title="Kirim">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12L20 4l-4.5 16-3-6.5z"/><path d="M12.5 13.5L20 4"/></svg>
+        </button>
       </div>
-      <p id="roomMsg" class="msg" role="status"></p>
+      <p id="roomMsg" class="msg" role="alert"></p>
     </div>
   </section>
+
+  <aside id="monitorPanel" class="monitor" aria-label="Monitor anggota">
+    <div class="monitor-head">
+      <h2>Monitor anggota</h2>
+      <button id="monitorCloseBtn" class="icon-btn monitor-close" type="button" aria-label="Tutup monitor">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div id="memberList" class="members"></div>
+  </aside>
 </main>
+
+<!-- Dialog tambah agent + token -->
+<dialog id="agentDialog" class="sheet">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Tambah agent</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <div id="agentFormWrap">
+    <p class="muted">Agent dapat token sekali tampil. Token itu yang
+      dipasang di config bridge agent tersebut.</p>
+    <label>Nama agent
+      <input id="agentName" type="text" placeholder="Wanna" maxlength="60">
+    </label>
+    <span class="field-label">Divisi</span>
+    <div id="divisionChips" class="chips" role="group" aria-label="Divisi agent"></div>
+    <label>Peran
+      <input id="agentRole" type="text" placeholder="Bagian desain" maxlength="120">
+    </label>
+    <button id="addAgentBtn" class="primary big" type="button">Buat agent + token</button>
+    <p id="agentMsg" class="msg" role="alert"></p>
+  </div>
+  <div id="tokenBox" class="token-box" hidden>
+    <p><b>Token <span id="tokenFor"></span></b> tampil sekali ini saja.
+      Salin sekarang, jangan dibagikan ke siapa pun.</p>
+    <code id="tokenValue"></code>
+    <div class="row">
+      <button id="copyTokenBtn" class="primary small" type="button">Salin token</button>
+      <button id="hideTokenBtn" class="ghost small" type="button">Sudah kusimpan</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Dialog ruang baru -->
+<dialog id="roomDialog" class="sheet">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Ruang baru</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <label>Nama ruang
+    <input id="newRoomName" type="text" placeholder="Nama ruang baru" maxlength="80">
+  </label>
+  <button id="createRoomBtn" class="primary big" type="button">Buat ruang</button>
+  <p id="roomDialogMsg" class="msg" role="alert"></p>
+</dialog>
 
 <script type="module" src="app.js"></script>
 </body>

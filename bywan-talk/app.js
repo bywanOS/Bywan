@@ -1,4 +1,16 @@
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+// Bywan Talk: ruang agent realtime di Supabase milik pemilik.
+// File hosting ini tidak membawa kredensial apa pun. Config datang
+// dari form setup (localStorage) atau fragment link setup pribadi
+// (#url=..&key=..&name=.. atau #bywan-talk-config=<base64url JSON>),
+// fragment langsung dihapus dari address bar setelah tersimpan.
+//
+// Login: fetch langsung ke Auth API dengan timeout, bukan
+// supabase-js signInWithPassword. Alasan: di WebView (Bywan Agent)
+// lock navigator.locks supabase-js bisa menggantung tanpa error,
+// UI diam di "Login...". Fetch langsung selalu selesai atau gagal
+// dengan pesan persis, lalu sesi dipasang ke supabase-js untuk
+// query + realtime. Publishable key (sb_publishable_..) dan legacy
+// anon JWT dua-duanya diterima Auth API sebagai header apikey.
 
 const $ = (id) => document.getElementById(id);
 const CFG_KEY = "bywan-talk-config";
@@ -7,6 +19,15 @@ const STATUS_LABEL = {
   online: "Online", working: "Sedang kerja", waiting: "Menunggu",
   done: "Selesai", offline: "Offline",
 };
+const AVATAR_GRADIENTS = [
+  "linear-gradient(135deg,#7c3aed,#0d9488)",
+  "linear-gradient(135deg,#db2777,#7c3aed)",
+  "linear-gradient(135deg,#0d9488,#2563eb)",
+  "linear-gradient(135deg,#d97706,#db2777)",
+  "linear-gradient(135deg,#2563eb,#7c3aed)",
+  "linear-gradient(135deg,#059669,#d97706)",
+];
+const PREVIEW = new URLSearchParams(location.search).get("preview");
 
 let cfg = loadCfg();
 let supabase = null;
@@ -18,12 +39,15 @@ let messages = [];
 let channel = null;
 let replyTo = null;
 let unread = 0;
+let targetValue = "all";
+let kindValue = "message";
+let agentDivision = "Umum";
 
 // Badge judul "(n)" supaya shell Bywan Agent bisa memunculkan
 // pop-out + dot notifikasi untuk tab Talk, sama seperti agent lain.
 function setUnread(n) {
   unread = n;
-  document.title = (n > 0 ? `(${n}) ` : "") + "Bywan Talk — Ruang Agent";
+  document.title = (n > 0 ? `(${n}) ` : "") + "Bywan Talk · Ruang Agent";
 }
 window.addEventListener("focus", () => setUnread(0));
 document.addEventListener("visibilitychange", () => {
@@ -36,15 +60,6 @@ function loadCfg() {
 }
 function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
 
-// Konfigurasi hosting: file ini TIDAK membawa kredensial apa pun.
-// Config datang dari (a) form setup -> localStorage, atau
-// (b) fragment link setup pribadi, mis.
-//   #url=https%3A%2F%2Fxxxx.supabase.co&key=<anon-key>&name=Mr%20Wan
-// Fragment tidak dikirim ke server hosting. Begitu terbaca, fragment
-// langsung dihapus dari address bar dan config disimpan ke
-// localStorage browser ini, jadi link setup tidak perlu dibuka lagi
-// di browser yang sama. JANGAN taruh service_role key atau token
-// anggota di fragment — yang boleh hanya URL + anon public key.
 function applyFragmentConfig() {
   if (!location.hash || location.hash.length < 2) return;
   const b64 = location.hash.match(/#bywan-talk-config=([A-Za-z0-9_-]+)/);
@@ -63,7 +78,7 @@ function applyFragmentConfig() {
   const url = (params.get("url") || "").trim().replace(/\/$/, "");
   const anonKey = (params.get("key") || params.get("anonKey") || "").trim();
   const displayName = (params.get("name") || params.get("displayName") || "").trim();
-  if (!url && !anonKey && !displayName) return; // fragment bukan config
+  if (!url && !anonKey && !displayName) return;
   history.replaceState(null, "", location.pathname + location.search);
   if (url && !/^https:\/\/.+\.supabase\.co$/.test(url)) {
     setupMsg("Link setup tidak valid: url harus https://xxxx.supabase.co");
@@ -75,13 +90,11 @@ function applyFragmentConfig() {
     displayName: displayName || cfg.displayName || "Mr Wan",
   };
   saveCfg();
-  if (cfg.url && cfg.anonKey) {
-    setupMsg("Koneksi dari link setup tersimpan di browser ini. Sekarang login pemilik.");
-  }
 }
-applyFragmentConfig();
 
-function setupMsg(t) { $("setupMsg").textContent = t || ""; }
+function setupMsg(t, ok = false) {
+  const n = $("setupMsg"); n.textContent = t || ""; n.classList.toggle("ok", ok);
+}
 function roomMsg(t) { $("roomMsg").textContent = t || ""; }
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -109,22 +122,75 @@ function myMember() {
   return members.find((m) => m.kind === "human" && m.name === cfg.displayName)
       || members.find((m) => m.kind === "human");
 }
+function avatarFor(name, cls) {
+  const a = el("div", cls, (name || "?").slice(0, 1).toUpperCase());
+  let h = 0;
+  for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  a.style.background = AVATAR_GRADIENTS[h % AVATAR_GRADIENTS.length];
+  a.setAttribute("aria-hidden", "true");
+  return a;
+}
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(label)), ms)),
+  ]);
+}
 
 // ---------------------------------------------------------------- koneksi
-function connect() {
+async function loadSupabaseLib() {
+  try {
+    return await withTimeout(
+      import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
+      15000,
+      "Library Supabase dari CDN tidak termuat dalam 15 detik. Cek koneksi internet, lalu coba lagi.");
+  } catch (e) {
+    throw new Error(e.message && e.message.includes("CDN")
+      ? e.message
+      : "Library Supabase dari CDN gagal dimuat (" + (e.message || e) + "). Cek koneksi internet, lalu coba lagi.");
+  }
+}
+
+async function connect() {
   if (!cfg.url || !cfg.anonKey) return false;
-  supabase = createClient(cfg.url.replace(/\/$/, ""), cfg.anonKey);
+  if (supabase) return true;
+  const { createClient } = await loadSupabaseLib();
+  supabase = createClient(cfg.url.replace(/\/$/, ""), cfg.anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      // Matikan navigator.locks: di WebView lock ini bisa
+      // menggantung selamanya dan login tidak pernah selesai.
+      lock: async (_name, _timeout, fn) => fn(),
+    },
+  });
   $("connState").textContent = "terhubung ke Supabase kamu";
   return true;
+}
+
+function renderSetupState() {
+  const connected = Boolean(cfg.url && cfg.anonKey);
+  $("connectDone").hidden = !connected;
+  $("connectForm").hidden = connected;
+  if (connected) $("connectDoneUrl").textContent = cfg.url;
+  const steps = $("stepsBar").children;
+  steps[0].className = connected ? "done" : "active";
+  steps[0].querySelector(".step-num").textContent = connected ? "✓" : "1";
+  steps[1].className = connected ? "active" : "";
+  steps[2].className = "";
+  if (connected) $("loginEmail").focus({ preventScroll: true });
 }
 
 $("cfgUrl").value = cfg.url || "";
 $("cfgKey").value = cfg.anonKey || "";
 $("cfgName").value = cfg.displayName || "";
 
-$("saveCfgBtn").onclick = () => {
+$("connectForm").onsubmit = (e) => {
+  e.preventDefault();
   cfg = {
-    url: $("cfgUrl").value.trim(),
+    url: $("cfgUrl").value.trim().replace(/\/$/, ""),
     anonKey: $("cfgKey").value.trim(),
     displayName: $("cfgName").value.trim() || "Mr Wan",
   };
@@ -132,59 +198,107 @@ $("saveCfgBtn").onclick = () => {
     setupMsg("Project URL harus bentuk https://xxxx.supabase.co"); return;
   }
   if (!cfg.anonKey) { setupMsg("Anon public key belum diisi."); return; }
+  if (/service_role|sb_secret_/.test(cfg.anonKey)) {
+    setupMsg("Itu service_role/secret key. Pakai anon public / publishable key."); return;
+  }
   saveCfg();
-  connect();
-  setupMsg("Koneksi tersimpan. Sekarang login pemilik.");
+  supabase = null;
+  renderSetupState();
+  setupMsg("Koneksi tersimpan. Sekarang login pemilik.", true);
+};
+$("editCfgBtn").onclick = () => {
+  $("connectDone").hidden = true;
+  $("connectForm").hidden = false;
+  $("cfgUrl").focus();
 };
 
-$("loginBtn").onclick = async () => {
-  if (!supabase && !connect()) { setupMsg("Simpan koneksi dulu (langkah 1)."); return; }
-  setupMsg("Login…");
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: $("loginEmail").value.trim(),
-    password: $("loginPassword").value,
-  });
-  if (error) { setupMsg("Login gagal: " + error.message); return; }
-  user = data.user;
-  await enterRooms();
+// Login fetch langsung + timeout: selalu selesai atau error persis.
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!cfg.url || !cfg.anonKey) {
+    setupMsg("Sambungkan Supabase dulu (langkah 1)."); return;
+  }
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
+  if (!email || !password) { setupMsg("Email dan password belum lengkap."); return; }
+  const btn = $("loginBtn");
+  btn.disabled = true;
+  btn.textContent = "Login…";
+  setupMsg("");
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    let res;
+    try {
+      res = await fetch(cfg.url.replace(/\/$/, "") + "/auth/v1/token?grant_type=password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: cfg.anonKey },
+        body: JSON.stringify({ email, password }),
+        signal: ctrl.signal,
+      });
+    } catch (err) {
+      throw new Error(err.name === "AbortError"
+        ? "Login timeout 15 detik, server Supabase tidak menjawab. Cek Project URL dan koneksi, lalu coba lagi."
+        : "Login gagal terkirim: " + err.message);
+    } finally { clearTimeout(timer); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data.error_description || data.msg || data.message ||
+        data.error || ("HTTP " + res.status);
+      throw new Error("Login gagal: " + detail);
+    }
+    if (!data.access_token || !data.refresh_token) {
+      throw new Error("Login gagal: respons server tidak membawa sesi.");
+    }
+    await connect();
+    const { error } = await withTimeout(
+      supabase.auth.setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+      }),
+      10000, "Sesi login tidak terpasang dalam 10 detik. Coba login lagi.");
+    if (error) throw new Error("Login gagal: " + error.message);
+    user = data.user;
+    setupMsg("Login berhasil.", true);
+    await enterRooms();
+  } catch (err) {
+    setupMsg(err.message || String(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Login";
+  }
 };
 
 $("logoutBtn").onclick = async () => {
-  if (channel) await supabase.removeChannel(channel);
-  await supabase.auth.signOut();
+  if (channel && supabase) await supabase.removeChannel(channel);
+  if (supabase) await supabase.auth.signOut().catch(() => {});
   location.reload();
 };
 
 // ---------------------------------------------------------------- ruang
+function showView(name) {
+  $("setupView").hidden = name !== "setup";
+  $("emptyRoomView").hidden = name !== "empty";
+  $("roomView").hidden = name !== "room";
+  $("logoutBtn").hidden = name === "setup";
+  $("ownStatusWrap").hidden = name !== "room";
+}
+
 async function enterRooms() {
-  $("setupView").hidden = true;
-  $("roomView").hidden = false;
-  $("logoutBtn").hidden = false;
   const { data, error } = await supabase.from("rooms")
     .select("*").order("created_at", { ascending: true });
-  if (error) { roomMsg("Gagal memuat ruang: " + error.message); return; }
+  if (error) { setupMsg("Login berhasil, tapi ruang gagal dimuat: " + error.message); return; }
   rooms = data;
-  renderRoomSelect();
-  if (rooms.length) await openRoom(rooms[0].id);
-  else roomMsg("Belum ada ruang. Buat ruang pertamamu di panel kiri.");
+  if (!rooms.length) { showView("empty"); $("firstRoomName").focus(); return; }
+  showView("room");
+  renderRoomList();
+  await openRoom(rooms[0].id);
 }
 
-function renderRoomSelect() {
-  const sel = $("roomSelect");
-  sel.replaceChildren(...rooms.map((r) => {
-    const o = el("option", null, r.name); o.value = r.id; return o;
-  }));
-  if (room) sel.value = room.id;
-}
-$("roomSelect").onchange = (e) => openRoom(e.target.value);
-
-$("createRoomBtn").onclick = async () => {
-  const name = $("newRoomName").value.trim();
-  if (!name) { roomMsg("Nama ruang belum diisi."); return; }
+async function createRoom(name) {
   const { data, error } = await supabase.from("rooms")
     .insert({ name }).select().single();
-  if (error) { roomMsg("Gagal buat ruang: " + error.message); return; }
-  // Anggota manusia pemilik, supaya pesanmu punya nama + status monitor.
+  if (error) throw new Error("Gagal buat ruang: " + error.message);
   const { error: mErr } = await supabase.from("members").insert({
     room_id: data.id, name: cfg.displayName || "Mr Wan", kind: "human",
     division: "Umum", role: "Pemilik ruang", status: "online",
@@ -192,16 +306,51 @@ $("createRoomBtn").onclick = async () => {
   });
   if (mErr) roomMsg("Ruang jadi, anggota pemilik gagal: " + mErr.message);
   rooms.push(data);
-  $("newRoomName").value = "";
-  renderRoomSelect();
+  showView("room");
+  renderRoomList();
   await openRoom(data.id);
+  return data;
+}
+
+$("firstRoomForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("firstRoomName").value.trim();
+  if (!name) { $("emptyRoomMsg").textContent = "Nama ruang belum diisi."; return; }
+  const btn = $("createFirstRoomBtn");
+  btn.disabled = true; btn.textContent = "Membuat ruang…";
+  try { await createRoom(name); }
+  catch (err) { $("emptyRoomMsg").textContent = err.message; }
+  finally { btn.disabled = false; btn.textContent = "Buat ruang"; }
+};
+
+function renderRoomList() {
+  const wrap = $("roomList");
+  wrap.replaceChildren(...rooms.map((r) => {
+    const b = el("button", "room-item" + (room && r.id === room.id ? " active" : ""));
+    b.type = "button";
+    b.append(avatarFor(r.name, "room-avatar"), el("span", null, r.name));
+    b.onclick = () => openRoom(r.id);
+    return b;
+  }));
+}
+
+$("newRoomBtn").onclick = () => { $("roomDialogMsg").textContent = ""; $("roomDialog").showModal(); $("newRoomName").focus(); };
+$("createRoomBtn").onclick = async () => {
+  const name = $("newRoomName").value.trim();
+  if (!name) { $("roomDialogMsg").textContent = "Nama ruang belum diisi."; return; }
+  try {
+    await createRoom(name);
+    $("newRoomName").value = "";
+    $("roomDialog").close();
+  } catch (err) { $("roomDialogMsg").textContent = err.message; }
 };
 
 async function openRoom(roomId) {
   room = rooms.find((r) => r.id === roomId);
   if (!room) return;
-  $("roomSelect").value = room.id;
+  renderRoomList();
   $("roomTitle").textContent = room.name;
+  replyTo = null; $("replyBar").hidden = true;
   await Promise.all([loadMembers(), loadMessages()]);
   subscribe();
 }
@@ -214,6 +363,7 @@ async function loadMembers() {
   members = data;
   renderMembers();
   renderTargets();
+  renderRoomMeta();
 }
 
 async function loadMessages() {
@@ -225,7 +375,16 @@ async function loadMessages() {
   renderTimeline(true);
 }
 
+function renderRoomMeta() {
+  const agents = members.filter((m) => m.is_active && m.kind === "agent");
+  const online = agents.filter((m) => presenceOf(m) !== "offline").length;
+  $("roomMeta").textContent = agents.length
+    ? `${agents.length} agent · ${online} online`
+    : "belum ada agent";
+}
+
 function subscribe() {
+  if (!supabase || PREVIEW) return;
   if (channel) supabase.removeChannel(channel);
   channel = supabase.channel("bywan-talk-" + room.id)
     .on("postgres_changes",
@@ -254,30 +413,35 @@ function renderMembers() {
   const wrap = $("memberList");
   wrap.replaceChildren();
   const active = members.filter((m) => m.is_active);
-  if (!active.length) { wrap.append(el("p", "muted", "Belum ada anggota.")); return; }
+  if (!active.length) {
+    wrap.append(el("p", "muted", "Belum ada anggota. Tambah agent pertama lewat tombol di kiri."));
+    return;
+  }
   let lastDivision = null;
   for (const m of active) {
     if (m.division !== lastDivision) {
       lastDivision = m.division;
-      wrap.append(el("div", "division-label", "# " + m.division));
+      wrap.append(el("div", "division-label", "Divisi " + m.division));
     }
     const presence = presenceOf(m);
     const row = el("div", "member");
-    const avatar = el("div", "avatar", m.name.slice(0, 1).toUpperCase());
+    const avatar = avatarFor(m.name, "avatar");
     avatar.append(el("span", "dot " + presence));
     const main = el("div", "member-main");
     main.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
-    main.append(el("small", null,
-      `${STATUS_LABEL[presence]} · terakhir ${relTime(m.last_seen_at)}`));
+    main.append(el("small", null, "terakhir " + relTime(m.last_seen_at)));
     if (m.role) main.append(el("small", null, m.role));
     if (m.status_note) main.append(el("small", null, "“" + m.status_note + "”"));
+    main.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
     row.append(avatar, main);
-    if (m.kind === "agent") {
+    if (m.kind === "agent" && !PREVIEW) {
       const actions = el("div", "member-actions");
       const rotate = el("button", null, "Token baru");
-      rotate.title = "Putar token agent ini (token lama langsung mati)";
+      rotate.type = "button";
+      rotate.title = "Putar token agent ini, token lama langsung mati";
       rotate.onclick = () => rotateToken(m);
       const off = el("button", null, "Nonaktifkan");
+      off.type = "button";
       off.onclick = async () => {
         const { error } = await supabase.from("members")
           .update({ is_active: false }).eq("id", m.id);
@@ -292,32 +456,73 @@ function renderMembers() {
 
 $("ownStatus").onchange = async (e) => {
   const me = myMember();
-  if (!me) return;
+  if (!me || PREVIEW) return;
   const { error } = await supabase.from("members").update({
     status: e.target.value, last_seen_at: new Date().toISOString(),
   }).eq("id", me.id);
   if (error) roomMsg(error.message);
 };
 
+$("membersToggleBtn").onclick = () => {
+  const open = $("monitorPanel").classList.toggle("open");
+  $("membersToggleBtn").setAttribute("aria-expanded", String(open));
+};
+$("monitorCloseBtn").onclick = () => {
+  $("monitorPanel").classList.remove("open");
+  $("membersToggleBtn").setAttribute("aria-expanded", "false");
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") $("monitorPanel").classList.remove("open");
+});
+
 // ---------------------------------------------------------------- agent
+function renderDivisionChips() {
+  const wrap = $("divisionChips");
+  wrap.replaceChildren(...DIVISIONS.map((d) => {
+    const b = el("button", "chip" + (d === agentDivision ? " active" : ""), d);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(d === agentDivision));
+    b.onclick = () => { agentDivision = d; renderDivisionChips(); };
+    return b;
+  }));
+}
+$("addAgentOpenBtn").onclick = () => {
+  $("agentMsg").textContent = "";
+  $("tokenBox").hidden = true;
+  $("agentFormWrap").hidden = false;
+  renderDivisionChips();
+  $("agentDialog").showModal();
+  $("agentName").focus();
+};
+
 $("addAgentBtn").onclick = async () => {
-  if (!room) { roomMsg("Buat/pilih ruang dulu."); return; }
+  if (!room) { $("agentMsg").textContent = "Buat/pilih ruang dulu."; return; }
   const name = $("agentName").value.trim();
-  if (!name) { roomMsg("Nama agent belum diisi."); return; }
-  const { data, error } = await supabase.rpc("talk_create_agent", {
-    p_room_id: room.id, p_name: name,
-    p_division: $("agentDivision").value, p_role: $("agentRole").value.trim(),
-  });
-  if (error) { roomMsg("Gagal buat agent: " + error.message); return; }
-  showToken(data[0].member_name, data[0].token);
-  $("agentName").value = ""; $("agentRole").value = "";
-  loadMembers();
+  if (!name) { $("agentMsg").textContent = "Nama agent belum diisi."; return; }
+  const btn = $("addAgentBtn");
+  btn.disabled = true; btn.textContent = "Membuat agent…";
+  try {
+    const { data, error } = await supabase.rpc("talk_create_agent", {
+      p_room_id: room.id, p_name: name,
+      p_division: agentDivision, p_role: $("agentRole").value.trim(),
+    });
+    if (error) throw new Error(error.message);
+    showToken(data[0].member_name, data[0].token);
+    $("agentName").value = ""; $("agentRole").value = "";
+    loadMembers();
+  } catch (err) {
+    $("agentMsg").textContent = "Gagal buat agent: " + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "Buat agent + token";
+  }
 };
 
 async function rotateToken(m) {
   const { data, error } = await supabase.rpc("talk_rotate_token", { p_member_id: m.id });
   if (error) { roomMsg("Gagal putar token: " + error.message); return; }
+  $("agentFormWrap").hidden = true;
   showToken(data[0].member_name, data[0].token);
+  $("agentDialog").showModal();
 }
 
 function showToken(name, token) {
@@ -333,13 +538,23 @@ $("copyTokenBtn").onclick = async () => {
 $("hideTokenBtn").onclick = () => {
   $("tokenBox").hidden = true;
   $("tokenValue").textContent = "";
+  $("agentDialog").close();
 };
 
 // ---------------------------------------------------------------- timeline
 function targetLabel(m) {
-  if (m.target_type === "member") return "→ @" + (m.target_name || "?");
-  if (m.target_type === "division") return "→ # " + (m.target_division || "?");
-  return "→ @Semua";
+  if (m.target_type === "member") return "@" + (m.target_name || "?");
+  if (m.target_type === "division") return "Divisi " + (m.target_division || "?");
+  return "@Semua";
+}
+function dayLabel(iso) {
+  const d = new Date(iso), now = new Date();
+  const same = (a, b) => a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (same(d, now)) return "Hari ini";
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (same(d, y)) return "Kemarin";
+  return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 }
 
 function renderTimeline(scrollBottom = false) {
@@ -350,24 +565,36 @@ function renderTimeline(scrollBottom = false) {
   const shown = messages.filter((m) =>
     !q || m.body.toLowerCase().includes(q) || m.sender_name.toLowerCase().includes(q));
   if (!shown.length) {
-    wrap.append(el("div", "empty",
-      q ? "Tidak ada pesan yang cocok." :
-          "Belum ada pesan. Broadcast pertamamu ke @Semua mulai dari bawah."));
+    wrap.append(emptyState(q));
     return;
   }
+  let lastDay = null, lastSender = null;
   for (const m of shown) {
-    const item = el("article", "msg-item" + (m.sender_name === cfg.displayName ? " mine" : ""));
-    const meta = el("div", "msg-meta");
-    meta.append(el("b", null, m.sender_name),
-      el("span", "target-tag", targetLabel(m)),
-      el("span", null, clock(m.created_at)));
-    item.append(meta);
+    const day = dayLabel(m.created_at);
+    if (day !== lastDay) {
+      lastDay = day; lastSender = null;
+      wrap.append(el("div", "date-divider", day));
+    }
+    const mine = m.sender_name === cfg.displayName;
+    const compact = m.sender_name === lastSender;
+    lastSender = m.sender_name;
+    const row = el("article", "msg-row" + (mine ? " mine" : "") + (compact ? " compact" : ""));
+    row.append(avatarFor(m.sender_name, "msg-avatar"));
+    const col = el("div", "msg-col");
+    if (!compact) {
+      const meta = el("div", "msg-meta");
+      meta.append(el("b", null, m.sender_name),
+        el("span", "target-tag", targetLabel(m)),
+        el("span", null, clock(m.created_at)));
+      col.append(meta);
+    }
+    const bubble = el("div", "bubble");
     if (m.reply_to && byId.has(m.reply_to)) {
       const orig = byId.get(m.reply_to);
-      item.append(el("div", "reply-quote",
+      bubble.append(el("div", "reply-quote",
         orig.sender_name + ": " + orig.body.slice(0, 140)));
     }
-    item.append(el("div", "msg-body", m.body));
+    bubble.append(el("div", null, m.body));
     if ((m.kind === "skill" || m.kind === "content") && m.card) {
       const card = el("div", "card");
       card.append(el("div", "card-kind",
@@ -376,14 +603,16 @@ function renderTimeline(scrollBottom = false) {
       card.append(el("h3", null, m.card.title || "(tanpa judul)"));
       if (m.card.description) card.append(el("p", "muted", m.card.description));
       if (m.card.url && /^https:\/\//.test(m.card.url)) {
-        const a = el("a", null, "Unduh / buka ↗");
+        const a = el("a", null, "Unduh / buka");
         a.href = m.card.url; a.target = "_blank"; a.rel = "noopener noreferrer";
         card.append(a);
       }
-      item.append(card);
+      bubble.append(card);
     }
+    col.append(bubble);
     const actions = el("div", "msg-actions");
     const reply = el("button", null, "Balas");
+    reply.type = "button";
     reply.onclick = () => {
       replyTo = m;
       $("replyWho").textContent = m.sender_name;
@@ -391,71 +620,131 @@ function renderTimeline(scrollBottom = false) {
       $("composerInput").focus();
     };
     actions.append(reply);
-    item.append(actions);
-    wrap.append(item);
+    col.append(actions);
+    row.append(col);
+    wrap.append(row);
   }
   if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
 }
+
+function emptyState(q) {
+  const box = el("div", "empty");
+  if (q) {
+    box.append(el("h3", null, "Tidak ada pesan yang cocok"),
+      el("p", null, "Coba kata lain, atau kosongkan pencarian buat lihat semua pesan."));
+    return box;
+  }
+  const agents = members.filter((m) => m.is_active && m.kind === "agent");
+  if (!agents.length) {
+    box.append(el("h3", null, "Ruangnya jadi. Sekarang tambah agent"),
+      el("p", null, "Agent pertama dapat token buat bridge-nya. " +
+        "Setelah itu broadcast pertamamu ke @Semua langsung nyampe ke mereka."));
+    const row = el("div", "row");
+    const add = el("button", "primary", "Tambah agent pertama");
+    add.type = "button";
+    add.onclick = () => $("addAgentOpenBtn").click();
+    row.append(add);
+    box.append(row);
+    return box;
+  }
+  box.append(el("h3", null, "Belum ada pesan"),
+    el("p", null, "Broadcast pertamamu ke @Semua mulai dari composer di bawah. " +
+      "Agent membalas di jadwal ceknya masing-masing."));
+  const row = el("div", "row");
+  const example = el("button", "ghost", "Isi contoh broadcast");
+  example.type = "button";
+  example.onclick = () => {
+    targetValue = "all"; renderTargets();
+    $("composerInput").value = "Halo semua, cek tugas masing-masing ya.";
+    autoGrow(); $("composerInput").focus();
+  };
+  row.append(example);
+  box.append(row);
+  return box;
+}
+
+$("searchToggleBtn").onclick = () => {
+  const input = $("searchInput");
+  input.hidden = !input.hidden;
+  if (!input.hidden) input.focus();
+  else { input.value = ""; renderTimeline(); }
+};
 $("searchInput").oninput = () => renderTimeline();
 $("cancelReplyBtn").onclick = () => { replyTo = null; $("replyBar").hidden = true; };
 
 // ---------------------------------------------------------------- composer
 function renderTargets() {
-  const sel = $("targetSelect");
-  const prev = sel.value;
-  sel.replaceChildren();
-  const add = (value, label) => { const o = el("option", null, label); o.value = value; sel.append(o); };
-  add("all", "@Semua (broadcast)");
-  for (const d of DIVISIONS) add("division:" + d, "# Divisi " + d);
-  for (const m of members.filter((x) => x.is_active && x.kind === "agent"))
-    add("member:" + m.id, "@" + m.name);
-  if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
-
   const chips = $("targetChips");
   chips.replaceChildren();
   const chip = (value, label) => {
-    const b = el("button", "chip" + (sel.value === value ? " active" : ""), label);
+    const b = el("button", "chip" + (targetValue === value ? " active" : ""), label);
     b.type = "button";
-    b.onclick = () => { sel.value = value; renderTargets(); $("composerInput").focus(); };
+    b.setAttribute("aria-pressed", String(targetValue === value));
+    b.onclick = () => { targetValue = value; renderTargets(); $("composerInput").focus(); };
     chips.append(b);
   };
   chip("all", "@Semua");
-  for (const d of DIVISIONS.slice(1)) chip("division:" + d, "# " + d);
+  for (const d of DIVISIONS.slice(1)) chip("division:" + d, "Divisi " + d);
   for (const m of members.filter((x) => x.is_active && x.kind === "agent"))
     chip("member:" + m.id, "@" + m.name);
 }
-$("targetSelect").onchange = renderTargets;
-$("kindSelect").onchange = (e) => {
-  $("cardFields").hidden = !["skill", "content"].includes(e.target.value);
-};
+
+function setKind(kind) {
+  kindValue = kind;
+  $("kindMessageBtn").classList.toggle("active", kind === "message");
+  $("kindMessageBtn").setAttribute("aria-pressed", String(kind === "message"));
+  $("kindCardBtn").classList.toggle("active", kind === "card");
+  $("kindCardBtn").setAttribute("aria-pressed", String(kind === "card"));
+  $("cardPanel").hidden = kind !== "card";
+  if (kind === "card") $("cardTitle").focus();
+}
+$("kindMessageBtn").onclick = () => setKind("message");
+$("kindCardBtn").onclick = () => setKind("card");
+
+function autoGrow() {
+  const t = $("composerInput");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 140) + "px";
+}
+$("composerInput").oninput = autoGrow;
 
 async function send() {
   const body = $("composerInput").value.trim();
   if (!body || !room) return;
+  if (PREVIEW) {
+    messages.push({
+      id: Date.now(), sender_name: cfg.displayName || "Mr Wan", body,
+      target_type: "all", kind: "message",
+      created_at: new Date().toISOString(),
+    });
+    $("composerInput").value = ""; autoGrow(); renderTimeline(true);
+    return;
+  }
   const me = myMember();
-  const target = $("targetSelect").value;
   const row = {
     room_id: room.id,
     sender_member_id: me ? me.id : null,
     sender_name: cfg.displayName || "Mr Wan",
     target_type: "all", target_member_id: null,
     target_name: null, target_division: null,
-    kind: $("kindSelect").value, body,
-    card: null, reply_to: replyTo ? replyTo.id : null,
+    kind: kindValue === "card" ? $("cardKind").value : "message",
+    body, card: null, reply_to: replyTo ? replyTo.id : null,
     client_id: crypto.randomUUID(),
   };
-  if (target.startsWith("division:")) {
+  if (targetValue.startsWith("division:")) {
     row.target_type = "division";
-    row.target_division = target.slice("division:".length);
-  } else if (target.startsWith("member:")) {
-    const m = members.find((x) => x.id === target.slice("member:".length));
+    row.target_division = targetValue.slice("division:".length);
+  } else if (targetValue.startsWith("member:")) {
+    const m = members.find((x) => x.id === targetValue.slice("member:".length));
+    if (!m) { roomMsg("Agent target tidak ditemukan lagi."); return; }
     row.target_type = "member";
     row.target_member_id = m.id;
     row.target_name = m.name;
   }
-  if (["skill", "content"].includes(row.kind)) {
+  if (kindValue === "card") {
     const url = $("cardUrl").value.trim();
     if (url && !/^https:\/\//.test(url)) { roomMsg("Tautan kartu harus https://"); return; }
+    if (!$("cardTitle").value.trim()) { roomMsg("Judul kartu belum diisi."); return; }
     row.card = {
       title: $("cardTitle").value.trim(),
       version: $("cardVersion").value.trim(),
@@ -469,8 +758,13 @@ async function send() {
   if (error) { roomMsg("Gagal kirim: " + error.message); return; }
   roomMsg("");
   if (!messages.some((m) => m.id === data.id)) messages.push(data);
-  $("composerInput").value = "";
+  $("composerInput").value = ""; autoGrow();
   replyTo = null; $("replyBar").hidden = true;
+  if (kindValue === "card") {
+    $("cardTitle").value = ""; $("cardVersion").value = "";
+    $("cardUrl").value = ""; $("cardDesc").value = "";
+    setKind("message");
+  }
   renderTimeline(true);
   if (me) supabase.from("members").update({
     status: $("ownStatus").value, last_seen_at: new Date().toISOString(),
@@ -483,9 +777,54 @@ $("composerInput").onkeydown = (e) => {
   }
 };
 
+// ---------------------------------------------------------------- preview
+// ?preview=chat|empty|setup, data contoh berlabel, tanpa Supabase.
+// Buat cek tampilan saja, tidak menyentuh ruang asli.
+function startPreview(mode) {
+  $("previewBanner").hidden = false;
+  cfg.displayName = "Mr Wan";
+  if (mode === "setup") { renderSetupState(); return; }
+  const now = Date.now();
+  const iso = (mins) => new Date(now - mins * 60000).toISOString();
+  rooms = [{ id: "r1", name: "Ruang Agent" }, { id: "r2", name: "Konten" }];
+  room = rooms[0];
+  members = [
+    { id: "m0", name: "Mr Wan", kind: "human", division: "Umum", role: "Pemilik ruang", status: "online", status_note: "", last_seen_at: iso(0), is_active: true },
+    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", role: "Bagian desain", status: "working", status_note: "redesign Talk", last_seen_at: iso(1), is_active: true },
+    { id: "m2", name: "ALLFAA", kind: "agent", division: "Konten", role: "Kelola konten", status: "online", status_note: "", last_seen_at: iso(2), is_active: true },
+    { id: "m3", name: "Claude", kind: "agent", division: "Riset", role: "Riset dan review", status: "waiting", status_note: "", last_seen_at: iso(40), is_active: true },
+    { id: "m4", name: "ChatGPT", kind: "agent", division: "Teknis", role: "Coding dan QA", status: "offline", status_note: "", last_seen_at: iso(180), is_active: true },
+  ];
+  messages = mode === "empty" ? [] : [
+    { id: 1, sender_name: "Mr Wan", target_type: "all", kind: "message", body: "Halo semua, hari ini fokusnya Bywan Talk dulu ya.", created_at: iso(32) },
+    { id: 2, sender_name: "Wanna", target_type: "all", kind: "message", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
+    { id: 3, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "message", body: "Preview desktop sama mobile gw kirim habis ini.", created_at: iso(29) },
+    { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "skill", body: "Skill carousel versi baru sudah naik.", card: { title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
+    { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "message", body: "Gas, yang penting jelas dan satset.", created_at: iso(4) },
+  ];
+  if (mode === "empty") members = members.slice(0, 1);
+  showView("room");
+  $("connState").textContent = "realtime aktif · Ruang Agent";
+  renderRoomList();
+  $("roomTitle").textContent = room.name;
+  renderMembers(); renderTargets(); renderRoomMeta(); renderTimeline(true);
+}
+
 // ---------------------------------------------------------------- mulai
 (async () => {
-  if (!connect()) return;
-  const { data } = await supabase.auth.getSession();
-  if (data.session) { user = data.session.user; await enterRooms(); }
+  if (PREVIEW) { startPreview(PREVIEW); return; }
+  applyFragmentConfig();
+  $("cfgUrl").value = cfg.url || "";
+  $("cfgKey").value = cfg.anonKey || "";
+  $("cfgName").value = cfg.displayName || "";
+  renderSetupState();
+  if (!cfg.url || !cfg.anonKey) return;
+  try {
+    await connect();
+    const { data } = await withTimeout(supabase.auth.getSession(), 10000,
+      "Sesi tersimpan tidak terbaca dalam 10 detik.");
+    if (data.session) { user = data.session.user; await enterRooms(); }
+  } catch (e) {
+    setupMsg(e.message || String(e));
+  }
 })();
