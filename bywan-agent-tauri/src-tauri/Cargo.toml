@@ -1,6 +1,6 @@
 [package]
 name = "bywan-agent"
-version = "4.8.1"
+version = "4.8.3"
 description = "Bywan Agent ringan: satu jendela grup agent, WebView2 bawaan Windows"
 authors = ["Bywan"]
 edition = "2021"
