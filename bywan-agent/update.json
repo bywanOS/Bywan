@@ -1,9 +1,9 @@
 {
-  "version": "4.8.4",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.4/BywanAgent-Setup-4.8.4.exe",
-  "sha256": "f22543d9f22061546b7af8dfbfb5f3cf1926815e4545442c738ff5a3a050ea1a",
-  "notes": "Talk reply thread lampiran",
-  "apk_version": "2.13.5",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.5/BywanAgent-2.13.5.apk",
-  "apk_sha256": "607cf923c4b8691d7d996349a6bb55e86d129639d8fb1ec2e6745abfa6844c88"
+  "version": "4.8.5",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.5/BywanAgent-Setup-4.8.5.exe",
+  "sha256": "c1525b911670a2cc5a2cd27d4719f2720373092a963bbf8c42c85848f8df6f60",
+  "notes": "Talk UI rapi tema autosync",
+  "apk_version": "2.13.6",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.6/BywanAgent-2.13.6.apk",
+  "apk_sha256": "4251d77612d926286564e346bb5b40e3d81c4990a319d4ec5bebe7509b728e12"
 }
