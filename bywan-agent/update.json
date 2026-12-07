@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.1/BywanAgent-Setup-4.8.1.exe",
   "sha256": "b5953ed656f7f1446492df5360b43cf67709512f42c346cdf9d9032733488062",
   "notes": "Ikon konsisten rounded Talk lokal",
-  "apk_version": "2.13.1",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.1/BywanAgent-2.13.1.apk",
-  "apk_sha256": "a1f5542d6e0efbaa947e494ace12c9cd290455f33e3135759d5eca950e38bb99"
+  "apk_version": "2.13.2",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.2/BywanAgent-2.13.2.apk",
+  "apk_sha256": "16cef8acca12efc705eb3eead9f20885ad04e046f204f710499c00d4aa97c7f0"
 }
