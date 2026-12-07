@@ -3,7 +3,7 @@
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.7.0/BywanAgent-Setup-4.7.0.exe",
   "sha256": "fc090553d902cfe8b5294ce87d35e0494ac22087c5e1e0434b98d1972e9ddc34",
   "notes": "Ikon tombol Grup dicabut",
-  "apk_version": "2.12.2",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.12.2/BywanAgent-2.12.2.apk",
-  "apk_sha256": "807ef71972f1b818dd122f8a7ec27aff050df9a633c16ccf7d9705796c029b15"
+  "apk_version": "2.13.0",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.0/BywanAgent-2.13.0.apk",
+  "apk_sha256": "730c15c6f81b7419df0ad43871630e5e1536926a5aec0f69641f3ec61b5ff11b"
 }
