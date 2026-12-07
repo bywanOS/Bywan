@@ -1,8 +1,8 @@
 {
-  "version": "4.1.0",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.1.0/BywanAgent-Setup-4.1.0.exe",
-  "sha256": "69e954123b28e82b64db2d86e91277a1d00479ab196ad83a6626964d47afb677",
-  "notes": "UI rounded, ikon brand, rename.",
+  "version": "4.2.0",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.2.0/BywanAgent-Setup-4.2.0.exe",
+  "sha256": "34808165272b5f2e8b496e3690e8464a4ded4a077d74d73aba3b77bdf671a71c",
+  "notes": "Hemat memori",
   "apk_version": "2.7.0",
   "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.7.0/BywanAgent-2.7.0.apk",
   "apk_sha256": "999e1bae2af7f1870544475df897da560a3d63e3ea795bb291a814d852bbac95"
