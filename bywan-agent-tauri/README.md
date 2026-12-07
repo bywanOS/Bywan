@@ -1,4 +1,4 @@
-# Bywan Agent v4.4.0 — versi ringan Tauri
+# Bywan Agent v4.5.0 — versi ringan Tauri
 
 Pengganti versi Electron 112 MB. App ini memakai WebView2 bawaan
 Windows, jadi installer targetnya belasan MB (di bawah 20 MB), bukan
@@ -21,15 +21,29 @@ membawa Chromium sendiri.
   terkunci), tersimpan tanpa menyentuh sesi. Tambah/edit/hapus agent
   custom (maksimal 30), tiap custom sesi login terpisah; edit tidak
   mengganti sesi, hapus bisa sekalian menghapus data sesinya.
-- Ikon agent adalah tanda merek layanannya dengan warna merek asli
-  (Muse biru, Claude terracotta, ChatGPT hitam/putih, Gemini gradasi,
-  WhatsApp hijau, Crosswalk zebra biru), vektor lokal tanpa hotlink,
-  tidak ditint aksen tema; tile ikon netral supaya warnanya terbaca.
-- Avatar custom per agent dari form edit (termasuk Muse bawaan):
-  unggah gambar, dikecilkan jadi persegi maks 256px, tersimpan per id
-  agent di state (rename/restart aman, sesi tidak disentuh), tampil di
-  daftar agent, pop-out notifikasi/unduhan, dan tombol melayang saat
-  agent itu aktif. Hapus avatar kembali ke ikon merek.
+- Ikon agent adalah aset resmi layanannya, disalin apa adanya dari
+  pustaka ikon ke `src/assets/brand/` (Claude, ChatGPT, Gemini,
+  WhatsApp, Crosswalk, Perplexity, Grok), ditampilkan tanpa gambar
+  ulang/tint/filter dan tanpa hotlink; tile ikon netral supaya warna
+  aslinya terbaca. Pengecualian: Muse masih gambar ulang lama untuk
+  sementara karena fetch aset resmi muse.ai terblokir dari VM
+  (status `blocked` di `icon-library/index.json`).
+- Avatar otomatis per agent: terdeteksi dari halaman agent itu
+  sendiri sesudah login (elemen avatar/profil di DOM, lalu og:image
+  nyaris persegi, lalu favicon), dikecilkan di halaman jadi persegi
+  maks 256px dan tersimpan per id agent di state. Avatar yang berubah
+  di halaman terdeteksi ulang (observer + poll, dedupe hash). Tampil
+  di daftar agent, pop-out notifikasi/unduhan, dan tombol melayang
+  saat agent itu aktif. Hanya gambar avatarnya yang diambil — isi
+  percakapan, cookie, dan token sesi tidak dibaca/dikirim; kalau
+  konversi gambar di halaman terhalang CORS, app mengambil URL
+  gambarnya tanpa cookie (https publik saja, png/jpeg/webp, maks
+  512 KiB) dan URL sumbernya tidak disimpan.
+- Avatar manual per agent dari form edit (termasuk Muse bawaan)
+  menimpa avatar otomatis: unggah gambar, dikecilkan jadi persegi
+  maks 256px, tersimpan per id agent (rename/restart aman, sesi tidak
+  disentuh). Hapus avatar manual kembali ke avatar otomatis, atau ke
+  ikon merek kalau deteksi belum menemukan apa-apa.
 - Daftar agent dan Pengaturan sejangkar kiri-atas relatif tombol
   melayang: pindah keduanya tidak melompat posisi.
 - Popup daftar agent/Pengaturan, pop-out, dan tombol melayang
@@ -81,7 +95,9 @@ di tiap tab sesudah update ke v4, sesudah itu sesi tersimpan di
 
 App ini tidak mengetik otomatis, tidak scraping isi percakapan,
 tidak impor cookie, tidak auto-approve, dan halaman agent remote
-tidak diberi akses API Tauri.
+tidak diberi akses API Tauri. Satu-satunya yang dibaca dari halaman
+agent selain sinyal notifikasi/shortcut adalah gambar avatar agent
+itu sendiri untuk avatar otomatis di atas.
 
 ## Build
 
@@ -95,7 +111,7 @@ cargo test --manifest-path src-tauri/Cargo.toml logic
 
 Installer keluar di
 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`,
-namanya di-rename workflow menjadi `BywanAgent-Setup-4.4.0.exe`
+namanya di-rename workflow menjadi `BywanAgent-Setup-4.5.0.exe`
 supaya cocok pola manifest. Unsigned: SmartScreen bisa muncul,
 More info > Run anyway.
 
