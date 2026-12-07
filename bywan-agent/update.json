@@ -1,9 +1,9 @@
 {
-  "version": "4.8.7",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.7/BywanAgent-Setup-4.8.7.exe",
-  "sha256": "b629b37d486de5b709307ffce337d871425742ba2be5afc24359d117d3dd3169",
-  "notes": "Buka link browser eksternal",
-  "apk_version": "2.13.8",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.8/BywanAgent-2.13.8.apk",
-  "apk_sha256": "45580019d718bf1f54bda26dafb1640d1b66dcf28fc07ec8358c720bab5cce81"
+  "version": "4.8.8",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
+  "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
+  "notes": "Talk ruang tersimpan ikon B melayang",
+  "apk_version": "2.13.10",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.10/BywanAgent-2.13.10.apk",
+  "apk_sha256": "4296977c8b75746dca0af6d1d51684cb073a17b4e732c0982ac2cfc34e55de41"
 }
