@@ -9,7 +9,11 @@ set(CMAKE_AUTOMOC ON)
 # install dan bisa diganti pengguna. WebEngine = Chromium (LGPLv2.1).
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebEngineWidgets Network)
 
-add_executable(BywanAgent WIN32 src/main.cpp)
+# Frontend DITANAM di exe (Qt resource) — build terinstall tidak lagi
+# bergantung folder frontend/ di samping exe (penyebab jendela kosong
+# kalau payload installer tidak lengkap / path salah).
+qt_add_resources(FRONTEND_RESOURCES frontend.qrc)
+add_executable(BywanAgent WIN32 src/main.cpp ${FRONTEND_RESOURCES})
 target_link_libraries(BywanAgent PRIVATE
     Qt6::Widgets Qt6::WebEngineWidgets Qt6::Network)
 set_target_properties(BywanAgent PROPERTIES OUTPUT_NAME "Bywan Agent")

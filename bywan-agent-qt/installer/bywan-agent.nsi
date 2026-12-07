@@ -26,7 +26,7 @@ Section "Install"
   SetOutPath "$INSTDIR"
   ; Bersihkan payload lama supaya sisa Tauri/Electron tidak nyangkut.
   RMDir /r "$INSTDIR\frontend"
-  File /r "..\deploy\*.*"
+  File /r "..\deploy\*"
   CreateShortcut "$DESKTOP\Bywan Agent.lnk" "$INSTDIR\Bywan Agent.exe"
   CreateDirectory "$SMPROGRAMS\Bywan Agent"
   CreateShortcut "$SMPROGRAMS\Bywan Agent\Bywan Agent.lnk" "$INSTDIR\Bywan Agent.exe"

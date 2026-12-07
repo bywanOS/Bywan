@@ -153,11 +153,16 @@ public:
     void requestStarted(QWebEngineUrlRequestJob *job) override {
         QString path = job->requestUrl().path();
         if (path.isEmpty() || path == "/") path = "/overlay.html";
-        QString full = QDir(frontendDir()).absoluteFilePath("." + path);
-        // Tolak keluar dari folder frontend.
-        if (!full.startsWith(frontendDir()) || !QFileInfo::exists(full)) {
-            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
-            return;
+        if (path.contains("..")) { job->fail(QWebEngineUrlRequestJob::UrlNotFound); return; }
+        // Utama: resource tertanam di exe (:/frontend/...). Cadangan: disk.
+        QString full = ":/frontend" + path;
+        if (!QFileInfo::exists(full)) {
+            full = QDir(frontendDir()).absoluteFilePath("." + path);
+            if (!full.startsWith(frontendDir()) || !QFileInfo::exists(full)) {
+                qWarning() << "bywan:// tidak ditemukan:" << path;
+                job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+                return;
+            }
         }
         auto *file = new QFile(full, job);
         if (!file->open(QIODevice::ReadOnly)) {
@@ -393,7 +398,15 @@ private:
         connect(view, &QWebEngineView::titleChanged, this,
                 [this, id = a.id](const QString &title) { onTitle(id, title); });
         connect(view, &QWebEngineView::loadStarted, this, [this] { pushState(); });
-        connect(view, &QWebEngineView::loadFinished, this, [this] { pushState(); });
+        connect(view, &QWebEngineView::loadFinished, this, [this, id = a.id](bool ok) {
+            qInfo() << "loadFinished" << id << ok;
+            pushState();
+        });
+        connect(page, &QWebEnginePage::renderProcessTerminated, this,
+                [view, id = a.id](QWebEnginePage::RenderProcessTerminationStatus st, int code) {
+                    qWarning() << "renderer mati" << id << int(st) << code << "— muat ulang";
+                    QTimer::singleShot(1000, view, [view] { view->reload(); });
+                });
         views_[a.id] = view;
         stack_->addWidget(view);
         view->load(QUrl(a.id == "talk" ? talkLaunchUrl() : a.url));
@@ -564,9 +577,9 @@ private:
                           {"shortRole", a.shortRole}, {"url", a.url}, {"service", a.service},
                           {"custom", a.custom}, {"created", views_.contains(a.id)},
                           {"unread", unread.contains(a.id)}};
-            o["manualAvatar"] = avatars.contains(a.id) ? avatars[a.id] : QJsonValue(QJsonValue::Null);
+            o["manualAvatar"] = avatars.contains(a.id) ? avatars[a.id] : QJsonValue::Null;
             o["autoAvatar"] = autoAvatars.contains(a.id)
-                                  ? autoAvatars[a.id].toObject()["data_url"] : QJsonValue(QJsonValue::Null);
+                                  ? autoAvatars[a.id].toObject()["data_url"] : QJsonValue::Null;
             o["avatar"] = avatars.contains(a.id) ? avatars[a.id] : o["autoAvatar"];
             accountsJson.append(o);
         }
@@ -873,7 +886,21 @@ private:
     }
 };
 
+static void logToFile(QtMsgType, const QMessageLogContext &, const QString &msg) {
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    QFile f(dir + "/qt.log");
+    if (f.open(QIODevice::Append | QIODevice::Text))
+        f.write((QDateTime::currentDateTime().toString(Qt::ISODate) + " " + msg + "\n").toUtf8());
+    fprintf(stderr, "%s\n", qPrintable(msg));
+}
+
 int main(int argc, char *argv[]) {
+    // Renderer kosong di sebagian GPU/driver Windows: matikan GPU
+    // sandbox + pakai rendering aman. Bisa ditimpa env pengguna.
+    if (!qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS"))
+        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu-sandbox --disable-software-rasterizer=false");
+    qInstallMessageHandler(logToFile);
     // Skema lokal harus terdaftar sebelum QApplication dibuat.
     QWebEngineUrlScheme scheme("bywan");
     scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
