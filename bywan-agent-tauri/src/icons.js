@@ -12,6 +12,7 @@
     book: '<path d="M12 6C10.2 4.5 7.8 4 4 4v14c3.8 0 6.2.5 8 2 1.8-1.5 4.2-2 8-2V4c-3.8 0-6.2.5-8 2z"/><path d="M12 6v14"/>',
     code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>',
     bridge: '<rect x="3" y="7" width="7" height="7"/><rect x="14" y="10" width="7" height="7"/><path d="M10 10.5h4M6.5 14v4h11"/>',
+    chat: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5z"/><path d="M9.2 8.2c.2 3.4 2.9 6.1 6.3 6.3l1.2-2.2-2.7-1.1-1 .9a7.4 7.4 0 0 1-2-2l.9-1-1.1-2.7z"/>',
     sparkle: '<path d="M11 3l1.7 6.3L19 11l-6.3 1.7L11 19l-1.7-6.3L3 11l6.3-1.7z"/><path d="M18.5 3v4M16.5 5h4"/>',
     userPlus: '<circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.4 3-5 6-5 1.5 0 2.8.5 3.8 1.4"/><path d="M18 14v6M15 17h6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -46,6 +47,7 @@
     chatgpt: 'code',
     crosswalk: 'bridge',
     gemini: 'sparkle',
+    whatsapp: 'chat',
   };
 
   // Ikon chip preset form tambah agent.
@@ -54,6 +56,7 @@
     claude: 'book',
     chatgpt: 'code',
     gemini: 'sparkle',
+    whatsapp: 'chat',
     perplexity: 'compass',
     grok: 'bolt',
     custom: 'plus',

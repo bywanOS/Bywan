@@ -57,7 +57,7 @@ let presetsReady = false;
 const SHORT_ROLES = {
   grup: 'Semua agent', wanna: 'Desain', allfaa: 'Konten',
   claude: 'Riset & review', chatgpt: 'Teknis & QA',
-  crosswalk: 'Bridge tugas', gemini: 'Riset multimodal',
+  crosswalk: 'Bridge tugas', gemini: 'Riset multimodal', whatsapp: 'Chat',
 };
 // Label pendek swatch warna sesuai preview; nama penuh di aria-label.
 const THEME_SHORT = ['Bywan', 'Putih', 'Kertas', 'Samudra', 'Hutan',
