@@ -1,0 +1,1626 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+// Bywan Agent v4 Tauri: satu jendela, child webview per agent dengan
+// folder data WebView2 sendiri, tombol melayang + popup overlay di atas
+// halaman (halaman tidak bergeser/tidak hitam). Pengganti Electron
+// 112 MB: WebView2 bawaan Windows yang dipakai, installer belasan MB.
+//
+// Batas yang dipertahankan: tidak mengetik otomatis, tidak scraping isi
+// percakapan, tidak impor cookie, tidak auto-approve, tidak mengambil
+// token. Halaman agent remote tidak diberi akses API Tauri; satu-satunya
+// script suntikan adalah pendengar notifikasi + shortcut (init.js).
+// Login email/kode per tab; tombol Google ditolak browser tertanam.
+
+mod logic;
+
+use logic::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
+    WebviewUrl, WindowEvent,
+};
+use tauri_plugin_notification::NotificationExt;
+
+const INIT_SCRIPT: &str = include_str!("init.js");
+const MANIFEST_URL: &str = UPDATE_MANIFEST_URL;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Persisted {
+    bounds: Option<Bounds>,
+    maximized: bool,
+    active_id: String,
+    zoom: HashMap<String, f64>,
+    button_pos: Option<(i32, i32)>,
+    notifications: bool,
+    unread: Vec<String>,
+    theme: usize,
+    custom_accounts: Vec<CustomRecord>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Bounds {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+impl Default for Persisted {
+    fn default() -> Self {
+        Self {
+            bounds: None,
+            maximized: false,
+            active_id: "grup".into(),
+            zoom: HashMap::new(),
+            button_pos: None,
+            notifications: true,
+            unread: Vec::new(),
+            theme: 0,
+            custom_accounts: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct DownloadRecord {
+    account_id: String,
+    filename: String,
+    path: PathBuf,
+    state: String,
+}
+
+struct Inner {
+    persisted: Persisted,
+    overlay_kind: Option<String>,
+    last_blur_close: Option<(String, Instant)>,
+    popout_account: Option<String>,
+    popout_until: Option<Instant>,
+    last_signal: HashMap<String, Instant>,
+    last_system_account: Option<String>,
+    downloads: HashMap<String, DownloadRecord>,
+    download_seq: u64,
+    popup_seq: u64,
+    history: HashMap<String, (Vec<String>, usize)>,
+    loading: HashMap<String, bool>,
+    /// Environment WebView2 per agent, supaya popup login memakai
+    /// environment yang sama dengan webview pembukanya (syarat Windows).
+    #[cfg(windows)]
+    environments:
+        HashMap<String, webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment>,
+}
+
+struct AppState(Mutex<Inner>);
+
+fn lock(state: &AppState) -> std::sync::MutexGuard<'_, Inner> {
+    state.0.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn accounts(inner: &Inner) -> Vec<Account> {
+    merge_accounts(&inner.persisted.custom_accounts)
+}
+
+fn find_account(inner: &Inner, id: &str) -> Option<Account> {
+    accounts(inner).into_iter().find(|a| a.id == id)
+}
+
+fn data_dir(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn profiles_dir(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("profiles")
+}
+
+fn state_file(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("state.json")
+}
+
+fn load_persisted(app: &AppHandle) -> Persisted {
+    let mut persisted: Persisted = std::fs::read_to_string(state_file(app))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    persisted.custom_accounts = sanitize_custom_accounts(&persisted.custom_accounts);
+    persisted.theme = sanitize_theme_index(persisted.theme as i64);
+    let roster = merge_accounts(&persisted.custom_accounts);
+    if !roster.iter().any(|a| a.id == persisted.active_id) {
+        persisted.active_id = "grup".into();
+    }
+    let valid: Vec<String> = roster.iter().map(|a| a.id.clone()).collect();
+    persisted.unread = sanitize_unread(&persisted.unread, &valid);
+    persisted
+}
+
+fn save_persisted(app: &AppHandle, inner: &Inner) {
+    let dir = data_dir(app);
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(text) = serde_json::to_string_pretty(&inner.persisted) {
+        let _ = std::fs::write(state_file(app), text);
+    }
+}
+
+fn system_dark(app: &AppHandle) -> bool {
+    app.get_window("main")
+        .and_then(|w| w.theme().ok())
+        .map(|t| t == tauri::Theme::Dark)
+        .unwrap_or(true)
+}
+
+fn theme_colors(app: &AppHandle, inner: &Inner) -> Theme {
+    resolve_theme(inner.persisted.theme, system_dark(app))
+}
+
+fn public_state(app: &AppHandle, inner: &Inner) -> serde_json::Value {
+    let roster = accounts(inner);
+    let (can_back, can_forward) = inner
+        .history
+        .get(&inner.persisted.active_id)
+        .map(|(stack, index)| (*index > 0, *index + 1 < stack.len()))
+        .unwrap_or((false, false));
+    serde_json::json!({
+        "version": VERSION,
+        "sessionsDir": profiles_dir(app).to_string_lossy(),
+        "manifestUrl": MANIFEST_URL,
+        "activeId": inner.persisted.active_id,
+        "canGoBack": can_back,
+        "canGoForward": can_forward,
+        "loading": inner.loading.get(&inner.persisted.active_id).copied().unwrap_or(false),
+        "overlayKind": inner.overlay_kind,
+        "notificationsEnabled": inner.persisted.notifications,
+        "theme": inner.persisted.theme,
+        "themeColors": theme_colors(app, inner),
+        "themes": THEMES.iter().enumerate().map(|(i, t)| serde_json::json!({
+            "name": t.name,
+            "swatch": resolve_theme(i, system_dark(app)),
+        })).collect::<Vec<_>>(),
+        "unread": inner.persisted.unread,
+        "hasUnread": !inner.persisted.unread.is_empty(),
+        "presets": presets(),
+        "shortcutHint": shortcut_hint(roster.len()),
+        "accounts": roster.iter().map(|a| serde_json::json!({
+            "id": a.id, "name": a.name, "role": a.role, "url": a.url,
+            "custom": a.custom,
+            "created": app.get_webview(&agent_label(&a.id)).is_some(),
+            "unread": inner.persisted.unread.contains(&a.id),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn push_state(app: &AppHandle) {
+    let payload = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        public_state(app, &inner)
+    };
+    // Hanya jendela shell lokal, bukan webview agent remote.
+    for label in ["button", "overlay", "popout"] {
+        let _ = app.emit_to(label, "state", payload.clone());
+    }
+}
+
+fn agent_label(id: &str) -> String {
+    format!("agent-{id}")
+}
+
+fn main_content_rect(app: &AppHandle) -> Option<Rect> {
+    let window = app.get_window("main")?;
+    let pos = window.inner_position().ok()?;
+    let size = window.inner_size().ok()?;
+    let scale = window.scale_factor().unwrap_or(1.0);
+    Some(Rect {
+        x: (pos.x as f64 / scale) as i32,
+        y: (pos.y as f64 / scale) as i32,
+        width: (size.width as f64 / scale) as i32,
+        height: (size.height as f64 / scale) as i32,
+    })
+}
+
+fn position_button(app: &AppHandle) {
+    let Some(content) = main_content_rect(app) else {
+        return;
+    };
+    let pos = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        clamp_button_pos(inner.persisted.button_pos, content.width, content.height)
+    };
+    if let Some(button) = app.get_webview_window("button") {
+        let _ = button.set_position(LogicalPosition::new(
+            (content.x + pos.0) as f64,
+            (content.y + pos.1) as f64,
+        ));
+    }
+}
+
+fn position_overlay(app: &AppHandle) {
+    let Some(content) = main_content_rect(app) else {
+        return;
+    };
+    let (kind, anchor) = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        (
+            inner
+                .overlay_kind
+                .clone()
+                .unwrap_or_else(|| "agents".into()),
+            clamp_button_pos(inner.persisted.button_pos, content.width, content.height),
+        )
+    };
+    let bounds = overlay_bounds(content, &kind, anchor);
+    if let Some(overlay) = app.get_webview_window("overlay") {
+        let _ = overlay.set_position(LogicalPosition::new(bounds.x as f64, bounds.y as f64));
+        let _ = overlay.set_size(LogicalSize::new(bounds.width as f64, bounds.height as f64));
+    }
+}
+
+fn position_popout(app: &AppHandle) {
+    let Some(content) = main_content_rect(app) else {
+        return;
+    };
+    let anchor = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        clamp_button_pos(inner.persisted.button_pos, content.width, content.height)
+    };
+    let bounds = popout_bounds(content, anchor);
+    if let Some(popout) = app.get_webview_window("popout") {
+        let _ = popout.set_position(LogicalPosition::new(bounds.x as f64, bounds.y as f64));
+        let _ = popout.set_size(LogicalSize::new(bounds.width as f64, bounds.height as f64));
+    }
+}
+
+fn app_focused(app: &AppHandle) -> bool {
+    ["main", "button", "overlay", "popout"].iter().any(|label| {
+        app.get_window(label)
+            .and_then(|w| w.is_focused().ok())
+            .unwrap_or(false)
+            || app
+                .get_webview_window(label)
+                .and_then(|w| w.is_focused().ok())
+                .unwrap_or(false)
+    })
+}
+
+fn main_minimized(app: &AppHandle) -> bool {
+    app.get_window("main")
+        .and_then(|w| w.is_minimized().ok())
+        .unwrap_or(true)
+}
+
+fn hide_popout(app: &AppHandle) {
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.popout_account = None;
+        inner.popout_until = None;
+    }
+    if let Some(popout) = app.get_webview_window("popout") {
+        let _ = popout.hide();
+    }
+}
+
+fn show_popout(
+    app: &AppHandle,
+    account: &Account,
+    title: &str,
+    body: &str,
+    download: Option<(&str, &str)>,
+    sticky: bool,
+) {
+    if main_minimized(app) {
+        return;
+    }
+    position_popout(app);
+    let payload = serde_json::json!({
+        "id": account.id,
+        "agentName": account.name,
+        "title": title,
+        "body": body,
+        "downloadId": download.map(|d| d.0),
+        "downloadState": download.map(|d| d.1),
+    });
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.popout_account = Some(account.id.clone());
+        inner.popout_until = if sticky {
+            None
+        } else {
+            Some(Instant::now() + Duration::from_secs(if download.is_some() { 8 } else { 4 }))
+        };
+    }
+    let _ = app.emit_to("popout", "popout", payload);
+    if let Some(popout) = app.get_webview_window("popout") {
+        let _ = popout.show();
+    }
+    // Penjaga waktu sembunyi: thread ringan memeriksa tenggat terakhir.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(if download.is_some() { 8 } else { 4 }));
+        let due = {
+            let state = handle.state::<AppState>();
+            let inner = lock(&state);
+            inner
+                .popout_until
+                .map(|until| Instant::now() >= until)
+                .unwrap_or(false)
+        };
+        if due {
+            hide_popout(&handle);
+        }
+    });
+}
+
+fn show_system_notification(app: &AppHandle, account: &Account, title: &str, body: &str) {
+    {
+        let state = app.state::<AppState>();
+        lock(&state).last_system_account = Some(account.id.clone());
+    }
+    let heading = if title != account.name && !title.is_empty() {
+        format!("{}: {}", account.name, title)
+    } else {
+        account.name.clone()
+    };
+    let text = if body.is_empty() {
+        "Ada notifikasi baru. Klik untuk membuka."
+    } else {
+        body
+    };
+    let _ = app
+        .notification()
+        .builder()
+        .title(heading)
+        .body(text)
+        .show();
+}
+
+fn handle_signal(app: &AppHandle, account_id: &str, signal: Signal) {
+    let (account, decision, title, body) = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let Some(account) = find_account(&inner, account_id) else {
+            return;
+        };
+        if signal == Signal::BadgeClear {
+            inner.persisted.unread.retain(|id| id != account_id);
+            save_persisted(app, &inner);
+            drop(inner);
+            push_state(app);
+            return;
+        }
+        let decision = decide_notification(
+            inner.persisted.notifications,
+            account_id,
+            &inner.persisted.active_id.clone(),
+            app_focused(app),
+            main_minimized(app),
+        );
+        if !decision.mark {
+            return;
+        }
+        // Sinyal sama beruntun cukup sekali dalam 6 detik per agent.
+        let kind = match &signal {
+            Signal::Notification { title, .. } => format!("notification|{title}"),
+            Signal::Badge { .. } => "badge".into(),
+            Signal::Live => "live".into(),
+            Signal::BadgeClear => unreachable!(),
+        };
+        let key = format!("{account_id}|{kind}");
+        let now = Instant::now();
+        let recent_for_account = inner.last_signal.iter().any(|(k, at)| {
+            k.starts_with(&format!("{account_id}|"))
+                && now.duration_since(*at) < Duration::from_secs(6)
+        });
+        if inner
+            .last_signal
+            .get(&key)
+            .is_some_and(|at| now.duration_since(*at) < Duration::from_secs(6))
+        {
+            return;
+        }
+        inner.last_signal.insert(key, now);
+        if !inner.persisted.unread.contains(&account_id.to_string()) {
+            inner.persisted.unread.push(account_id.to_string());
+        }
+        save_persisted(app, &inner);
+        let (title, body) = match &signal {
+            Signal::Notification { title, body } if !title.is_empty() => {
+                (title.clone(), body.clone())
+            }
+            Signal::Notification { body, .. } => ("Ada notifikasi baru".into(), body.clone()),
+            _ => ("Ada notifikasi baru".into(), String::new()),
+        };
+        if recent_for_account {
+            drop(inner);
+            push_state(app);
+            return;
+        }
+        (account, decision, title, body)
+    };
+    push_state(app);
+    if decision.popout {
+        show_popout(app, &account, &title, &body, None, false);
+    }
+    if decision.system {
+        show_system_notification(app, &account, &title, &body);
+    }
+}
+
+fn handle_shortcut(app: &AppHandle, key: &str) {
+    match key {
+        "," => {
+            let _ = toggle_overlay_inner(app, "settings");
+        }
+        "=" | "+" => zoom_active(app, 1),
+        "-" => zoom_active(app, -1),
+        "0" => zoom_active(app, 0),
+        digit => {
+            if let Ok(n) = digit.parse::<usize>() {
+                let id = {
+                    let state = app.state::<AppState>();
+                    let inner = lock(&state);
+                    accounts(&inner)
+                        .get(n.wrapping_sub(1))
+                        .filter(|_| n >= 1 && n <= 9)
+                        .map(|a| a.id.clone())
+                };
+                if let Some(id) = id {
+                    let _ = switch_account_inner(app, &id);
+                }
+            }
+        }
+    }
+}
+
+fn zoom_active(app: &AppHandle, direction: i32) {
+    let (active_id, next) = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let active_id = inner.persisted.active_id.clone();
+        let current = inner.persisted.zoom.get(&active_id).copied().unwrap_or(1.0);
+        let next = if direction == 0 {
+            1.0
+        } else {
+            (current + direction as f64 * 0.1).clamp(0.5, 2.0)
+        };
+        inner.persisted.zoom.insert(active_id.clone(), next);
+        save_persisted(app, &inner);
+        (active_id, next)
+    };
+    if let Some(webview) = app.get_webview(&agent_label(&active_id)) {
+        let _ = webview.set_zoom(next);
+    }
+}
+
+// --- Unduhan ------------------------------------------------------------
+
+fn open_path_external(path: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer").arg(path).spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
+fn reveal_in_folder(path: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer")
+            .arg(format!("/select,{}", path.display()))
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(parent) = path.parent() {
+            open_path_external(parent);
+        }
+    }
+}
+
+fn handle_download_request(
+    app: &AppHandle,
+    account: &Account,
+    url: &url::Url,
+    destination: &mut PathBuf,
+) {
+    let dir = app
+        .path()
+        .download_dir()
+        .unwrap_or_else(|_| data_dir(app).join("Downloads"));
+    let _ = std::fs::create_dir_all(&dir);
+    let suggested = destination
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .or_else(|| {
+            url.path_segments()
+                .and_then(|mut s| s.next_back().map(|s| s.to_string()))
+        })
+        .unwrap_or_else(|| "unduhan".into());
+    let decoded = percent_decode(&suggested);
+    let save_path = unique_save_path(&dir, &decoded, |p| p.exists());
+    *destination = save_path.clone();
+
+    let id = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.download_seq += 1;
+        let id = format!("dl{}", inner.download_seq);
+        inner.downloads.insert(
+            id.clone(),
+            DownloadRecord {
+                account_id: account.id.clone(),
+                filename: save_path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string(),
+                path: save_path.clone(),
+                state: "progressing".into(),
+            },
+        );
+        id
+    };
+    show_popout(
+        app,
+        account,
+        &format!(
+            "Mengunduh {}",
+            save_path.file_name().unwrap_or_default().to_string_lossy()
+        ),
+        "0 B terunduh · klik untuk buka folder",
+        Some((&id, "progressing")),
+        true,
+    );
+
+    // Tauri hanya memberi requested/finished; progres dari polling
+    // ukuran file tujuan tiap detik sampai selesai/gagal.
+    let handle = app.clone();
+    let account = account.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let (record, done) = {
+            let state = handle.state::<AppState>();
+            let inner = lock(&state);
+            match inner.downloads.get(&id) {
+                Some(r) => (r.clone(), r.state != "progressing"),
+                None => return,
+            }
+        };
+        if done {
+            return;
+        }
+        let received = std::fs::metadata(&record.path)
+            .map(|m| m.len())
+            .unwrap_or(0);
+        show_popout(
+            &handle,
+            &account,
+            &format!("Mengunduh {}", record.filename),
+            &format!("{} · klik untuk buka folder", progress_text(received)),
+            Some((&id, "progressing")),
+            true,
+        );
+    });
+}
+
+fn handle_download_finished(
+    app: &AppHandle,
+    account: &Account,
+    path: Option<PathBuf>,
+    success: bool,
+) {
+    let record = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let found = inner.downloads.iter_mut().find(|(_, r)| {
+            r.account_id == account.id
+                && r.state == "progressing"
+                && path.as_ref().map(|p| p == &r.path).unwrap_or(true)
+        });
+        match found {
+            Some((id, r)) => {
+                r.state = if success {
+                    "completed".into()
+                } else {
+                    "failed".into()
+                };
+                if let Some(p) = &path {
+                    r.path = p.clone();
+                }
+                Some((id.clone(), r.clone()))
+            }
+            None => None,
+        }
+    };
+    let Some((id, record)) = record else { return };
+    let received = std::fs::metadata(&record.path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    let background = !app_focused(app) || main_minimized(app);
+    if success {
+        let body = format!(
+            "{} tersimpan di Downloads · klik untuk buka file",
+            format_bytes(received)
+        );
+        show_popout(
+            app,
+            account,
+            &format!("Unduhan selesai: {}", record.filename),
+            &body,
+            Some((&id, "completed")),
+            false,
+        );
+        if background {
+            show_system_notification(
+                app,
+                account,
+                &format!("Unduhan selesai: {}", record.filename),
+                &body,
+            );
+        }
+    } else {
+        let body = format!(
+            "Unduhan gagal ({} terunduh) · klik untuk buka folder Downloads",
+            format_bytes(received)
+        );
+        show_popout(
+            app,
+            account,
+            &format!("Unduhan gagal: {}", record.filename),
+            &body,
+            Some((&id, "failed")),
+            false,
+        );
+        if background {
+            show_system_notification(
+                app,
+                account,
+                &format!("Unduhan gagal: {}", record.filename),
+                &body,
+            );
+        }
+    }
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                    out.push(byte);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+// --- Webview agent ------------------------------------------------------
+
+fn ensure_agent_webview(app: &AppHandle, account: &Account) -> Result<(), String> {
+    let label = agent_label(&account.id);
+    if app.get_webview(&label).is_some() {
+        return Ok(());
+    }
+    let window = app.get_window("main").ok_or("Jendela utama belum siap.")?;
+    let size = window.inner_size().map_err(|e| e.to_string())?;
+    let profile_dir = profiles_dir(app).join(&account.profile);
+    let _ = std::fs::create_dir_all(&profile_dir);
+    let url: url::Url = account.url.parse().map_err(|_| "URL agent tidak valid.")?;
+
+    let app_nav = app.clone();
+    let account_nav = account.clone();
+    let app_load = app.clone();
+    let account_load = account.clone();
+    let app_title = app.clone();
+    let account_title = account.clone();
+    let app_download = app.clone();
+    let account_download = account.clone();
+    let app_popup = app.clone();
+    let account_popup = account.clone();
+    let profile_popup = profile_dir.clone();
+
+    let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
+        .data_directory(profile_dir)
+        .initialization_script(INIT_SCRIPT)
+        .auto_resize()
+        .on_navigation(move |url| {
+            let scheme = url.scheme();
+            if scheme == "http" || scheme == "https" || scheme == "about" {
+                let state = app_nav.state::<AppState>();
+                let mut inner = lock(&state);
+                let entry = inner
+                    .history
+                    .entry(account_nav.id.clone())
+                    .or_insert_with(|| (Vec::new(), 0));
+                let url_text = url.to_string();
+                if entry.0.get(entry.1) != Some(&url_text) {
+                    entry.0.truncate(entry.1 + 1);
+                    entry.0.push(url_text);
+                    entry.1 = entry.0.len() - 1;
+                }
+                drop(inner);
+                push_state(&app_nav);
+                true
+            } else {
+                // Skema lain (mailto:, tel:, aplikasi lain) dibuka di luar.
+                open_path_external(std::path::Path::new(url.as_str()));
+                false
+            }
+        })
+        .on_page_load(move |_webview, payload| {
+            let state = app_load.state::<AppState>();
+            lock(&state).loading.insert(
+                account_load.id.clone(),
+                payload.event() == PageLoadEvent::Started,
+            );
+            push_state(&app_load);
+        })
+        .on_document_title_changed(move |_webview, title| {
+            if let Some(signal) = parse_signal_message(&title) {
+                handle_signal(&app_title, &account_title.id, signal);
+            } else if let Some(json) = title.strip_prefix(SHORTCUT_PREFIX) {
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(json) {
+                    if let Some(key) = value.get("key").and_then(|v| v.as_str()) {
+                        handle_shortcut(&app_title, key);
+                    }
+                }
+            }
+        })
+        .on_download(move |_webview, event| {
+            match event {
+                DownloadEvent::Requested { url, destination } => {
+                    handle_download_request(&app_download, &account_download, &url, destination);
+                }
+                DownloadEvent::Finished { path, success, .. } => {
+                    handle_download_finished(&app_download, &account_download, path, success);
+                }
+                _ => {}
+            }
+            true
+        })
+        .on_new_window(move |url, features| {
+            if url.scheme() != "http" && url.scheme() != "https" {
+                open_path_external(std::path::Path::new(url.as_str()));
+                return NewWindowResponse::Deny;
+            }
+            // Popup login/tautan baru tetap di app dengan folder sesi
+            // agent yang sama, sesi tidak bocor ke agent lain.
+            let seq = {
+                let state = app_popup.state::<AppState>();
+                let mut inner = lock(&state);
+                inner.popup_seq += 1;
+                inner.popup_seq
+            };
+            let app_dl = app_popup.clone();
+            let account_dl = account_popup.clone();
+            let app_title = app_popup.clone();
+            let account_title = account_popup.clone();
+            #[allow(unused_mut)]
+            let mut builder = tauri::WebviewWindowBuilder::new(
+                &app_popup,
+                format!("popup-{}-{seq}", account_popup.id),
+                WebviewUrl::External("about:blank".parse().unwrap()),
+            )
+            .window_features(features)
+            .title("Bywan Agent")
+            .inner_size(520.0, 680.0)
+            .data_directory(profile_popup.clone())
+            .initialization_script(INIT_SCRIPT)
+            .on_document_title_changed(move |_window, title| {
+                if let Some(signal) = parse_signal_message(&title) {
+                    handle_signal(&app_title, &account_title.id, signal);
+                }
+            })
+            .on_download(move |_webview, event| {
+                match event {
+                    DownloadEvent::Requested { url, destination } => {
+                        handle_download_request(&app_dl, &account_dl, &url, destination);
+                    }
+                    DownloadEvent::Finished { path, success, .. } => {
+                        handle_download_finished(&app_dl, &account_dl, path, success);
+                    }
+                    _ => {}
+                }
+                true
+            });
+            #[cfg(windows)]
+            {
+                let environment = {
+                    let state = app_popup.state::<AppState>();
+                    lock(&state).environments.get(&account_popup.id).cloned()
+                };
+                if let Some(environment) = environment {
+                    builder = builder.with_environment(environment);
+                }
+            }
+            match builder.build() {
+                Ok(window) => NewWindowResponse::Create { window },
+                Err(_) => NewWindowResponse::Deny,
+            }
+        });
+
+    let webview = window
+        .add_child(
+            builder,
+            LogicalPosition::new(0.0, 0.0),
+            PhysicalSize::new(size.width, size.height),
+        )
+        .map_err(|e| e.to_string())?;
+
+    #[cfg(windows)]
+    {
+        let handle = app.clone();
+        let account_id = account.id.clone();
+        let _ = webview.with_webview(move |platform| {
+            let state = handle.state::<AppState>();
+            lock(&state)
+                .environments
+                .insert(account_id, platform.environment());
+        });
+    }
+    let zoom = {
+        let state = app.state::<AppState>();
+        lock(&state).persisted.zoom.get(&account.id).copied()
+    };
+    if let Some(zoom) = zoom {
+        let _ = webview.set_zoom(zoom);
+    }
+    Ok(())
+}
+
+fn layout_agent_webviews(app: &AppHandle) {
+    let Some(window) = app.get_window("main") else {
+        return;
+    };
+    let Ok(size) = window.inner_size() else {
+        return;
+    };
+    let (active_id, roster) = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        (inner.persisted.active_id.clone(), accounts(&inner))
+    };
+    for account in roster {
+        if let Some(webview) = app.get_webview(&agent_label(&account.id)) {
+            let _ = webview.set_position(PhysicalPosition::new(0, 0));
+            let _ = webview.set_size(PhysicalSize::new(size.width, size.height));
+            if account.id == active_id {
+                let _ = webview.show();
+            } else {
+                let _ = webview.hide();
+            }
+        }
+    }
+}
+
+fn close_overlay_inner(app: &AppHandle) {
+    {
+        let state = app.state::<AppState>();
+        lock(&state).overlay_kind = None;
+    }
+    if let Some(overlay) = app.get_webview_window("overlay") {
+        let _ = overlay.hide();
+    }
+    push_state(app);
+}
+
+fn open_overlay_inner(app: &AppHandle, kind: &str) {
+    {
+        let state = app.state::<AppState>();
+        lock(&state).overlay_kind = Some(kind.to_string());
+    }
+    position_overlay(app);
+    let _ = app.emit_to("overlay", "overlay-kind", kind);
+    push_state(app);
+    if let Some(overlay) = app.get_webview_window("overlay") {
+        let _ = overlay.show();
+        let _ = overlay.set_focus();
+    }
+}
+
+fn toggle_overlay_inner(app: &AppHandle, kind: &str) -> serde_json::Value {
+    if kind != "agents" && kind != "settings" {
+        return serde_json::json!({ "ok": false });
+    }
+    let (current, blur_recent) = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        let blur_recent = inner
+            .last_blur_close
+            .as_ref()
+            .is_some_and(|(k, at)| k == kind && at.elapsed() < Duration::from_millis(300));
+        (inner.overlay_kind.clone(), blur_recent)
+    };
+    if current.as_deref() == Some(kind) {
+        close_overlay_inner(app);
+        return serde_json::json!({ "ok": true, "overlayKind": null });
+    }
+    if blur_recent {
+        return serde_json::json!({ "ok": true, "overlayKind": current });
+    }
+    open_overlay_inner(app, kind);
+    serde_json::json!({ "ok": true, "overlayKind": kind })
+}
+
+fn switch_account_inner(app: &AppHandle, id: &str) -> Result<serde_json::Value, String> {
+    let account = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let account = find_account(&inner, id).ok_or("Akun tidak dikenal.")?;
+        inner.persisted.active_id = account.id.clone();
+        inner.persisted.unread.retain(|u| u != &account.id);
+        save_persisted(app, &inner);
+        account
+    };
+    // Pembuatan webview di thread terpisah: di Windows add_child bisa
+    // deadlock dari command sinkron, jadi command ini async dan
+    // pembuatan tetap lewat jalur ini sesudah state tersimpan.
+    ensure_agent_webview(app, &account)?;
+    layout_agent_webviews(app);
+    close_overlay_inner(app);
+    if let Some(webview) = app.get_webview(&agent_label(&account.id)) {
+        let _ = webview.set_focus();
+    }
+    push_state(app);
+    Ok(serde_json::json!({ "ok": true, "activeId": account.id }))
+}
+
+// --- Commands shell -----------------------------------------------------
+
+#[tauri::command]
+fn get_state(app: AppHandle) -> serde_json::Value {
+    let state = app.state::<AppState>();
+    let inner = lock(&state);
+    public_state(&app, &inner)
+}
+
+#[tauri::command]
+async fn switch_account(app: AppHandle, id: String) -> Result<serde_json::Value, String> {
+    switch_account_inner(&app, &id)
+}
+
+#[tauri::command]
+async fn add_custom_account(
+    app: AppHandle,
+    input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("");
+    let (name, url) = match validate_custom_input(name, url) {
+        Ok(v) => v,
+        Err(error) => return Ok(serde_json::json!({ "ok": false, "error": error })),
+    };
+    let id = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        if inner.persisted.custom_accounts.len() >= MAX_CUSTOM_ACCOUNTS {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "error": format!("Agent custom sudah maksimal {MAX_CUSTOM_ACCOUNTS}."),
+            }));
+        }
+        let existing: Vec<String> = accounts(&inner).iter().map(|a| a.id.clone()).collect();
+        let seed = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1);
+        let id = generate_custom_id(&existing, seed);
+        inner.persisted.custom_accounts.push(CustomRecord {
+            id: id.clone(),
+            name,
+            url,
+        });
+        save_persisted(&app, &inner);
+        id
+    };
+    push_state(&app);
+    switch_account_inner(&app, &id)?;
+    Ok(serde_json::json!({ "ok": true, "id": id }))
+}
+
+#[tauri::command]
+async fn update_custom_account(
+    app: AppHandle,
+    id: String,
+    input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    if !is_custom_id(&id) {
+        return Ok(serde_json::json!({ "ok": false, "error": "Agent bawaan tidak bisa diedit." }));
+    }
+    let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("");
+    let (name, url) = match validate_custom_input(name, url) {
+        Ok(v) => v,
+        Err(error) => return Ok(serde_json::json!({ "ok": false, "error": error })),
+    };
+    let url_changed = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let Some(record) = inner
+            .persisted
+            .custom_accounts
+            .iter_mut()
+            .find(|r| r.id == id)
+        else {
+            return Ok(
+                serde_json::json!({ "ok": false, "error": "Agent custom tidak ditemukan." }),
+            );
+        };
+        let changed = record.url != url;
+        record.name = name;
+        record.url = url.clone();
+        save_persisted(&app, &inner);
+        changed
+    };
+    // Id/folder sesi tidak berubah: login tetap sama sesudah edit.
+    if url_changed {
+        if let Some(webview) = app.get_webview(&agent_label(&id)) {
+            if let Ok(parsed) = url.parse() {
+                let _ = webview.navigate(parsed);
+            }
+        }
+    }
+    push_state(&app);
+    Ok(serde_json::json!({ "ok": true, "id": id }))
+}
+
+#[tauri::command]
+async fn delete_custom_account(
+    app: AppHandle,
+    id: String,
+    delete_session: bool,
+) -> Result<serde_json::Value, String> {
+    if !is_custom_id(&id) {
+        return Ok(serde_json::json!({ "ok": false, "error": "Agent bawaan tidak bisa dihapus." }));
+    }
+    let was_active = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        if !inner.persisted.custom_accounts.iter().any(|r| r.id == id) {
+            return Ok(
+                serde_json::json!({ "ok": false, "error": "Agent custom tidak ditemukan." }),
+            );
+        }
+        inner.persisted.active_id == id
+    };
+    if was_active {
+        switch_account_inner(&app, "grup")?;
+    }
+    if let Some(webview) = app.get_webview(&agent_label(&id)) {
+        let _ = webview.close();
+    }
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.persisted.custom_accounts.retain(|r| r.id != id);
+        inner.persisted.unread.retain(|u| u != &id);
+        inner.persisted.zoom.remove(&id);
+        save_persisted(&app, &inner);
+    }
+    let mut session_cleared = false;
+    if delete_session {
+        // Tunggu WebView2 melepas folder sesinya sebelum menghapus.
+        std::thread::sleep(Duration::from_millis(500));
+        session_cleared = std::fs::remove_dir_all(profiles_dir(&app).join(&id)).is_ok();
+    }
+    push_state(&app);
+    Ok(serde_json::json!({ "ok": true, "id": id, "sessionCleared": session_cleared }))
+}
+
+#[tauri::command]
+fn nav(app: AppHandle, action: String) -> serde_json::Value {
+    let active_id = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let active_id = inner.persisted.active_id.clone();
+        if let Some((stack, index)) = inner.history.get_mut(&active_id) {
+            match action.as_str() {
+                "back" if *index > 0 => *index -= 1,
+                "forward" if *index + 1 < stack.len() => *index += 1,
+                _ => {}
+            }
+        }
+        active_id
+    };
+    if let Some(webview) = app.get_webview(&agent_label(&active_id)) {
+        match action.as_str() {
+            "back" => {
+                let _ = webview.eval("history.back()");
+            }
+            "forward" => {
+                let _ = webview.eval("history.forward()");
+            }
+            "reload" => {
+                let _ = webview.reload();
+            }
+            _ => {}
+        }
+    }
+    push_state(&app);
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn open_external(app: AppHandle) -> serde_json::Value {
+    let (active_id, fallback) = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        let active = find_account(&inner, &inner.persisted.active_id);
+        (
+            inner.persisted.active_id.clone(),
+            active
+                .map(|a| a.url)
+                .unwrap_or_else(|| "https://muse.ai".into()),
+        )
+    };
+    let url = app
+        .get_webview(&agent_label(&active_id))
+        .and_then(|w| w.url().ok())
+        .map(|u| u.to_string())
+        .unwrap_or(fallback);
+    open_path_external(std::path::Path::new(&url));
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn toggle_overlay(app: AppHandle, kind: String) -> serde_json::Value {
+    toggle_overlay_inner(&app, &kind)
+}
+
+#[tauri::command]
+fn close_overlay(app: AppHandle) -> serde_json::Value {
+    close_overlay_inner(&app);
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn move_button(app: AppHandle, dx: i32, dy: i32) -> serde_json::Value {
+    let Some(content) = main_content_rect(&app) else {
+        return serde_json::json!({ "ok": false });
+    };
+    let pos = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        let current = clamp_button_pos(inner.persisted.button_pos, content.width, content.height);
+        let next = clamp_button_pos(
+            Some((current.0 + dx, current.1 + dy)),
+            content.width,
+            content.height,
+        );
+        inner.persisted.button_pos = Some(next);
+        save_persisted(&app, &inner);
+        next
+    };
+    position_button(&app);
+    position_popout(&app);
+    if lock(&app.state::<AppState>()).overlay_kind.is_some() {
+        position_overlay(&app);
+    }
+    serde_json::json!({ "ok": true, "buttonPos": { "x": pos.0, "y": pos.1 } })
+}
+
+#[tauri::command]
+fn set_notifications(app: AppHandle, enabled: bool) -> serde_json::Value {
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.persisted.notifications = enabled;
+        if !enabled {
+            inner.persisted.unread.clear();
+        }
+        save_persisted(&app, &inner);
+    }
+    if !enabled {
+        hide_popout(&app);
+    }
+    push_state(&app);
+    serde_json::json!({ "ok": true, "notificationsEnabled": enabled })
+}
+
+#[tauri::command]
+fn set_theme(app: AppHandle, index: i64) -> serde_json::Value {
+    let (theme, colors) = {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.persisted.theme = sanitize_theme_index(index);
+        save_persisted(&app, &inner);
+        (inner.persisted.theme, theme_colors(&app, &inner))
+    };
+    if let Some(window) = app.get_window("main") {
+        let _ = window.set_background_color(parse_color(&colors.bg));
+    }
+    push_state(&app);
+    serde_json::json!({ "ok": true, "theme": theme, "themeColors": colors })
+}
+
+fn parse_color(hex: &str) -> Option<tauri::window::Color> {
+    let value = u32::from_str_radix(hex.trim_start_matches('#'), 16).ok()?;
+    Some(tauri::window::Color(
+        ((value >> 16) & 0xff) as u8,
+        ((value >> 8) & 0xff) as u8,
+        (value & 0xff) as u8,
+        255,
+    ))
+}
+
+#[tauri::command]
+fn open_download(app: AppHandle, id: String, target: String) -> serde_json::Value {
+    let record = {
+        let state = app.state::<AppState>();
+        lock(&state).downloads.get(&id).cloned()
+    };
+    let Some(record) = record else {
+        return serde_json::json!({ "ok": false });
+    };
+    if target == "file" && record.state == "completed" {
+        open_path_external(&record.path);
+    } else {
+        reveal_in_folder(&record.path);
+    }
+    hide_popout(&app);
+    serde_json::json!({ "ok": true })
+}
+
+// --- Update -------------------------------------------------------------
+
+fn fetch_manifest() -> Result<Manifest, String> {
+    let mut response = ureq::get(MANIFEST_URL)
+        .header("accept", "application/json")
+        .call()
+        .map_err(|_| "Belum bisa cek update. Server update belum terjangkau.".to_string())?;
+    let text = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|_| "Belum bisa cek update. Manifest update tidak terbaca.".to_string())?;
+    let data: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|_| "Belum bisa cek update. Manifest update tidak terbaca.".to_string())?;
+    parse_manifest(&data)
+        .ok_or_else(|| "Belum bisa cek update. Manifest update tidak valid.".to_string())
+}
+
+#[tauri::command]
+async fn check_update() -> serde_json::Value {
+    match fetch_manifest() {
+        Ok(manifest) => {
+            let available = compare_versions(&manifest.version, VERSION)
+                .map(|c| c > 0)
+                .unwrap_or(false);
+            serde_json::json!({
+                "ok": true,
+                "status": if available { "available" } else { "latest" },
+                "manifest": manifest,
+            })
+        }
+        Err(error) => serde_json::json!({ "ok": false, "status": "error", "error": error }),
+    }
+}
+
+#[tauri::command]
+async fn apply_update(app: AppHandle) -> serde_json::Value {
+    // Manifest dicek ulang di sini supaya renderer tidak bisa menyuntik
+    // alamat unduhan sendiri. Installer NSIS dijalankan silent /S ke
+    // folder Programs yang sama (hook nsis-hooks.nsh), app keluar,
+    // installer menimpa dan menjalankan app lagi.
+    let manifest = match fetch_manifest() {
+        Ok(m) => m,
+        Err(error) => return serde_json::json!({ "ok": false, "error": error }),
+    };
+    if compare_versions(&manifest.version, VERSION)
+        .map(|c| c <= 0)
+        .unwrap_or(true)
+    {
+        return serde_json::json!({
+            "ok": false,
+            "error": "Sudah versi terbaru, tidak ada yang perlu diupdate.",
+        });
+    }
+    let bytes = match ureq::get(&manifest.download_url)
+        .call()
+        .and_then(|mut r| r.body_mut().read_to_vec().map_err(ureq::Error::from))
+    {
+        Ok(b) => b,
+        Err(_) => {
+            return serde_json::json!({
+                "ok": false,
+                "error": "Unduhan update gagal. Server tidak terjangkau.",
+            })
+        }
+    };
+    let digest = format!("{:x}", Sha256::digest(&bytes));
+    if digest != manifest.sha256 {
+        return serde_json::json!({
+            "ok": false,
+            "error": "File update tidak cocok dengan sha256 manifest. Update dibatalkan, versi lama tetap jalan.",
+        });
+    }
+    if !cfg!(windows) {
+        return serde_json::json!({
+            "ok": false, "verified": true,
+            "error": format!("Update v{} terunduh dan sha256-nya cocok, tapi pemasangan otomatis hanya jalan di Windows. Versi lama tetap jalan.", manifest.version),
+        });
+    }
+    let installer_path = app
+        .path()
+        .temp_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join(format!("BywanAgent-Setup-{}.exe", manifest.version));
+    if std::fs::write(&installer_path, &bytes).is_err() {
+        return serde_json::json!({
+            "ok": false,
+            "error": "File update tidak bisa ditulis ke folder sementara. Versi lama tetap jalan.",
+        });
+    }
+    match std::process::Command::new(&installer_path)
+        .arg(SILENT_ARG)
+        .spawn()
+    {
+        Ok(_) => {
+            let version = manifest.version.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                std::process::exit(0);
+            });
+            serde_json::json!({
+                "ok": true,
+                "message": format!("Update v{version} dipasang lewat installer. App akan tertutup dan terbuka lagi sendiri."),
+            })
+        }
+        Err(_) => serde_json::json!({
+            "ok": false,
+            "error": "Installer update tidak bisa dijalankan. Versi lama tetap jalan.",
+        }),
+    }
+}
+
+// --- Jendela ------------------------------------------------------------
+
+fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let persisted = load_persisted(app);
+    let bounds = persisted.bounds.unwrap_or(Bounds {
+        x: 80,
+        y: 60,
+        width: 1280,
+        height: 820,
+    });
+    let theme = resolve_theme(persisted.theme, true);
+    {
+        let state = app.state::<AppState>();
+        lock(&state).persisted = persisted;
+    }
+
+    let main = tauri::WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("Bywan Agent")
+        .inner_size(bounds.width as f64, bounds.height as f64)
+        .position(bounds.x as f64, bounds.y as f64)
+        .min_inner_size(720.0, 520.0)
+        .background_color(parse_color(&theme.bg).unwrap_or(tauri::window::Color(0, 0, 0, 255)))
+        .build()?;
+    if lock(&app.state::<AppState>()).persisted.maximized {
+        let _ = main.maximize();
+    }
+
+    // Tombol melayang: ikon pilihan Mr Wan, transparan, selalu di atas.
+    tauri::WebviewWindowBuilder::new(app, "button", WebviewUrl::App("button.html".into()))
+        .parent(&main)?
+        .title("Bywan Agent")
+        .inner_size(49.0, 49.0)
+        .decorations(false)
+        .transparent(true)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .shadow(false)
+        .visible(false)
+        .build()?;
+
+    // Overlay daftar agent/Pengaturan melayang di atas halaman.
+    tauri::WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
+        .parent(&main)?
+        .title("Bywan Agent")
+        .inner_size(300.0, 648.0)
+        .decorations(false)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .visible(false)
+        .build()?;
+
+    // Pop-out notifikasi di dekat tombol, tidak mengambil fokus.
+    tauri::WebviewWindowBuilder::new(app, "popout", WebviewUrl::App("popout.html".into()))
+        .parent(&main)?
+        .title("Bywan Agent")
+        .inner_size(320.0, 84.0)
+        .decorations(false)
+        .transparent(true)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .focused(false)
+        .shadow(false)
+        .visible(false)
+        .build()?;
+
+    let active = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        find_account(&inner, &inner.persisted.active_id.clone())
+            .unwrap_or_else(|| builtin_accounts()[0].clone())
+    };
+    ensure_agent_webview(app, &active)?;
+    layout_agent_webviews(app);
+    position_button(app);
+    if let Some(button) = app.get_webview_window("button") {
+        let _ = button.show();
+    }
+    push_state(app);
+    Ok(())
+}
+
+fn remember_bounds(app: &AppHandle) {
+    let Some(window) = app.get_window("main") else {
+        return;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    let state = app.state::<AppState>();
+    let mut inner = lock(&state);
+    inner.persisted.maximized = maximized;
+    if !maximized {
+        if let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) {
+            let scale = window.scale_factor().unwrap_or(1.0);
+            inner.persisted.bounds = Some(Bounds {
+                x: (pos.x as f64 / scale) as i32,
+                y: (pos.y as f64 / scale) as i32,
+                width: (size.width as f64 / scale) as u32,
+                height: (size.height as f64 / scale) as u32,
+            });
+        }
+    }
+    save_persisted(app, &inner);
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_notification::init())
+        .manage(AppState(Mutex::new(Inner {
+            persisted: Persisted::default(),
+            overlay_kind: None,
+            last_blur_close: None,
+            popout_account: None,
+            popout_until: None,
+            last_signal: HashMap::new(),
+            last_system_account: None,
+            downloads: HashMap::new(),
+            download_seq: 0,
+            popup_seq: 0,
+            history: HashMap::new(),
+            loading: HashMap::new(),
+            #[cfg(windows)]
+            environments: HashMap::new(),
+        })))
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            switch_account,
+            add_custom_account,
+            update_custom_account,
+            delete_custom_account,
+            nav,
+            open_external,
+            toggle_overlay,
+            close_overlay,
+            move_button,
+            set_notifications,
+            set_theme,
+            open_download,
+            check_update,
+            apply_update,
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            // Klik toast Windows membuka agent terakhir yang memberi
+            // notifikasi (hanya selagi toast tampil, batas plugin).
+            let click_handle = handle.clone();
+            let _ = handle.notification().on_action(move |_action| {
+                let account_id = {
+                    let state = click_handle.state::<AppState>();
+                    lock(&state).last_system_account.clone()
+                };
+                if let Some(window) = click_handle.get_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                if let Some(id) = account_id {
+                    let _ = switch_account_inner(&click_handle, &id);
+                }
+            });
+            create_windows(&handle)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            let app = window.app_handle().clone();
+            match (window.label(), event) {
+                ("main", WindowEvent::Resized(_)) | ("main", WindowEvent::Moved(_)) => {
+                    remember_bounds(&app);
+                    layout_agent_webviews(&app);
+                    position_button(&app);
+                    position_popout(&app);
+                    if lock(&app.state::<AppState>()).overlay_kind.is_some() {
+                        position_overlay(&app);
+                    }
+                    if main_minimized(&app) {
+                        close_overlay_inner(&app);
+                        hide_popout(&app);
+                        if let Some(button) = app.get_webview_window("button") {
+                            let _ = button.hide();
+                        }
+                    } else if let Some(button) = app.get_webview_window("button") {
+                        let _ = button.show();
+                    }
+                }
+                ("main", WindowEvent::Focused(true)) => {
+                    let state = app.state::<AppState>();
+                    let mut inner = lock(&state);
+                    let active = inner.persisted.active_id.clone();
+                    inner.persisted.unread.retain(|u| u != &active);
+                    save_persisted(&app, &inner);
+                    drop(inner);
+                    push_state(&app);
+                }
+                ("main", WindowEvent::CloseRequested { .. }) => {
+                    remember_bounds(&app);
+                }
+                ("overlay", WindowEvent::Focused(false)) => {
+                    let kind = {
+                        let state = app.state::<AppState>();
+                        let mut inner = lock(&state);
+                        let kind = inner.overlay_kind.clone();
+                        if let Some(k) = &kind {
+                            inner.last_blur_close = Some((k.clone(), Instant::now()));
+                        }
+                        kind
+                    };
+                    if kind.is_some() {
+                        close_overlay_inner(&app);
+                    }
+                }
+                _ => {}
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Bywan Agent gagal jalan");
+}
