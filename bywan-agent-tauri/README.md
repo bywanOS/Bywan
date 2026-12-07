@@ -1,4 +1,4 @@
-# Bywan Agent v4.3.0 — versi ringan Tauri
+# Bywan Agent v4.4.0 — versi ringan Tauri
 
 Pengganti versi Electron 112 MB. App ini memakai WebView2 bawaan
 Windows, jadi installer targetnya belasan MB (di bawah 20 MB), bukan
@@ -21,8 +21,17 @@ membawa Chromium sendiri.
   terkunci), tersimpan tanpa menyentuh sesi. Tambah/edit/hapus agent
   custom (maksimal 30), tiap custom sesi login terpisah; edit tidak
   mengganti sesi, hapus bisa sekalian menghapus data sesinya.
-- Ikon agent adalah tanda merek layanannya (Muse, Claude, ChatGPT,
-  Gemini, WhatsApp, Crosswalk), vektor lokal tanpa hotlink.
+- Ikon agent adalah tanda merek layanannya dengan warna merek asli
+  (Muse biru, Claude terracotta, ChatGPT hitam/putih, Gemini gradasi,
+  WhatsApp hijau, Crosswalk zebra biru), vektor lokal tanpa hotlink,
+  tidak ditint aksen tema; tile ikon netral supaya warnanya terbaca.
+- Avatar custom per agent dari form edit (termasuk Muse bawaan):
+  unggah gambar, dikecilkan jadi persegi maks 256px, tersimpan per id
+  agent di state (rename/restart aman, sesi tidak disentuh), tampil di
+  daftar agent, pop-out notifikasi/unduhan, dan tombol melayang saat
+  agent itu aktif. Hapus avatar kembali ke ikon merek.
+- Daftar agent dan Pengaturan sejangkar kiri-atas relatif tombol
+  melayang: pindah keduanya tidak melompat posisi.
 - Popup daftar agent/Pengaturan, pop-out, dan tombol melayang
   transparan dengan sudut terpotong mengikuti gaya tema (Bywan radius
   0 tetap tajam; Rounded/Liquid Glass/Android Modern membulat bersih).
@@ -86,7 +95,7 @@ cargo test --manifest-path src-tauri/Cargo.toml logic
 
 Installer keluar di
 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`,
-namanya di-rename workflow menjadi `BywanAgent-Setup-4.3.0.exe`
+namanya di-rename workflow menjadi `BywanAgent-Setup-4.4.0.exe`
 supaya cocok pola manifest. Unsigned: SmartScreen bisa muncul,
 More info > Run anyway.
 
