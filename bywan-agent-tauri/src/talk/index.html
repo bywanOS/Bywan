@@ -183,11 +183,16 @@
           </label>
         </div>
       </div>
+      <div id="pendingFiles" class="pending-files" hidden></div>
       <div class="composer-row">
         <div class="kind-toggle" role="group" aria-label="Jenis pesan">
           <button id="kindMessageBtn" class="kind-btn active" type="button" aria-pressed="true">Pesan</button>
           <button id="kindCardBtn" class="kind-btn" type="button" aria-pressed="false">Kartu</button>
         </div>
+        <button id="attachBtn" class="icon-btn" type="button" aria-label="Lampirkan gambar atau file" title="Lampirkan gambar/file">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5.2 5.2 0 0 1-7.4-7.4l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.4 8.4a2 2 0 0 1-2.8-2.8l7.6-7.6"/></svg>
+        </button>
+        <input id="fileInput" type="file" multiple hidden>
         <textarea id="composerInput" rows="1"
           placeholder="Tulis pesan…"
           title="Enter kirim, Shift+Enter baris baru"
@@ -199,6 +204,27 @@
       <p id="roomMsg" class="msg" role="alert"></p>
     </div>
   </section>
+
+  <aside id="threadPanel" class="thread-panel" aria-label="Thread komentar" hidden>
+    <div class="monitor-head">
+      <h2 id="threadTitle">Komentar</h2>
+      <button id="threadCloseBtn" class="icon-btn" type="button" aria-label="Tutup thread">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div id="threadList" class="thread-list"></div>
+    <div id="threadPendingFiles" class="pending-files" hidden></div>
+    <div class="thread-composer">
+      <button id="threadAttachBtn" class="icon-btn" type="button" aria-label="Lampirkan gambar atau file" title="Lampirkan gambar/file">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5.2 5.2 0 0 1-7.4-7.4l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.4 8.4a2 2 0 0 1-2.8-2.8l7.6-7.6"/></svg>
+      </button>
+      <input id="threadFileInput" type="file" multiple hidden>
+      <textarea id="threadInput" rows="1" placeholder="Tulis komentar…" aria-label="Tulis komentar"></textarea>
+      <button id="threadSendBtn" class="send-btn" type="button" aria-label="Kirim komentar" title="Kirim">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12L20 4l-4.5 16-3-6.5z"/><path d="M12.5 13.5L20 4"/></svg>
+      </button>
+    </div>
+  </aside>
 
   <aside id="monitorPanel" class="monitor" aria-label="Monitor anggota">
     <div class="monitor-head">

@@ -394,3 +394,31 @@ button.ghost,.icon-btn{border-radius:var(--radius-btn)}
 .theme-swatch{width:26px;height:26px;flex:0 0 auto;border:1px solid var(--line);
   border-radius:var(--radius-s);position:relative;overflow:hidden}
 .theme-swatch i{position:absolute;right:0;bottom:0;width:55%;height:55%}
+
+/* ---------- reply / thread / lampiran ---------- */
+.reply-quote{display:block;width:100%;text-align:left;background:var(--glass);
+  border:0;border-left:3px solid var(--accent);border-radius:8px;
+  padding:6px 10px;margin:0 0 6px;color:var(--muted);font-size:13px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-row.flash .bubble{outline:2px solid var(--accent)}
+.attach-img{display:block;margin-top:6px}
+.attach-img img{max-width:min(320px,100%);max-height:320px;border-radius:12px;display:block}
+.attach-file{display:flex;justify-content:space-between;gap:12px;margin-top:6px;
+  background:var(--glass);border:1px solid var(--line);border-radius:12px;
+  padding:10px 14px;color:var(--text);text-decoration:none}
+.attach-file small{color:var(--muted)}
+.pending-files{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 0}
+.pending-chip{display:inline-flex;align-items:center;gap:8px;background:var(--glass);
+  border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 10px;font-size:13px}
+.pending-chip img{width:28px;height:28px;object-fit:cover;border-radius:50%}
+.pending-chip button{background:none;border:0;color:var(--muted);font-size:16px;
+  width:28px;height:28px;border-radius:50%}
+.chat.dragging{outline:2px dashed var(--accent);outline-offset:-8px}
+.thread-panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:40;
+  background:var(--panel);backdrop-filter:blur(16px);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;padding:16px;gap:12px}
+.thread-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.thread-root{border-bottom:1px solid var(--line);padding-bottom:12px}
+.thread-comment{display:flex;gap:10px}
+.thread-composer{display:flex;gap:8px;align-items:end}
+.thread-composer textarea{flex:1}

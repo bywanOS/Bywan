@@ -151,6 +151,9 @@ let members = [];
 let messages = [];
 let channel = null;
 let replyTo = null;
+let pendingFiles = [];
+let threadRoot = null;
+let threadPendingFiles = [];
 let unread = 0;
 let targetValue = "all";
 let kindValue = "message";
@@ -477,6 +480,7 @@ async function openRoom(roomId) {
   renderRoomList();
   $("roomTitle").textContent = room.name;
   replyTo = null; $("replyBar").hidden = true;
+  pendingFiles = []; renderPending(); closeThread();
   await Promise.all([loadMembers(), loadMessages()]);
   subscribe();
 }
@@ -500,6 +504,10 @@ function normalizeMessage(m) {
   if (!m || typeof m !== "object") return m;
   m.sender_name = m.sender_name || m.sender || "?";
   m.body = m.body || "";
+  if (typeof m.attachments === "string") {
+    try { m.attachments = JSON.parse(m.attachments); } catch { m.attachments = []; }
+  }
+  if (!Array.isArray(m.attachments)) m.attachments = [];
   if (typeof m.card === "string") {
     try { m.card = JSON.parse(m.card); } catch { m.card = null; }
   }
@@ -552,6 +560,7 @@ function subscribe() {
         if (!messages.some((m) => m.id === incoming.id)) {
           messages.push(incoming);
           renderTimeline(true);
+          if (threadRoot) renderThread();
           if (incoming.sender_name !== cfg.displayName &&
               (document.hidden || !document.hasFocus())) {
             setUnread(unread + 1);
@@ -716,6 +725,69 @@ function dayLabel(iso) {
   return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 }
 
+
+function fmtSize(n) {
+  if (!n) return "";
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return Math.round(n / 1024) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+function renderAttachments(m, bubble) {
+  for (const a of m.attachments || []) {
+    if (!a || !a.url) continue;
+    if ((a.type || "").startsWith("image/")) {
+      const link = el("a", "attach-img");
+      link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      const img = document.createElement("img");
+      img.src = a.url; img.alt = a.name || "gambar"; img.loading = "lazy";
+      link.append(img); bubble.append(link);
+    } else {
+      const link = el("a", "attach-file");
+      link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.download = a.name || "";
+      link.append(el("b", null, a.name || "file"),
+        el("small", null, fmtSize(a.size) || "unduh"));
+      bubble.append(link);
+    }
+  }
+}
+function threadCount(m) {
+  return messages.filter((x) => x.thread_id === m.id ||
+    (!x.thread_id && x.reply_to === m.id)).length;
+}
+function messageBubble(m, byId) {
+  const bubble = el("div", "bubble");
+  if (m.reply_to && byId.has(m.reply_to)) {
+    const orig = byId.get(m.reply_to);
+    const q = el("button", "reply-quote",
+      orig.sender_name + ": " + (orig.body || "(lampiran)").slice(0, 140));
+    q.type = "button"; q.title = "Lihat pesan asli";
+    q.onclick = () => {
+      const t = document.querySelector(`[data-msg-id="${orig.id}"]`);
+      if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" });
+        t.classList.add("flash"); setTimeout(() => t.classList.remove("flash"), 1600); }
+    };
+    bubble.append(q);
+  }
+  if (m.body && m.body !== "(lampiran)") bubble.append(el("div", null, m.body));
+  renderAttachments(m, bubble);
+  if (m.card && (m.card.title || m.card.url)) {
+    const card = el("div", "card");
+    card.append(el("div", "card-kind",
+      (((m.card.kind || m.kind) === "skill") ? "Paket skill" : "Stok konten") +
+      (m.card.version ? " · " + m.card.version : "")));
+    card.append(el("h3", null, m.card.title || "(tanpa judul)"));
+    if (m.card.description) card.append(el("p", "muted", m.card.description));
+    if (m.card.url && /^https:\/\//.test(m.card.url)) {
+      const a = el("a", null, "Unduh / buka");
+      a.href = m.card.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      card.append(a);
+    }
+    bubble.append(card);
+  }
+  return bubble;
+}
+
 function renderTimeline(scrollBottom = false) {
   const wrap = $("timeline");
   const q = $("searchInput").value.trim().toLowerCase();
@@ -739,6 +811,7 @@ function renderTimeline(scrollBottom = false) {
     const compact = m.sender_name === lastSender;
     lastSender = m.sender_name;
     const row = el("article", "msg-row" + (mine ? " mine" : "") + (compact ? " compact" : ""));
+    row.dataset.msgId = m.id;
     row.append(avatarFor(m.sender_name, "msg-avatar"));
     const col = el("div", "msg-col");
     if (!compact) {
@@ -748,38 +821,24 @@ function renderTimeline(scrollBottom = false) {
         el("span", null, clock(m.created_at)));
       col.append(meta);
     }
-    const bubble = el("div", "bubble");
-    if (m.reply_to && byId.has(m.reply_to)) {
-      const orig = byId.get(m.reply_to);
-      bubble.append(el("div", "reply-quote",
-        orig.sender_name + ": " + orig.body.slice(0, 140)));
-    }
-    bubble.append(el("div", null, m.body));
-    if (m.card && (m.card.title || m.card.url)) {
-      const card = el("div", "card");
-      card.append(el("div", "card-kind",
-        (((m.card.kind || m.kind) === "skill") ? "Paket skill" : "Stok konten") +
-        (m.card.version ? " · " + m.card.version : "")));
-      card.append(el("h3", null, m.card.title || "(tanpa judul)"));
-      if (m.card.description) card.append(el("p", "muted", m.card.description));
-      if (m.card.url && /^https:\/\//.test(m.card.url)) {
-        const a = el("a", null, "Unduh / buka");
-        a.href = m.card.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-        card.append(a);
-      }
-      bubble.append(card);
-    }
+    const bubble = messageBubble(m, byId);
     col.append(bubble);
     const actions = el("div", "msg-actions");
     const reply = el("button", null, "Balas");
     reply.type = "button";
     reply.onclick = () => {
       replyTo = m;
-      $("replyWho").textContent = m.sender_name;
+      $("replyWho").textContent = m.sender_name + ": " + (m.body || "(lampiran)").slice(0, 80);
       $("replyBar").hidden = false;
       $("composerInput").focus();
     };
     actions.append(reply);
+    const nThread = threadCount(m);
+    const comment = el("button", null,
+      nThread ? `Komentar (${nThread})` : "Komentar");
+    comment.type = "button";
+    comment.onclick = () => openThread(m);
+    actions.append(comment);
     col.append(actions);
     row.append(col);
     wrap.append(row);
@@ -832,6 +891,137 @@ $("searchToggleBtn").onclick = () => {
 $("searchInput").oninput = () => renderTimeline();
 $("cancelReplyBtn").onclick = () => { replyTo = null; $("replyBar").hidden = true; };
 
+
+// ---------------------------------------------------------------- thread
+function openThread(m) {
+  threadRoot = m;
+  threadPendingFiles = [];
+  $("threadPanel").hidden = false;
+  renderThread();
+  $("threadInput").focus();
+}
+function closeThread() {
+  threadRoot = null;
+  const panel = $("threadPanel");
+  if (panel) panel.hidden = true;
+}
+function renderThread() {
+  if (!threadRoot) return;
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  const root = byId.get(threadRoot.id) || threadRoot;
+  $("threadTitle").textContent = "Komentar · " + root.sender_name;
+  const wrap = $("threadList");
+  wrap.replaceChildren();
+  const rootBox = el("div", "thread-root");
+  rootBox.append(el("b", null, root.sender_name),
+    el("span", "muted", " " + clock(root.created_at)));
+  rootBox.append(messageBubble(root, byId));
+  wrap.append(rootBox);
+  const comments = messages.filter((x) => x.thread_id === root.id ||
+    (!x.thread_id && x.reply_to === root.id));
+  if (!comments.length) {
+    wrap.append(el("p", "muted", "Belum ada komentar. Mulai di bawah."));
+  }
+  for (const c of comments) {
+    const row = el("div", "thread-comment");
+    row.append(avatarFor(c.sender_name, "msg-avatar"));
+    const col = el("div", "msg-col");
+    const meta = el("div", "msg-meta");
+    meta.append(el("b", null, c.sender_name), el("span", null, clock(c.created_at)));
+    col.append(meta, messageBubble(c, byId));
+    row.append(col);
+    wrap.append(row);
+  }
+  wrap.scrollTop = wrap.scrollHeight;
+  renderPending();
+}
+$("threadCloseBtn").onclick = closeThread;
+$("threadSendBtn").onclick = async () => {
+  const body = $("threadInput").value.trim();
+  if (!body && !threadPendingFiles.length) return;
+  if (!threadRoot) return;
+  const files = threadPendingFiles;
+  threadPendingFiles = [];
+  $("threadInput").value = "";
+  await sendCore(body, { reply: threadRoot, threadId: threadRoot.id, files });
+  renderThread();
+};
+$("threadInput").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault(); $("threadSendBtn").click();
+  }
+};
+$("threadAttachBtn").onclick = () => $("threadFileInput").click();
+$("threadFileInput").onchange = (e) => {
+  addFiles(e.target.files, true); e.target.value = "";
+};
+
+// ---------------------------------------------------------------- lampiran
+function addFiles(fileList, inThread = false) {
+  const list = inThread ? threadPendingFiles : pendingFiles;
+  for (const f of fileList || []) {
+    if (f.size > 25 * 1048576) { roomMsg(`"${f.name}" lebih dari 25 MB, dilewati.`); continue; }
+    if (list.length >= 5) { roomMsg("Maksimal 5 lampiran per pesan."); break; }
+    list.push(f);
+  }
+  renderPending();
+}
+function renderPending() {
+  const draw = (boxId, list, inThread) => {
+    const box = $(boxId);
+    if (!box) return;
+    box.replaceChildren(...list.map((f, i) => {
+      const chip = el("span", "pending-chip");
+      if (f.type.startsWith("image/")) {
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(f); img.alt = "";
+        chip.append(img);
+      }
+      chip.append(el("span", null, f.name + " · " + fmtSize(f.size)));
+      const x = el("button", null, "×");
+      x.type = "button"; x.setAttribute("aria-label", "Hapus " + f.name);
+      x.onclick = () => { list.splice(i, 1); renderPending(); };
+      chip.append(x);
+      return chip;
+    }));
+    box.hidden = !list.length;
+  };
+  draw("pendingFiles", pendingFiles, false);
+  draw("threadPendingFiles", threadPendingFiles, true);
+}
+$("attachBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+$("composerInput").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+const chatSection = document.querySelector(".chat");
+chatSection.addEventListener("dragover", (e) => {
+  e.preventDefault(); chatSection.classList.add("dragging");
+});
+chatSection.addEventListener("dragleave", () => chatSection.classList.remove("dragging"));
+chatSection.addEventListener("drop", (e) => {
+  e.preventDefault(); chatSection.classList.remove("dragging");
+  addFiles(e.dataTransfer?.files);
+});
+
+async function uploadFiles(files) {
+  const out = [];
+  for (const f of files) {
+    const safe = f.name.replace(/[^\w.\- ]+/g, "_").slice(-80) || "file";
+    const path = `${room.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safe}`;
+    const { error } = await supabase.storage.from("talk-attachments")
+      .upload(path, f, { contentType: f.type || "application/octet-stream" });
+    if (error) throw new Error("Gagal unggah " + f.name + ": " + error.message +
+      " (bucket talk-attachments sudah dibuat? jalankan patch-reply-thread-attachments.sql)");
+    const { data, error: sErr } = await supabase.storage.from("talk-attachments")
+      .createSignedUrl(path, 7 * 24 * 3600);
+    if (sErr) throw new Error("Gagal buat tautan " + f.name + ": " + sErr.message);
+    out.push({ name: f.name, size: f.size, type: f.type, path, url: data.signedUrl });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- composer
 function renderTargets() {
   const chips = $("targetChips");
@@ -868,23 +1058,35 @@ function autoGrow() {
 }
 $("composerInput").oninput = autoGrow;
 
-async function send() {
-  const body = $("composerInput").value.trim();
-  if (!body || !room) return;
+async function sendCore(bodyText, opts = {}) {
+  const reply = opts.reply || null;
+  const files = opts.files || [];
+  if ((!bodyText && !files.length) || !room) return false;
   if (PREVIEW) {
-    messages.push({
-      id: Date.now(), sender_name: cfg.displayName || "Mr Wan", body,
-      target_type: "all", kind: "human",
+    messages.push(normalizeMessage({
+      id: Date.now() + Math.random(), sender_name: cfg.displayName || "Mr Wan",
+      body: bodyText || "(lampiran)", target_type: "all", kind: "human",
+      reply_to: reply ? reply.id : null,
+      thread_id: opts.threadId || null,
+      attachments: files.map((f) => ({ name: f.name, size: f.size,
+        type: f.type, url: URL.createObjectURL(f) })),
       created_at: new Date().toISOString(),
-    });
-    $("composerInput").value = ""; autoGrow(); renderTimeline(true);
-    return;
+    }));
+    renderTimeline(true);
+    if (threadRoot) renderThread();
+    return true;
   }
   const me = myMember();
+  let attachments = [];
+  if (files.length) {
+    try { attachments = await uploadFiles(files); }
+    catch (err) { roomMsg(err.message); return false; }
+  }
   // Kolom live messages: id, room_id, member_id, sender, kind,
-  // division, target, body, task_id, created_at, card.
-  // division = divisi pengirim (sama seperti pesan RPC agent);
-  // target divisi/agent dikodekan di target: divisi:X / @Nama.
+  // division, target, body, task_id, created_at, card, dan setelah
+  // patch-reply-thread-attachments.sql: reply_to, thread_id,
+  // attachments. division = divisi pengirim; target divisi/agent
+  // dikodekan di target: divisi:X / @Nama.
   const row = {
     room_id: room.id,
     member_id: me ? me.id : null,
@@ -892,21 +1094,22 @@ async function send() {
     kind: "human", // messages.kind = jenis pengirim (human/agent), bukan jenis pesan
     division: (me && me.division) || "Umum",
     target: "semua",
-    body: replyTo
-      ? "> " + replyTo.sender_name + ": " + replyTo.body.slice(0, 140) + "\n" + body
-      : body,
+    body: bodyText || "(lampiran)",
   };
+  if (reply) row.reply_to = reply.id;
+  if (opts.threadId) row.thread_id = opts.threadId;
+  if (attachments.length) row.attachments = attachments;
   if (targetValue.startsWith("division:")) {
     row.target = "divisi:" + targetValue.slice("division:".length);
   } else if (targetValue.startsWith("member:")) {
     const m = members.find((x) => x.id === targetValue.slice("member:".length));
-    if (!m) { roomMsg("Agent target tidak ditemukan lagi."); return; }
+    if (!m) { roomMsg("Agent target tidak ditemukan lagi."); return false; }
     row.target = "@" + m.name;
   }
-  if (kindValue === "card") {
+  if (kindValue === "card" && !opts.threadId) {
     const url = $("cardUrl").value.trim();
-    if (url && !/^https:\/\//.test(url)) { roomMsg("Tautan kartu harus https://"); return; }
-    if (!$("cardTitle").value.trim()) { roomMsg("Judul kartu belum diisi."); return; }
+    if (url && !/^https:\/\//.test(url)) { roomMsg("Tautan kartu harus https://"); return false; }
+    if (!$("cardTitle").value.trim()) { roomMsg("Judul kartu belum diisi."); return false; }
     row.card = {
       kind: $("cardKind").value,
       title: $("cardTitle").value.trim(),
@@ -915,13 +1118,41 @@ async function send() {
       url,
     };
   }
-  $("sendBtn").disabled = true;
-  const { data, error } = await supabase.from("messages").insert(row).select().single();
-  $("sendBtn").disabled = false;
-  if (error) { roomMsg("Gagal kirim: " + error.message); return; }
-  roomMsg("");
+  let { data, error } = await supabase.from("messages").insert(row).select().single();
+  if (error && /reply_to|thread_id|attachments/.test(error.message || "")) {
+    // Patch SQL belum dijalankan: tetap kirim, quote + tautan
+    // lampiran ditempel di body supaya tidak ada yang hilang.
+    const fallback = { ...row };
+    delete fallback.reply_to; delete fallback.thread_id; delete fallback.attachments;
+    let text = fallback.body;
+    if (reply) text = "> " + reply.sender_name + ": " +
+      (reply.body || "(lampiran)").slice(0, 140) + "\n" + text;
+    for (const a of attachments) text += "\nLampiran: " + a.name + " " + a.url;
+    fallback.body = text;
+    ({ data, error } = await supabase.from("messages").insert(fallback).select().single());
+    if (!error) roomMsg("Terkirim versi cadangan. Jalankan patch-reply-thread-attachments.sql di Supabase buat reply/thread/lampiran penuh.");
+  }
+  if (error) { roomMsg("Gagal kirim: " + error.message); return false; }
+  if (!/cadangan/.test($("roomMsg").textContent)) roomMsg("");
   normalizeMessage(data);
   if (!messages.some((m) => m.id === data.id)) messages.push(data);
+  renderTimeline(true);
+  if (threadRoot) renderThread();
+  if (me) supabase.from("members").update({
+    status: $("ownStatus").value, last_seen_at: new Date().toISOString(),
+  }).eq("id", me.id).then(() => {});
+  return true;
+}
+
+async function send() {
+  const body = $("composerInput").value.trim();
+  if (!body && !pendingFiles.length) return;
+  const files = pendingFiles;
+  $("sendBtn").disabled = true;
+  const ok = await sendCore(body, { reply: replyTo, files });
+  $("sendBtn").disabled = false;
+  if (!ok) return;
+  pendingFiles = []; renderPending();
   $("composerInput").value = ""; autoGrow();
   replyTo = null; $("replyBar").hidden = true;
   if (kindValue === "card") {
@@ -929,10 +1160,6 @@ async function send() {
     $("cardUrl").value = ""; $("cardDesc").value = "";
     setKind("message");
   }
-  renderTimeline(true);
-  if (me) supabase.from("members").update({
-    status: $("ownStatus").value, last_seen_at: new Date().toISOString(),
-  }).eq("id", me.id).then(() => {});
 }
 $("sendBtn").onclick = send;
 $("composerInput").onkeydown = (e) => {
@@ -964,7 +1191,8 @@ function startPreview(mode) {
     { id: 2, sender: "Wanna", target: "semua", division: "Desain", task_id: null, kind: "agent", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
     { id: 3, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "agent", body: "Preview desktop sama mobile gw kirim habis ini.", created_at: iso(29) },
     { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "agent", body: "Skill carousel versi baru sudah naik.", card: { kind: "skill", title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
-    { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "human", body: "Gas, yang penting jelas dan satset.", created_at: iso(4) },
+    { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "human", body: "Gas, yang penting jelas dan satset.", reply_to: 3, created_at: iso(4) },
+    { id: 6, sender_name: "ALLFAA", target_type: "all", kind: "agent", body: "Komentar di thread contoh.", reply_to: 1, thread_id: 1, created_at: iso(3) },
   ];
   if (mode === "empty") members = members.slice(0, 1);
   showView("room");
