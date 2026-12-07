@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.8.6";
+pub const VERSION: &str = "4.8.7";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
 pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
@@ -38,6 +38,29 @@ pub enum UrlAction {
     InApp,
     External,
     Deny,
+}
+
+/// Host login/OAuth: popup-nya wajib tetap di app supaya sesi agent
+/// ikut; melemparnya ke Chrome memutus alur login.
+pub fn is_auth_host(host: &str) -> bool {
+    let h = host.trim_start_matches("www.").to_ascii_lowercase();
+    matches!(h.as_str(),
+        "accounts.google.com" | "login.microsoftonline.com"
+        | "login.live.com" | "appleid.apple.com"
+        | "github.com" | "auth.openai.com")
+        || h.starts_with("accounts.") || h.starts_with("login.")
+        || h.starts_with("auth.") || h.contains(".auth0.com")
+}
+
+/// Setting "buka link di browser eksternal": hanya http/https ke
+/// host di luar host agent (subdomain agent tetap di app) dan bukan
+/// host login. Navigasi internal agent tidak pernah dilempar keluar.
+pub fn should_open_external(enabled: bool, url: &str, account_url: &str) -> bool {
+    if !enabled { return false; }
+    let Ok(parsed) = url::Url::parse(url) else { return false };
+    if !matches!(parsed.scheme(), "http" | "https") { return false; }
+    let Some(host) = parsed.host_str() else { return false };
+    !is_auth_host(host) && !host_matches_account(url, account_url)
 }
 
 pub fn url_action(scheme: &str) -> UrlAction {
@@ -2149,6 +2172,11 @@ mod tests {
     #[test]
     fn popup_about_blank_tetap_di_app() {
         assert_eq!(url_action("about"), UrlAction::InApp);
+        assert!(should_open_external(true, "https://example.com/x", "https://muse.ai"));
+        assert!(!should_open_external(false, "https://example.com/x", "https://muse.ai"));
+        assert!(!should_open_external(true, "https://app.muse.ai/x", "https://muse.ai"));
+        assert!(!should_open_external(true, "https://accounts.google.com/o/oauth2", "https://muse.ai"));
+        assert!(!should_open_external(true, "mailto:a@b.c", "https://muse.ai"));
         assert_eq!(url_action("https"), UrlAction::InApp);
         assert_eq!(url_action("http"), UrlAction::InApp);
         assert_eq!(url_action("blob"), UrlAction::InApp);

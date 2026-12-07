@@ -33,7 +33,20 @@ use tauri::{
 use tauri_plugin_notification::NotificationExt;
 
 const INIT_SCRIPT: &str = include_str!("init.js");
+const LINK_PREFIX: &str = "__BYWAN_LINK__";
 const MANIFEST_URL: &str = UPDATE_MANIFEST_URL;
+/// Mode bukti CI (RP-39): buka pop-out daftar agent sesudah start
+/// supaya screenshot menangkap pop-out-nya, bukan UI utama. Hanya
+/// membuka overlay yang sama seperti klik tombol melayang; tidak
+/// mengubah state/sesi dan tidak memberi akses tambahan apa pun.
+const SCREENSHOT_POPOUT_ARG: &str = "--screenshot-popout";
+const SCREENSHOT_POPOUT_ENV: &str = "BYWAN_SCREENSHOT_POPOUT";
+const SCREENSHOT_POPOUT_TITLE: &str = "Bywan Agent Popout Screenshot";
+
+fn screenshot_popout_requested() -> bool {
+    std::env::var_os(SCREENSHOT_POPOUT_ENV).is_some_and(|value| value == "1")
+        || std::env::args().any(|arg| arg == SCREENSHOT_POPOUT_ARG)
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -47,6 +60,10 @@ struct Persisted {
     /// Hemat memori: tutup mesin agent tidak aktif >5 menit.
     #[serde(default = "default_true")]
     memory_saver: bool,
+    /// Buka link keluar (host lain, bukan login) di browser
+    /// eksternal bawaan sistem (Chrome). Default mati.
+    #[serde(default)]
+    open_links_external: bool,
     unread: Vec<String>,
     theme: usize,
     theme_style: usize,
@@ -115,6 +132,7 @@ impl Default for Persisted {
             button_pos: None,
             notifications: true,
             memory_saver: true,
+            open_links_external: false,
             unread: Vec::new(),
             theme: 0,
             theme_style: 0,
@@ -123,7 +141,8 @@ impl Default for Persisted {
             legacy_roster: false,
             account_names: HashMap::new(),
             account_avatars: HashMap::new(),
-            account_auto_avatars: HashMap::new(),            auto_avatar_epoch: 1,
+            account_auto_avatars: HashMap::new(),
+            auto_avatar_epoch: 0,
             talk_url: default_talk_url(),
             talk_anon_key: String::new(),
         }
@@ -350,6 +369,7 @@ fn public_state(
         "overlayKind": inner.overlay_kind,
         "notificationsEnabled": inner.persisted.notifications,
         "memorySaverEnabled": inner.persisted.memory_saver,
+        "openLinksExternal": inner.persisted.open_links_external,
         "theme": inner.persisted.theme,
         "themeStyle": inner.persisted.theme_style,
         "themeStyles": THEME_STYLES,
@@ -1199,7 +1219,7 @@ fn handle_new_window(
     account: &Account,
     profile_dir: &PathBuf,
     url: url::Url,
-    features: NewWindowFeatures,
+    features: Option<NewWindowFeatures>,
 ) -> NewWindowResponse<tauri::Wry> {
     match url_action(url.scheme()) {
         UrlAction::External => {
@@ -1208,6 +1228,16 @@ fn handle_new_window(
         }
         UrlAction::Deny => return NewWindowResponse::Deny,
         UrlAction::InApp => {}
+    }
+    // Setting link eksternal: tab baru ke host lain dibuka di
+    // browser bawaan sistem; popup login tetap di app (sesi ikut).
+    {
+        let state = app.state::<AppState>();
+        let enabled = lock(&state).persisted.open_links_external;
+        if should_open_external(enabled, url.as_str(), &account.url) {
+            open_path_external(std::path::Path::new(url.as_str()));
+            return NewWindowResponse::Deny;
+        }
     }
     let seq = {
         let state = app.state::<AppState>();
@@ -1228,7 +1258,6 @@ fn handle_new_window(
         format!("popup-{}-{seq}", account.id),
         WebviewUrl::External(url),
     )
-    .window_features(features)
     .title("Bywan Agent")
     .inner_size(520.0, 680.0)
     .data_directory(profile_dir.clone())
@@ -1242,10 +1271,12 @@ fn handle_new_window(
         UrlAction::Deny => false,
     })
     .on_new_window(move |url, features| {
-        handle_new_window(&app_popup, &account_popup, &profile_popup, url, features)
+        handle_new_window(&app_popup, &account_popup, &profile_popup, url, Some(features))
     })
     .on_document_title_changed(move |_window, title| {
-        if let Some(signal) = parse_signal_message(&title) {
+        if title.starts_with(LINK_PREFIX) {
+            handle_link_signal(&app_title, &account_title, &title);
+        } else if let Some(signal) = parse_signal_message(&title) {
             handle_signal(&app_title, &account_title.id, signal);
         }
     })
@@ -1261,6 +1292,9 @@ fn handle_new_window(
         }
         true
     });
+    if let Some(features) = features {
+        builder = builder.window_features(features);
+    }
     #[cfg(windows)]
     {
         let environment = {
@@ -1368,6 +1402,16 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
         .initialization_script(init_script)
         .auto_resize()
         .on_navigation(move |url| {
+            // Setting link eksternal: klik link ke host lain dibuka
+            // di browser bawaan; host agent/subdomain + login tetap.
+            {
+                let state = app_nav.state::<AppState>();
+                let enabled = lock(&state).persisted.open_links_external;
+                if should_open_external(enabled, url.as_str(), &account_nav.url) {
+                    open_path_external(std::path::Path::new(url.as_str()));
+                    return false;
+                }
+            }
             if url_action(url.scheme()) == UrlAction::InApp {
                 let state = app_nav.state::<AppState>();
                 let mut inner = lock(&state);
@@ -1411,7 +1455,9 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
             }
         })
         .on_document_title_changed(move |_webview, title| {
-            if title.starts_with(AVATAR_PREFIX) {
+            if title.starts_with(LINK_PREFIX) {
+                handle_link_signal(&app_title, &account_title, &title);
+            } else if title.starts_with(AVATAR_PREFIX) {
                 handle_avatar_signal(&app_title, &account_title.id, &title);
             } else if let Some(signal) = parse_signal_message(&title) {
                 handle_signal(&app_title, &account_title.id, signal);
@@ -1436,7 +1482,7 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
             true
         })
         .on_new_window(move |url, features| {
-            handle_new_window(&app_popup, &account_popup, &profile_popup, url, features)
+            handle_new_window(&app_popup, &account_popup, &profile_popup, url, Some(features))
         });
 
     let webview = window
@@ -2033,6 +2079,41 @@ fn set_memory_saver(app: AppHandle, enabled: bool) -> serde_json::Value {
 
 /// Tutup mesin agent manual dari daftar (bukan agent aktif).
 #[tauri::command]
+fn set_open_links_external(app: AppHandle, enabled: bool) -> serde_json::Value {
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.persisted.open_links_external = enabled;
+        save_persisted(&app, &inner);
+    }
+    push_state(&app);
+    serde_json::json!({ "ok": true, "openLinksExternal": enabled })
+}
+
+/// Aksi menu konteks link dari init.js (klik kanan link di halaman
+/// agent): external = browser bawaan, inapp = popup sesi sama.
+fn handle_link_signal(app: &AppHandle, account: &Account, title: &str) {
+    let Some(json) = title.strip_prefix(LINK_PREFIX) else { return };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else { return };
+    let (Some(action), Some(url)) = (
+        value.get("action").and_then(|v| v.as_str()),
+        value.get("url").and_then(|v| v.as_str()),
+    ) else { return };
+    let Ok(parsed) = url::Url::parse(url) else { return };
+    if !matches!(parsed.scheme(), "http" | "https") { return; }
+    match action {
+        "external" => open_path_external(std::path::Path::new(parsed.as_str())),
+        "inapp" => {
+            let profile_dir = profiles_dir(app).join(&account.profile);
+            let _ = handle_new_window(
+                app, account, &profile_dir, parsed,
+                None);
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
 fn close_agent(app: AppHandle, id: String) -> serde_json::Value {
     let active = {
         let state = app.state::<AppState>();
@@ -2335,6 +2416,7 @@ async fn apply_update(app: AppHandle) -> serde_json::Value {
 // --- Jendela ------------------------------------------------------------
 
 fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let screenshot_popout = screenshot_popout_requested();
     let persisted = load_persisted(app);
     let bounds = persisted.bounds.unwrap_or(Bounds {
         x: 80,
@@ -2391,7 +2473,15 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     // memang tajam. Webview agent tetap lazy.
     tauri::WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
         .parent(&main)?
-        .title("Bywan Agent")
+        // Judul khusus hanya mode screenshot CI: jendela overlay tidak
+        // berdekorasi/skip-taskbar, jadi judul ini tidak tampil ke
+        // pengguna, tapi CI bisa menemukan HWND pop-out secara pasti
+        // di antara jendela lain yang judulnya sama.
+        .title(if screenshot_popout {
+            SCREENSHOT_POPOUT_TITLE
+        } else {
+            "Bywan Agent"
+        })
         .inner_size(360.0, 704.0)
         .decorations(false)
         .transparent(true)
@@ -2443,6 +2533,18 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
         push_state(&handle);
     })?;
+    if screenshot_popout {
+        // Beri overlay waktu memuat JS/state dulu, lalu buka lewat
+        // jalur yang sama persis dengan klik tombol melayang.
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(2500));
+            let popout_handle = handle.clone();
+            let _ = handle.run_on_main_thread(move || {
+                open_overlay_inner(&popout_handle, "agents");
+            });
+        });
+    }
     Ok(())
 }
 
@@ -2532,6 +2634,7 @@ fn main() {
             move_button,
             set_notifications,
             set_memory_saver,
+            set_open_links_external,
             close_agent,
             set_theme,
             set_theme_style,
