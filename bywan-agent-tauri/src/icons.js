@@ -17,6 +17,8 @@
 // button-icon.png pilihan Mr Wan (atau avatar agent aktif).
 (function () {
   const PATHS = {
+    // Talk: gelembung chat grup (bukan merek layanan luar).
+    talk: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',
     users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.6c2.4.1 4.2 1.6 4.9 4.4"/>',
     // Muse (SEMENTARA, belum aset resmi -- lihat kepala file):
     // M cair biru gradasi gambar ulang lama, warna merek.
@@ -68,6 +70,7 @@
     perplexity: 'perplexity',
     grok: 'grok',
     grup: 'users',
+    talk: 'talk',
   };
 
   // Ikon chip preset form tambah agent: merek layanannya.

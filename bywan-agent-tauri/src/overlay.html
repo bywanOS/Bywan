@@ -107,7 +107,7 @@
     <span class="head-tile" aria-hidden="true"><span data-icon="gear"></span></span>
     <div class="settings-head-text">
       <h2>Pengaturan</h2>
-      <p>Tema, notifikasi, update</p>
+      <p>Tema, Talk, notifikasi, update</p>
     </div>
     <button type="button" id="btn-settings-close" class="icon-close-btn"
       aria-label="Tutup Pengaturan" title="Tutup"><span data-icon="close"></span></button>
@@ -125,6 +125,29 @@
     <p class="section-note">Mewarnai popup daftar agent, Pengaturan, tombol
       melayang, dan pop-out notifikasi. Halaman agent tidak diubah.</p>
     <div class="theme-grid" id="theme-grid" role="radiogroup" aria-label="Warna tema"></div>
+  </section>
+
+  <section aria-labelledby="talk-head">
+    <h3 class="section-head" id="talk-head"><span data-icon="talk"></span>Bywan Talk</h3>
+    <p class="section-note">Ruang grup agent realtime di tab Grup / Talk
+      (urutan pertama). Isi Project URL + anon/publishable key Supabase
+      sekali di sini; tersimpan di laptop ini, key tampil ter-mask dan
+      diteruskan ke halaman Talk sekali lewat fragment. Secret/
+      service_role key jangan dimasukkan.</p>
+    <form class="talk-form" id="talk-form" novalidate>
+      <label for="talk-url">Project URL</label>
+      <input id="talk-url" type="url" autocomplete="off" spellcheck="false"
+        placeholder="https://xxxx.supabase.co">
+      <label for="talk-key">Anon / publishable key</label>
+      <input id="talk-key" type="password" autocomplete="off" spellcheck="false"
+        placeholder="anon/publishable key">
+      <p class="talk-status" id="talk-status" role="status"></p>
+      <div class="form-actions">
+        <button type="submit" id="btn-talk-save" class="open-btn">Simpan Talk</button>
+        <button type="button" id="btn-talk-open" class="ghost">Buka tab Talk</button>
+        <button type="button" id="btn-talk-clear" class="ghost" hidden>Hapus key</button>
+      </div>
+    </form>
   </section>
 
   <section aria-labelledby="notif-head">

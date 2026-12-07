@@ -46,6 +46,12 @@ const els = {
   applyUpdateBtn: document.getElementById('btn-apply-update'),
   notificationsToggle: document.getElementById('set-notifications'),
   memorySaverToggle: document.getElementById('set-memory-saver'),
+  talkForm: document.getElementById('talk-form'),
+  talkUrl: document.getElementById('talk-url'),
+  talkKey: document.getElementById('talk-key'),
+  talkStatus: document.getElementById('talk-status'),
+  talkOpenBtn: document.getElementById('btn-talk-open'),
+  talkClearBtn: document.getElementById('btn-talk-clear'),
   themeGrid: document.getElementById('theme-grid'),
   styleGrid: document.getElementById('style-grid'),
   updateStatus: document.getElementById('update-status'),
@@ -76,8 +82,8 @@ let presetsReady = false;
 const THEME_SHORT = ['Bywan', 'Putih', 'Kertas', 'Samudra', 'Hutan',
   'Unggu', 'Pink', 'Kuning', 'Abu', 'Sistem'];
 // Kunci gaya untuk data-preview kartu; nama resmi datang dari state.
-const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android'];
-const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Android Modern'];
+const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android', 'nebula'];
+const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Android Modern', 'Nebula'];
 
 function showKind(next) {
   kind = next === 'settings' ? 'settings' : 'agents';
@@ -258,6 +264,7 @@ function render(state) {
   window.applyBywanTheme(state);
   renderStyles(state);
   renderThemes(state);
+  renderTalk(state);
   document.getElementById('set-version').textContent = 'v' + state.version;
   document.getElementById('set-profiles').textContent = state.sessionsDir;
   document.getElementById('set-manifest').textContent = state.manifestUrl;
@@ -293,6 +300,49 @@ function render(state) {
     }
   }
 }
+
+// Bywan Talk di Pengaturan: URL tampil apa adanya (prefill proyek
+// Mr Wan, bisa diganti), key TIDAK pernah datang mentah dari proses
+// utama — hanya mask-nya sebagai placeholder. Isian key kosong saat
+// Simpan = key tersimpan dipertahankan.
+function renderTalk(state) {
+  const talk = state.talk || {};
+  if (document.activeElement !== els.talkUrl) {
+    els.talkUrl.value = talk.url || '';
+  }
+  els.talkKey.placeholder = talk.anonKeyMasked
+    ? talk.anonKeyMasked + ' (tersimpan, kosongkan untuk mempertahankan)'
+    : 'anon/publishable key';
+  els.talkClearBtn.hidden = !talk.anonKeyMasked;
+  if (!els.talkStatus.dataset.dirty) {
+    els.talkStatus.textContent = talk.configured
+      ? 'Terhubung: config tersimpan, tab Talk memakainya.'
+      : 'Belum lengkap: isi anon/publishable key lalu Simpan Talk.';
+  }
+}
+
+els.talkForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const result = await window.bywanAgent.setTalkConfig(
+    els.talkUrl.value, els.talkKey.value, false);
+  els.talkKey.value = '';
+  els.talkStatus.dataset.dirty = '1';
+  els.talkStatus.textContent = result.ok
+    ? 'Tersimpan. Tab Talk dimuat ulang dengan config baru.'
+    : (result.error || 'Config Talk tidak bisa disimpan.');
+});
+els.talkClearBtn.addEventListener('click', async () => {
+  const result = await window.bywanAgent.setTalkConfig(
+    els.talkUrl.value, '', true);
+  els.talkKey.value = '';
+  els.talkStatus.dataset.dirty = '1';
+  els.talkStatus.textContent = result.ok
+    ? 'Key dihapus dari laptop ini.'
+    : (result.error || 'Key tidak bisa dihapus.');
+});
+els.talkOpenBtn.addEventListener('click', () => {
+  window.bywanAgent.switchAccount('talk');
+});
 
 // --- Form tambah/edit agent custom -------------------------------------
 
