@@ -30,7 +30,6 @@
         <option value="offline">Offline</option>
       </select>
     </label>
-    <button id="themeBtn" class="ghost" type="button">Tema</button>
     <button id="logoutBtn" class="ghost" hidden>Keluar</button>
   </div>
 </header>
@@ -283,21 +282,6 @@
   </label>
   <button id="createRoomBtn" class="primary big" type="button">Buat ruang</button>
   <p id="roomDialogMsg" class="msg" role="alert"></p>
-</dialog>
-
-<!-- Dialog tema: gaya x warna, sama seperti Bywan Agent -->
-<dialog id="themeDialog" class="sheet">
-  <form method="dialog" class="sheet-close-row">
-    <h2>Tema</h2>
-    <button class="icon-btn" aria-label="Tutup" value="close">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-  </form>
-  <p class="hint">Gaya dan warna sama seperti Bywan Agent. Pilihan tersimpan di perangkat ini; dari app, tema ikut terkirim otomatis.</p>
-  <div class="field-label">Gaya</div>
-  <div id="themeStyles" class="theme-grid"></div>
-  <div class="field-label">Warna</div>
-  <div id="themeColors" class="theme-grid"></div>
 </dialog>
 
 <script src="supabase.js"></script>

@@ -1,9 +1,9 @@
-// Tema Talk sebelum render pertama (termasuk layar setup sebelum
-// config Supabase tersimpan): fragment dari Bywan Agent
-// (#themeStyle=&theme= atau #bywan-talk-config=<base64url JSON>)
-// menang atas simpanan lokal; tanpa fragment pakai simpanan lokal.
-// app.js mengulang + mempersist tema yang sama dan mendengar
-// hashchange, jadi ganti tema di app langsung kesync tanpa reload.
+// Tema Talk sebelum render pertama (termasuk layar setup): HANYA
+// dari fragment Bywan Agent (#themeStyle=&theme= atau
+// #bywan-talk-config=<base64url JSON>). Talk tidak punya setting
+// tema sendiri dan tidak menyimpan tema; tanpa fragment default
+// Bywan hitam/merah. app.js mengulang + mendengar hashchange,
+// jadi ganti tema di app langsung kesync tanpa reload.
 (function () {
   var STYLES = ["bywan", "rounded", "glass", "android", "nebula"];
   var COLORS = [
@@ -18,11 +18,7 @@
     ["#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111"],
     ["#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
   ];
-  var theme = { style: 4, color: 0 };
-  try {
-    var saved = JSON.parse(localStorage.getItem("bywan-talk-theme"));
-    if (saved) theme = { style: saved.style, color: saved.color };
-  } catch (e) {}
+  var theme = { style: 0, color: 0 };
   function idx(v, max) {
     var n = Number(v);
     return Number.isInteger(n) && n >= 0 && n < max ? n : null;
@@ -40,12 +36,7 @@
     }
     if (style != null) theme.style = style;
     if (color != null) theme.color = color;
-    if (style != null || color != null) {
-      localStorage.setItem("bywan-talk-theme", JSON.stringify(theme));
-    }
   } catch (e) {}
-  if (idx(theme.style, 5) == null) theme.style = 4;
-  if (idx(theme.color, 10) == null) theme.color = 0;
   document.documentElement.dataset.style = STYLES[theme.style];
   var c = COLORS[theme.color];
   if (theme.color === 9

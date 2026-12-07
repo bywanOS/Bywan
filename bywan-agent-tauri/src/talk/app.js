@@ -19,19 +19,13 @@ const STATUS_LABEL = {
   online: "Online", working: "Sedang kerja", waiting: "Menunggu",
   done: "Selesai", offline: "Offline",
 };
-const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg,#7c3aed,#0d9488)",
-  "linear-gradient(135deg,#db2777,#7c3aed)",
-  "linear-gradient(135deg,#0d9488,#2563eb)",
-  "linear-gradient(135deg,#d97706,#db2777)",
-  "linear-gradient(135deg,#2563eb,#7c3aed)",
-  "linear-gradient(135deg,#059669,#d97706)",
-];
+const AVATAR_COLORS = ["#7c3aed", "#db2777", "#0d9488", "#d97706", "#2563eb", "#059669"];
 const PREVIEW = new URLSearchParams(location.search).get("preview");
 
-// Tema sama seperti Bywan Agent: gaya x warna, indeks sama persis
-// (themeStyle 0-4, theme 0-9) supaya app bisa mengirim tema aktifnya
-// lewat fragment/query: #style=4&color=3 atau nama gaya/warna.
+// Tema HANYA dari Bywan Agent, Talk tidak punya setting tema
+// sendiri. App mengirim gaya x warna aktifnya (themeStyle 0-4,
+// theme 0-9, indeks sama persis) lewat fragment/query tiap load
+// dan tiap ganti tema; tanpa fragment, default Bywan hitam/merah.
 const THEME_STYLES = [
   ["bywan", "Bywan"], ["rounded", "Rounded"], ["glass", "Liquid Glass"],
   ["android", "Android Modern"], ["nebula", "Nebula"],
@@ -48,9 +42,7 @@ const THEME_COLORS = [
   ["Abu", "#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111"],
   ["Ikuti sistem", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
 ];
-const THEME_KEY = "bywan-talk-theme";
-let theme = { style: 4, color: 0 };
-try { theme = { ...theme, ...JSON.parse(localStorage.getItem(THEME_KEY)) }; } catch {}
+let theme = { style: 0, color: 0 };
 function themeIndex(value, list, names) {
   if (value == null || value === "") return null;
   const n = Number(value);
@@ -77,11 +69,6 @@ function applyTheme() {
   const lum = (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255)
     + 0.0722 * (n & 255)) / 255;
   root.colorScheme = lum > 0.5 ? "light" : "dark";
-  localStorage.setItem(THEME_KEY, JSON.stringify(theme));
-  document.querySelectorAll("#themeStyles .theme-opt").forEach((b, i) =>
-    b.classList.toggle("active", i === theme.style));
-  document.querySelectorAll("#themeColors .theme-opt").forEach((b, i) =>
-    b.classList.toggle("active", i === theme.color));
 }
 function readFragmentTheme() {
   // Tema dari app: query ?style=&color= atau fragment #style=&color=
@@ -110,31 +97,15 @@ function readFragmentTheme() {
   return style != null || color != null;
 }
 function initTheme() {
+  // Bersihkan simpanan tema lama dari picker yang sudah dicabut,
+  // supaya tidak ada sisa yang menimpa tema app.
+  try { localStorage.removeItem("bywan-talk-theme"); } catch {}
   readFragmentTheme();
-  const stylesBox = $("themeStyles"), colorsBox = $("themeColors");
-  THEME_STYLES.forEach(([key, label], i) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "theme-opt"; b.textContent = label;
-    b.onclick = () => { theme.style = i; applyTheme(); };
-    stylesBox.append(b);
-  });
-  THEME_COLORS.forEach(([name, bg, accent], i) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "theme-opt";
-    const sw = document.createElement("span");
-    sw.className = "theme-swatch"; sw.style.background = bg;
-    const dot = document.createElement("i"); dot.style.background = accent;
-    sw.append(dot); b.append(sw, document.createTextNode(name));
-    b.onclick = () => { theme.color = i; applyTheme(); };
-    colorsBox.append(b);
-  });
-  $("themeBtn").onclick = () => $("themeDialog").showModal();
   matchMedia("(prefers-color-scheme: light)")
     .addEventListener("change", applyTheme);
-  // Autosync: ganti tema di Bywan Agent menavigate tab Talk ke
-  // fragment tema baru tanpa reload; tangkap di sini, terapkan +
-  // persist (applyTheme menulis localStorage). Fragment config
-  // sekalian diproses supaya config baru ikut masuk.
+  // Autosync live: ganti tema di Bywan Agent menavigate tab Talk
+  // ke fragment tema baru tanpa reload; tangkap dan terapkan.
+  // Fragment config sekalian diproses supaya config baru masuk.
   window.addEventListener("hashchange", () => {
     if (readFragmentTheme()) applyTheme();
     applyFragmentConfig();
@@ -249,7 +220,7 @@ function avatarFor(name, cls) {
   const a = el("div", cls, (name || "?").slice(0, 1).toUpperCase());
   let h = 0;
   for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  a.style.background = AVATAR_GRADIENTS[h % AVATAR_GRADIENTS.length];
+  a.style.background = AVATAR_COLORS[h % AVATAR_COLORS.length];
   a.setAttribute("aria-hidden", "true");
   return a;
 }
