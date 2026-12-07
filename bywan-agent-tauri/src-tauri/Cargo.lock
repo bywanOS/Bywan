@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "bywan-agent"
-version = "4.8.7"
+version = "4.8.8"
 dependencies = [
  "serde",
  "serde_json",
