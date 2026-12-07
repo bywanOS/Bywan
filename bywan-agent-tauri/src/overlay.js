@@ -20,6 +20,9 @@ const els = {
   presetField: document.getElementById('preset-field'),
   presetChips: document.getElementById('preset-chips'),
   name: document.getElementById('custom-name'),
+  avatarInput: document.getElementById('custom-avatar'),
+  avatarPreview: document.getElementById('avatar-preview'),
+  avatarRemoveBtn: document.getElementById('btn-avatar-remove'),
   url: document.getElementById('custom-url'),
   error: document.getElementById('custom-error'),
   note: document.getElementById('custom-note'),
@@ -53,6 +56,11 @@ let kind = new URLSearchParams(location.search).get('kind') === 'settings' ? 'se
 // null = form tambah baru; id = form edit agent itu.
 let editingId = null;
 let editingCustom = false;
+// Avatar di form: data URL hasil kecilkan canvas, atau null = ikon
+// merek. formAvatarOriginal = nilai tersimpan saat form dibuka,
+// untuk tahu avatar berubah atau tidak saat Simpan.
+let formAvatar = null;
+let formAvatarOriginal = null;
 let formOpen = false;
 let presetsReady = false;
 
@@ -96,9 +104,18 @@ function renderAgentList(state) {
       + (account.unread ? ', ada notifikasi belum dibaca' : ''));
 
     const tile = document.createElement('span');
-    tile.className = 'agent-tile';
+    tile.className = 'agent-tile' + (account.avatar ? ' has-avatar' : '');
     tile.setAttribute('aria-hidden', 'true');
-    tile.innerHTML = window.bywanIcon(window.bywanAgentIcon(account));
+    if (account.avatar) {
+      const img = document.createElement('img');
+      img.className = 'avatar-img';
+      img.alt = '';
+      img.draggable = false;
+      img.src = account.avatar;
+      tile.append(img);
+    } else {
+      tile.innerHTML = window.bywanIcon(window.bywanAgentIcon(account));
+    }
     if (account.unread) {
       const dot = document.createElement('span');
       dot.className = 'agent-dot';
@@ -188,9 +205,10 @@ function renderThemes(state) {
   });
 }
 
-// Kartu gaya: mini preview bentuk gayanya sendiri, dicat warna aktif
-// saat ini (CSS variable --bg/--accent), jadi kombinasi gaya x warna
-// yang sedang dipilih langsung kelihatan sebelum diklik.
+// Kartu gaya: preview mini baris agent sungguhan (tile merek +
+// nama/peran + badge nomor) dalam bentuk gayanya sendiri, dicat
+// warna aktif saat ini, jadi kombinasi gaya x warna yang sedang
+// dipilih langsung kelihatan sebelum diklik.
 function renderStyles(state) {
   const names = Array.isArray(state.themeStyles) && state.themeStyles.length
     ? state.themeStyles : STYLE_FALLBACK;
@@ -210,11 +228,15 @@ function renderStyles(state) {
     preview.setAttribute('aria-hidden', 'true');
     preview.innerHTML =
       '<span class="sp-row sp-active"><span class="sp-tile">'
-      + window.bywanIcon('muse') + '</span><span class="sp-bar"></span>'
-      + '<span class="sp-badge"></span></span>'
+      + window.bywanIcon('muse') + '</span><span class="sp-text">'
+      + '<span class="sp-name">Muse</span>'
+      + '<span class="sp-role">muse.ai</span></span>'
+      + '<span class="sp-badge">1</span></span>'
       + '<span class="sp-row"><span class="sp-tile">'
-      + window.bywanIcon('claude') + '</span><span class="sp-bar"></span>'
-      + '<span class="sp-badge"></span></span>';
+      + window.bywanIcon('claude') + '</span><span class="sp-text">'
+      + '<span class="sp-name">Claude</span>'
+      + '<span class="sp-role">claude.ai</span></span>'
+      + '<span class="sp-badge">2</span></span>';
     const label = document.createElement('span');
     label.className = 'style-card-name';
     label.innerHTML = (active ? window.bywanIcon('check') : '')
@@ -324,7 +346,7 @@ function openForm(account) {
   els.saveBtn.innerHTML = window.bywanIcon(account ? 'check' : 'plus')
     + '<span>' + (account ? 'Simpan' : 'Tambah') + '</span>';
   els.note.textContent = builtin
-    ? 'Hanya nama tampil yang berubah. URL dan sesi login agent ini tetap.'
+    ? 'Hanya nama tampil dan avatar yang berubah. URL dan sesi login agent ini tetap.'
     : account
       ? 'Ganti nama atau URL tidak mengganti sesi login agent ini. '
         + 'URL baru langsung dimuat di tabnya.'
@@ -342,6 +364,10 @@ function openForm(account) {
   const preset = selectedPreset();
   els.name.value = account ? account.name : preset.label;
   els.url.value = account ? account.url : preset.url;
+  formAvatar = account && account.avatar ? account.avatar : null;
+  formAvatarOriginal = formAvatar;
+  els.avatarInput.value = '';
+  renderAvatarPreview(account);
   els.deleteZone.hidden = !editingCustom;
   els.deleteConfirm.hidden = true;
   els.deleteSession.checked = false;
@@ -352,6 +378,83 @@ function openForm(account) {
   els.name.focus();
   els.name.select();
 }
+
+// Preview avatar di form: foto kalau ada, selain itu ikon merek
+// agent/preset yang sedang dipilih.
+function renderAvatarPreview(account) {
+  els.avatarPreview.innerHTML = '';
+  if (formAvatar) {
+    const img = document.createElement('img');
+    img.className = 'avatar-img';
+    img.alt = '';
+    img.draggable = false;
+    img.src = formAvatar;
+    els.avatarPreview.append(img);
+  } else {
+    const iconName = account
+      ? window.bywanAgentIcon(account)
+      : window.bywanPresetIcon(els.preset.value);
+    els.avatarPreview.innerHTML = window.bywanIcon(iconName);
+  }
+  els.avatarRemoveBtn.hidden = !formAvatar;
+}
+
+// Kecilkan gambar pilihan jadi avatar persegi maks 256px (potong
+// tengah) supaya state.json tetap kecil. WebP menjaga transparansi
+// dan kompresinya bagus; kalau tidak didukung, JPEG latar putih.
+function fileToAvatar(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        if (!side) throw new Error('kosong');
+        const size = Math.min(256, side);
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img,
+          (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2,
+          side, side, 0, 0, size, size);
+        let dataUrl = canvas.toDataURL('image/webp', 0.85);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        }
+        resolve(dataUrl);
+      } catch (e) {
+        reject(e);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('gambar tidak terbaca'));
+    };
+    img.src = url;
+  });
+}
+
+els.avatarInput.addEventListener('change', async () => {
+  const file = els.avatarInput.files && els.avatarInput.files[0];
+  if (!file) return;
+  try {
+    formAvatar = await fileToAvatar(file);
+    setFormError('');
+    renderAvatarPreview(null);
+  } catch (e) {
+    setFormError('Gambar avatar tidak terbaca. Coba file gambar lain.');
+  }
+  els.avatarInput.value = '';
+});
+els.avatarRemoveBtn.addEventListener('click', () => {
+  formAvatar = null;
+  renderAvatarPreview(null);
+});
 
 function closeForm() {
   formOpen = false;
@@ -368,6 +471,7 @@ els.cancelBtn.addEventListener('click', closeForm);
 
 els.preset.addEventListener('change', () => {
   syncPresetChips();
+  if (!formAvatar) renderAvatarPreview(null);
   const preset = selectedPreset();
   if (preset.url) els.url.value = preset.url;
   // Nama mengikuti preset selama belum diketik sendiri jadi nama lain.
@@ -394,6 +498,18 @@ els.form.addEventListener('submit', async (event) => {
     if (!result.ok) {
       setFormError(result.error || 'Agent tidak bisa disimpan.');
       return;
+    }
+    // Avatar disimpan terpisah per id agent (berlaku bawaan + custom,
+    // termasuk Muse bawaan). Tambah baru: id baru lahir dari hasil.
+    const avatarId = editingId || result.id;
+    if (avatarId && formAvatar !== formAvatarOriginal) {
+      const avatarResult = await window.bywanAgent
+        .setAccountAvatar(avatarId, formAvatar);
+      if (!avatarResult.ok) {
+        setFormError(avatarResult.error || 'Avatar tidak bisa disimpan.');
+        return;
+      }
+      formAvatarOriginal = formAvatar;
     }
     // Tambah baru: proses utama langsung membuka tab agent itu dan
     // menutup popup. Edit: kembali ke daftar dengan nama/URL baru.

@@ -49,6 +49,19 @@
         <select id="custom-preset" class="preset-select-hidden" aria-hidden="true" tabindex="-1"></select>
       </div>
 
+      <span class="field-label" id="avatar-label">Avatar</span>
+      <div class="avatar-field">
+        <span class="avatar-preview" id="avatar-preview" aria-hidden="true"></span>
+        <span class="avatar-actions">
+          <input id="custom-avatar" class="avatar-file" type="file" accept="image/*"
+            aria-labelledby="avatar-label">
+          <label class="ghost avatar-pick" for="custom-avatar">Pilih gambar</label>
+          <button type="button" id="btn-avatar-remove" class="ghost" hidden>Hapus avatar</button>
+          <span class="avatar-note">Tampil di daftar, pop-out, dan tombol melayang
+            saat agent ini aktif. Tanpa avatar, ikon merek yang tampil.</span>
+        </span>
+      </div>
+
       <label for="custom-name">Nama agent</label>
       <input id="custom-name" type="text" maxlength="40" autocomplete="off"
         placeholder="Contoh: Muse kedua">

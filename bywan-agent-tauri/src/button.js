@@ -28,10 +28,25 @@ btn.addEventListener('pointerup', () => {
   if (!wasDrag) window.bywanAgent.toggleOverlay('agents');
 });
 
+// Avatar agent aktif menggantikan ikon bawaan tombol; tanpa avatar
+// kembali ke button-icon.png pilihan Mr Wan.
+const floatImg = document.getElementById('btn-float-img');
+function renderAvatar(state) {
+  const active = state && Array.isArray(state.accounts)
+    ? state.accounts.find((a) => a.id === state.activeId) : null;
+  const src = (active && active.avatar) || 'button-icon.png';
+  if (floatImg.dataset.src !== src) {
+    floatImg.dataset.src = src;
+    floatImg.src = src;
+  }
+  floatImg.classList.toggle('has-avatar', !!(active && active.avatar));
+}
+
 // Titik merah selama ada agent yang belum dikunjungi.
 const dot = document.getElementById('unread-dot');
 function renderDot(state) {
   window.applyBywanTheme(state);
+  renderAvatar(state);
   const hasUnread = !!(state && state.hasUnread);
   dot.hidden = !hasUnread;
   btn.setAttribute('aria-label', hasUnread
