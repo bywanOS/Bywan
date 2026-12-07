@@ -58,13 +58,34 @@ jobs:
           if ((Get-Item "BywanAgent-Setup-4.0.0.exe").Length -ge 20MB) {
             throw "Installer $sizeMb MB, target di bawah 20 MB"
           }
-          (Get-FileHash "BywanAgent-Setup-4.0.0.exe" -Algorithm SHA256).Hash.ToLower() |
-            Out-File -Encoding ascii "BywanAgent-Setup-4.0.0.exe.sha256"
+          $sha = (Get-FileHash "BywanAgent-Setup-4.0.0.exe" -Algorithm SHA256).Hash.ToLower()
+          Write-Host "SHA256 installer: $sha"
+          $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.0.0.exe.sha256"
 
       - name: Uji silent /S mengganti Electron di folder Programs yang sama
         shell: pwsh
         run: |
           $installDir = Join-Path $env:LOCALAPPDATA "Programs\Bywan Agent"
+          Write-Host "SHA256 installer: $((Get-FileHash '.\BywanAgent-Setup-4.0.0.exe' -Algorithm SHA256).Hash.ToLower())"
+          function Show-InstallDiagnostics {
+            Write-Host "== Diagnostik lokasi install =="
+            foreach ($dir in @(
+              (Join-Path $env:LOCALAPPDATA "Programs"),
+              $installDir,
+              (Join-Path $env:LOCALAPPDATA "Bywan Agent")
+            )) {
+              Write-Host "-- $dir"
+              if (Test-Path $dir) {
+                Get-ChildItem $dir -Force | ForEach-Object { Write-Host "   $($_.FullName)" }
+              } else {
+                Write-Host "   (tidak ada)"
+              }
+            }
+            Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue |
+              ForEach-Object { Get-ItemProperty $_.PSPath } |
+              Where-Object { $_.DisplayName -like "*Bywan*" } |
+              ForEach-Object { Write-Host "Registry: $($_.DisplayName) InstallLocation=$($_.InstallLocation) UninstallString=$($_.UninstallString)" }
+          }
           # Tanam sisa Electron + data app yang tidak boleh disentuh.
           New-Item -ItemType Directory -Force "$installDir\resources", "$installDir\locales" | Out-Null
           "electron" | Out-File "$installDir\ffmpeg.dll"
@@ -79,7 +100,10 @@ jobs:
           if ($proc.ExitCode -ne 0) { throw "Installer /S exit $($proc.ExitCode)" }
 
           $exe = Join-Path $installDir "Bywan Agent.exe"
-          if (-not (Test-Path $exe)) { throw "Exe tidak ada di $exe" }
+          if (-not (Test-Path $exe)) {
+            Show-InstallDiagnostics
+            throw "Exe tidak ada di $exe"
+          }
           if (Test-Path "$installDir\ffmpeg.dll") { throw "Sisa Electron ffmpeg.dll belum bersih" }
           if (Test-Path "$installDir\resources\app.asar") { throw "Sisa Electron app.asar belum bersih" }
           if (Test-Path "$installDir\Uninstall Bywan Agent.exe") { throw "Uninstaller lama belum diganti" }
