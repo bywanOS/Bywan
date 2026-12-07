@@ -1,8 +1,8 @@
 {
-  "version": "4.0.0",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.0/BywanAgent-Setup-4.0.0.exe",
-  "sha256": "2d7b26354c3dcee319833b01e689600c3cff736d8995e38db3fa74df636c4cc6",
-  "notes": "Versi ringan Tauri 1,84 MB, UI ikon, tema gaya x warna.",
+  "version": "4.0.1",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.1/BywanAgent-Setup-4.0.1.exe",
+  "sha256": "a30243b2817bd10eb32f95c6af4cd3548f1628ef7791818941a4e1c4b615ceb3",
+  "notes": "Fix hang",
   "apk_version": "2.5.0",
   "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.5.0/BywanAgent-2.5.0.apk",
   "apk_sha256": "4dd09a827b29351143f102542e0cb4bad15a22548d8b9fb0bb94e8bbd8e79857"
