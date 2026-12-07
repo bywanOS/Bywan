@@ -1,0 +1,82 @@
+# Bywan Agent v4.0.0 — versi ringan Tauri
+
+Pengganti versi Electron 112 MB. App ini memakai WebView2 bawaan
+Windows, jadi installer targetnya belasan MB (di bawah 20 MB), bukan
+membawa Chromium sendiri.
+
+## Fitur (parity dengan Electron v3.9)
+
+- Satu jendela tanpa header, halaman agent memenuhi jendela.
+- Tombol melayang ikon pilihan Mr Wan, kiri atas, bisa diseret dan
+  posisinya diingat. Popup daftar agent/Pengaturan melayang di atas
+  halaman: halaman tidak bergeser, tidak menyempit, tidak hitam.
+- Agent: Grup, Wanna, ALLFAA, Claude, ChatGPT, Crosswalk, Gemini.
+  Grup+Wanna berbagi sesi; agent lain folder data WebView2 sendiri.
+- Tambah/edit/hapus agent custom (maksimal 30), tiap custom sesi
+  login terpisah; edit tidak mengganti sesi, hapus bisa sekalian
+  menghapus data sesinya.
+- Notifikasi: pop-out di dekat tombol, titik merah sampai agent
+  dibuka, notifikasi Windows saat app di latar (klik toast membuka
+  agent terakhir selagi toast tampil).
+- 10 tema shell, sama dengan APK/Electron. Halaman agent tidak diubah.
+- Download dari tab agent masuk folder Downloads, pop-out progres
+  (byte terunduh), klik selesai membuka file, klik progres/gagal
+  membuka folder.
+- Shortcut: Ctrl+1..9 pindah tab, Ctrl+, Pengaturan, Ctrl +/-/0 zoom.
+- Update dari Pengaturan lewat manifest yang sama
+  (`https://bywan.my.id/bywan-agent/update.json`): unduh installer,
+  verifikasi sha256, jalankan silent `/S`, app terbuka lagi sendiri.
+
+## Tidak install manual
+
+Installer v4 menerima kontrak updater Electron sekarang persis:
+manifest `installer_url` menunjuk exe NSIS ini, updater lama
+menjalankannya dengan `/S`, dan hook `src-tauri/nsis-hooks.nsh`
+memastikan:
+
+- folder install sama: `%LOCALAPPDATA%\Programs\Bywan Agent`
+  (default Tauri currentUser adalah `%LOCALAPPDATA%\Bywan Agent`,
+  jadi `$INSTDIR` dipaksa di hook sebelum file disalin);
+- exe sama: `Bywan Agent.exe`, app lama ditutup dulu;
+- sisa payload Electron (dll/pak/resources/locales) dibersihkan,
+  data app di `%APPDATA%` tidak disentuh;
+- shortcut Desktop + Start Menu `Bywan Agent` dan entri uninstall
+  Programs tetap, uninstaller lama diganti `uninstall.exe`;
+- mode diam `/S` menjalankan app lagi sesudah install.
+
+Workflow `.github/workflows/bywan-agent-tauri-windows.yml` menguji
+semua itu di runner Windows: tanam sisa Electron, install `/S`, cek
+path/shortcut/registry/app jalan lagi/ukuran < 20 MB, lalu uninstall
+`/S` dan pastikan data app tetap ada.
+
+## Login
+
+Login pakai email atau kode di tiap tab, sekali per tab. Tombol
+Google ditolak browser tertanam (WebView2), sama seperti Electron.
+Karena mesinnya beda, sesi Electron tidak pindah: login sekali lagi
+di tiap tab sesudah update ke v4, sesudah itu sesi tersimpan di
+`%APPDATA%\id.bywan.agent\profiles\<agent>`.
+
+App ini tidak mengetik otomatis, tidak scraping isi percakapan,
+tidak impor cookie, tidak auto-approve, dan halaman agent remote
+tidak diberi akses API Tauri.
+
+## Build
+
+Di Windows (atau GitHub Actions `windows-latest`):
+
+```powershell
+npm install
+npx tauri build --bundles nsis --target x86_64-pc-windows-msvc
+cargo test --manifest-path src-tauri/Cargo.toml logic
+```
+
+Installer keluar di
+`src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`,
+namanya di-rename workflow menjadi `BywanAgent-Setup-4.0.0.exe`
+supaya cocok pola manifest. Unsigned: SmartScreen bisa muncul,
+More info > Run anyway.
+
+Cross-compile dari Linux mungkin lewat `cargo-xwin` + NSIS + llvm-rc
+(`npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc`),
+tapi jalur resmi yang diuji adalah runner Windows di workflow.
