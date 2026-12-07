@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const VERSION: &str = "4.0.2";
+pub const VERSION: &str = "4.1.0";
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
 /// Folder install yang sama dengan installer Electron, dipaksa hook NSIS.
 pub const INSTALL_DIR_SUFFIX: &str = "Programs\\Bywan Agent";
@@ -18,75 +18,234 @@ pub struct Account {
     pub id: String,
     pub name: String,
     pub role: String,
+    /// Subjudul pendek baris daftar; peran penuh tetap di `role`.
+    pub short_role: String,
     pub url: String,
     /// Folder data WebView2 per agent (relatif folder profiles).
     pub profile: String,
+    /// Layanan untuk ikon merek (muse/claude/chatgpt/gemini/whatsapp/
+    /// crosswalk/perplexity/grok/grup/custom), bebas dari nama tampil
+    /// supaya rename tidak mengganti ikon.
+    pub service: String,
     #[serde(default)]
     pub custom: bool,
 }
 
-pub fn builtin_accounts() -> Vec<Account> {
-    let rows = [
-        (
+fn account(
+    id: &str,
+    name: &str,
+    role: &str,
+    short_role: &str,
+    url: &str,
+    profile: &str,
+    service: &str,
+) -> Account {
+    Account {
+        id: id.into(),
+        name: name.into(),
+        role: role.into(),
+        short_role: short_role.into(),
+        url: url.into(),
+        profile: profile.into(),
+        service: service.into(),
+        custom: false,
+    }
+}
+
+/// Roster bawaan instalasi baru (generik): satu Muse + Crosswalk.
+/// Layanan lain ditambah sendiri lewat tombol + (preset).
+pub fn fresh_builtin_accounts() -> Vec<Account> {
+    vec![
+        account(
+            "muse",
+            "Muse",
+            "muse.ai",
+            "muse.ai",
+            "https://muse.ai",
+            "muse",
+            "muse",
+        ),
+        account(
+            "crosswalk",
+            "Crosswalk",
+            "crosswalk.to",
+            "crosswalk.to",
+            "https://crosswalk.to/me",
+            "crosswalk",
+            "crosswalk",
+        ),
+    ]
+}
+
+/// Roster bawaan pengguna lama (state file sudah ada sebelum v4.1.0):
+/// dipertahankan persis — id, nama, peran, URL, dan folder sesi tidak
+/// disentuh migrasi. Grup+Wanna berbagi profil "wanna" seperti semula.
+pub fn legacy_builtin_accounts() -> Vec<Account> {
+    vec![
+        account(
             "grup",
             "Grup",
             "Panel grup agent",
+            "Semua agent",
             "https://muse.ai/library/artifacts/agent-group-chat-bd2a89391db54301ab96b480cb4f73ab",
             "wanna",
+            "grup",
         ),
-        ("wanna", "Wanna", "Muse, desain", "https://muse.ai", "wanna"),
-        (
+        account(
+            "wanna",
+            "Wanna",
+            "Muse, desain",
+            "Desain",
+            "https://muse.ai",
+            "wanna",
+            "muse",
+        ),
+        account(
             "allfaa",
             "ALLFAA",
             "Muse, konten",
+            "Konten",
             "https://muse.ai",
             "allfaa",
+            "muse",
         ),
-        (
+        account(
             "claude",
             "Claude",
             "Riset, penulisan, review",
+            "Riset & review",
             "https://claude.ai",
             "claude",
+            "claude",
         ),
-        (
+        account(
             "chatgpt",
             "ChatGPT",
             "Teknis, coding, QA",
+            "Teknis & QA",
             "https://chatgpt.com",
             "chatgpt",
+            "chatgpt",
         ),
-        (
+        account(
             "crosswalk",
             "Crosswalk",
             "Ruang bywanbridge",
+            "Bridge tugas",
             "https://crosswalk.to/me#cw=bywanbridge",
             "crosswalk",
+            "crosswalk",
         ),
-        (
+        account(
             "gemini",
             "Gemini",
             "Google Gemini, riset & multimodal",
+            "Riset multimodal",
             "https://gemini.google.com",
             "gemini",
+            "gemini",
         ),
-        (
+        account(
             "whatsapp",
             "WhatsApp",
             "Chat WhatsApp Web",
+            "Chat",
             "https://web.whatsapp.com",
             "whatsapp",
+            "whatsapp",
         ),
-    ];
-    rows.into_iter()
-        .map(|(id, name, role, url, profile)| Account {
-            id: id.into(),
-            name: name.into(),
-            role: role.into(),
-            url: url.into(),
-            profile: profile.into(),
-            custom: false,
+    ]
+}
+
+pub fn fresh_builtin_ids() -> Vec<String> {
+    fresh_builtin_accounts().into_iter().map(|a| a.id).collect()
+}
+
+pub fn legacy_builtin_ids() -> Vec<String> {
+    legacy_builtin_accounts()
+        .into_iter()
+        .map(|a| a.id)
+        .collect()
+}
+
+/// Semua id bawaan yang pernah ada; id custom tidak boleh menabraknya.
+pub fn known_builtin_ids() -> Vec<String> {
+    let mut ids = legacy_builtin_ids();
+    for id in fresh_builtin_ids() {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// Bersihkan daftar id bawaan tersimpan: hanya id dikenal, tanpa
+/// duplikat, urutan tersimpan dipertahankan. Kosong -> roster sesuai
+/// bendera legacy (instalasi baru tidak pernah legacy).
+pub fn sanitize_builtin_ids(value: &[String], legacy: bool) -> Vec<String> {
+    let known = known_builtin_ids();
+    let mut out: Vec<String> = Vec::new();
+    for id in value {
+        if known.contains(id) && !out.contains(id) {
+            out.push(id.clone());
+        }
+    }
+    if out.is_empty() {
+        if legacy {
+            legacy_builtin_ids()
+        } else {
+            fresh_builtin_ids()
+        }
+    } else {
+        out
+    }
+}
+
+/// Agent bawaan untuk roster tersimpan. Varian Crosswalk mengikuti
+/// bendera legacy: pengguna lama tetap membuka ruangnya, instalasi
+/// baru membuka Crosswalk generik. Nama hasil rename diterapkan di
+/// sini; id/profil/URL tidak pernah berubah oleh rename.
+pub fn builtin_accounts_for(
+    ids: &[String],
+    legacy: bool,
+    names: &std::collections::HashMap<String, String>,
+) -> Vec<Account> {
+    let catalog = if legacy {
+        legacy_builtin_accounts()
+    } else {
+        fresh_builtin_accounts()
+    };
+    ids.iter()
+        .filter_map(|id| {
+            // Id legacy yang muncul di roster non-legacy (mis. state
+            // hasil suntingan tangan) tetap dikenali dari katalog lama
+            // supaya sesinya tidak hilang; sebaliknya id "muse" di
+            // roster legacy dikenali dari katalog baru.
+            let mut found = catalog.iter().find(|a| &a.id == id).cloned().or_else(|| {
+                legacy_builtin_accounts()
+                    .into_iter()
+                    .chain(fresh_builtin_accounts())
+                    .find(|a| &a.id == id)
+            })?;
+            if let Some(name) = names.get(id) {
+                if let Ok(clean) = validate_name(name) {
+                    found.name = clean;
+                }
+            }
+            Some(found)
         })
+        .collect()
+}
+
+/// Nama tampil hasil rename yang valid saja, untuk id di roster.
+pub fn sanitize_account_names(
+    value: &std::collections::HashMap<String, String>,
+    valid_ids: &[String],
+) -> std::collections::HashMap<String, String> {
+    value
+        .iter()
+        .filter(|(id, _)| valid_ids.contains(id))
+        .filter_map(|(id, name)| validate_name(name).ok().map(|clean| (id.clone(), clean)))
         .collect()
 }
 
@@ -97,6 +256,10 @@ pub struct CustomRecord {
     pub id: String,
     pub name: String,
     pub url: String,
+    /// Preset layanan saat ditambah (untuk ikon merek); state lama
+    /// tanpa field ini ditebak dari host URL saat dibaca.
+    #[serde(default)]
+    pub service: String,
 }
 
 pub const MAX_CUSTOM_ACCOUNTS: usize = 30;
@@ -109,6 +272,7 @@ pub fn presets() -> Vec<serde_json::Value> {
         ("chatgpt", "ChatGPT", "https://chatgpt.com"),
         ("gemini", "Gemini", "https://gemini.google.com"),
         ("whatsapp", "WhatsApp", "https://web.whatsapp.com"),
+        ("crosswalk", "Crosswalk", "https://crosswalk.to/me"),
         ("perplexity", "Perplexity", "https://www.perplexity.ai"),
         ("grok", "Grok", "https://grok.com"),
         ("custom", "Custom URL", ""),
@@ -148,7 +312,8 @@ pub fn generate_custom_id(existing: &[String], seed: u64) -> String {
     format!("custom-{seed:012x}")
 }
 
-pub fn validate_custom_input(name: &str, url: &str) -> Result<(String, String), String> {
+/// Nama tampil agent (dipakai tambah/edit custom dan rename bawaan).
+pub fn validate_name(name: &str) -> Result<String, String> {
     let clean_name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if clean_name.is_empty() {
         return Err("Nama agent belum diisi.".into());
@@ -156,6 +321,11 @@ pub fn validate_custom_input(name: &str, url: &str) -> Result<(String, String), 
     if clean_name.chars().count() > MAX_NAME_LENGTH {
         return Err(format!("Nama agent maksimal {MAX_NAME_LENGTH} karakter."));
     }
+    Ok(clean_name)
+}
+
+pub fn validate_custom_input(name: &str, url: &str) -> Result<(String, String), String> {
+    let clean_name = validate_name(name)?;
     let raw = url.trim();
     if raw.is_empty() {
         return Err("URL agent belum diisi.".into());
@@ -197,8 +367,40 @@ fn has_scheme(raw: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
 }
 
+/// Id layanan preset yang dikenal; selain itu "custom".
+pub fn sanitize_service(value: &str) -> String {
+    match value {
+        "muse" | "claude" | "chatgpt" | "gemini" | "whatsapp" | "crosswalk" | "perplexity"
+        | "grok" => value.to_string(),
+        _ => "custom".into(),
+    }
+}
+
+/// Tebak layanan dari host URL (state lama / custom URL layanan dikenal).
+pub fn service_for_url(url: &str) -> String {
+    let host = url::Url::parse(url)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| h.trim_start_matches("www.").to_string())
+        })
+        .unwrap_or_default();
+    match host.as_str() {
+        "muse.ai" => "muse",
+        "claude.ai" => "claude",
+        "chatgpt.com" | "chat.openai.com" => "chatgpt",
+        "gemini.google.com" => "gemini",
+        "web.whatsapp.com" => "whatsapp",
+        "crosswalk.to" => "crosswalk",
+        "perplexity.ai" => "perplexity",
+        "grok.com" => "grok",
+        _ => "custom",
+    }
+    .into()
+}
+
 pub fn sanitize_custom_accounts(value: &[CustomRecord]) -> Vec<CustomRecord> {
-    let builtin: Vec<String> = builtin_accounts().into_iter().map(|a| a.id).collect();
+    let builtin = known_builtin_ids();
     let mut seen: Vec<String> = Vec::new();
     let mut clean = Vec::new();
     for record in value {
@@ -212,17 +414,31 @@ pub fn sanitize_custom_accounts(value: &[CustomRecord]) -> Vec<CustomRecord> {
             continue;
         };
         seen.push(record.id.clone());
+        let service = sanitize_service(&record.service);
         clean.push(CustomRecord {
             id: record.id.clone(),
             name,
-            url,
+            url: url.clone(),
+            service: if service == "custom" {
+                service_for_url(&url)
+            } else {
+                service
+            },
         });
     }
     clean
 }
 
-pub fn merge_accounts(custom: &[CustomRecord]) -> Vec<Account> {
-    let mut accounts = builtin_accounts();
+/// Roster tampil: bawaan sesuai state (baru: Muse+Crosswalk; lama:
+/// roster lamanya persis) lalu agent custom. Nama rename bawaan dari
+/// `names`; sesi/profil tidak disentuh.
+pub fn merge_accounts(
+    builtin_ids: &[String],
+    legacy: bool,
+    names: &std::collections::HashMap<String, String>,
+    custom: &[CustomRecord],
+) -> Vec<Account> {
+    let mut accounts = builtin_accounts_for(builtin_ids, legacy, names);
     for record in sanitize_custom_accounts(custom) {
         let host = url::Url::parse(&record.url)
             .ok()
@@ -235,8 +451,10 @@ pub fn merge_accounts(custom: &[CustomRecord]) -> Vec<Account> {
             profile: record.id.clone(),
             id: record.id,
             name: record.name,
-            role: host,
+            role: host.clone(),
+            short_role: host,
             url: record.url,
+            service: record.service,
             custom: true,
         });
     }
@@ -375,7 +593,7 @@ pub const THEMES: &[Theme] = &[
 /// Lapis gaya tema: bentuk panel/sudut/blur/huruf, terpisah dari lapis
 /// warna (THEMES). Kombinasi gaya x warna bebas; ganti satu lapis tidak
 /// mereset lapis lain karena keduanya field persisten terpisah.
-pub const THEME_STYLES: [&str; 4] = ["Bywan Kaku", "Rounded", "Liquid Glass", "Android Modern"];
+pub const THEME_STYLES: [&str; 4] = ["Bywan", "Rounded", "Liquid Glass", "Android Modern"];
 
 pub fn sanitize_theme_style(value: i64) -> usize {
     if value >= 0 && (value as usize) < THEME_STYLES.len() {
@@ -658,7 +876,8 @@ pub fn overlay_bounds(content: Rect, kind: &str, anchor: (i32, i32)) -> Rect {
             height,
         };
     }
-    let width = 300.min((content.width - margin * 2).max(260));
+    // 360: nama agent + subjudul tidak terpotong seperti popup 300 lama.
+    let width = 360.min((content.width - margin * 2).max(280));
     let height = 704.min((content.height - margin * 2).max(240));
     let x = (content.x + anchor.0).clamp(
         content.x + margin,
@@ -678,7 +897,7 @@ pub fn overlay_bounds(content: Rect, kind: &str, anchor: (i32, i32)) -> Rect {
 
 pub fn popout_bounds(content: Rect, anchor: (i32, i32)) -> Rect {
     let margin = 12;
-    let width = 320.min((content.width - margin * 2).max(240));
+    let width = 380.min((content.width - margin * 2).max(260));
     let height = 96;
     let x = (content.x + anchor.0).clamp(
         content.x + margin,
@@ -705,7 +924,7 @@ mod tests {
 
     #[test]
     fn roster_grup_wanna_satu_profil_lainnya_terpisah() {
-        let accounts = builtin_accounts();
+        let accounts = legacy_builtin_accounts();
         assert_eq!(accounts.len(), 8);
         assert_eq!(accounts[0].profile, accounts[1].profile);
         let mut profiles: Vec<&str> = accounts[1..].iter().map(|a| a.profile.as_str()).collect();
@@ -730,20 +949,31 @@ mod tests {
                 id: "custom-abc123".into(),
                 name: "A".into(),
                 url: "https://a.ai".into(),
+                service: String::new(),
             },
             CustomRecord {
                 id: "wanna".into(),
                 name: "B".into(),
                 url: "https://b.ai".into(),
+                service: String::new(),
             },
             CustomRecord {
                 id: "custom-abc123".into(),
                 name: "C".into(),
                 url: "https://c.ai".into(),
+                service: String::new(),
             },
         ];
         assert_eq!(sanitize_custom_accounts(&records).len(), 1);
-        assert_eq!(merge_accounts(&records).len(), 9);
+        let names = std::collections::HashMap::new();
+        assert_eq!(
+            merge_accounts(&legacy_builtin_ids(), true, &names, &records).len(),
+            9
+        );
+        assert_eq!(
+            merge_accounts(&fresh_builtin_ids(), false, &names, &records).len(),
+            3
+        );
     }
 
     #[test]
@@ -758,7 +988,7 @@ mod tests {
     fn gaya_tema_empat_dan_terpisah_dari_warna() {
         assert_eq!(
             THEME_STYLES,
-            ["Bywan Kaku", "Rounded", "Liquid Glass", "Android Modern"]
+            ["Bywan", "Rounded", "Liquid Glass", "Android Modern"]
         );
         assert_eq!(sanitize_theme_style(0), 0);
         assert_eq!(sanitize_theme_style(3), 3);
@@ -804,18 +1034,90 @@ mod tests {
         assert_eq!(INSTALL_DIR_SUFFIX, "Programs\\Bywan Agent");
         assert_eq!(EXE_NAME, "Bywan Agent.exe");
         let data = serde_json::json!({
-            "version": "4.0.2",
-            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.0.2/BywanAgent-Setup-4.0.2.exe",
+            "version": "4.1.0",
+            "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.1.0/BywanAgent-Setup-4.1.0.exe",
             "sha256": "a".repeat(64),
             "notes": "Versi ringan Tauri"
         });
         let manifest = parse_manifest(&data).unwrap();
         assert_eq!(compare_versions(&manifest.version, "3.9.0"), Some(1));
         assert!(parse_manifest(&serde_json::json!({
-            "version": "4.0.2", "zip_url": "https://x/y.zip",
+            "version": "4.1.0", "zip_url": "https://x/y.zip",
             "sha256": "a".repeat(64)
         }))
         .is_none());
+    }
+
+    #[test]
+    fn roster_baru_hanya_muse_dan_crosswalk_generik() {
+        let accounts = fresh_builtin_accounts();
+        assert_eq!(accounts.len(), 2);
+        assert_eq!(accounts[0].id, "muse");
+        assert_eq!(accounts[0].name, "Muse");
+        assert_eq!(accounts[0].profile, "muse");
+        assert_eq!(accounts[1].id, "crosswalk");
+        assert_eq!(accounts[1].name, "Crosswalk");
+        assert!(!accounts[1].url.contains("bywanbridge"));
+        assert!(accounts
+            .iter()
+            .all(|a| !["grup", "wanna", "allfaa"].contains(&a.id.as_str())));
+    }
+
+    #[test]
+    fn roster_lama_dan_rename_bawaan_tidak_menyentuh_sesi() {
+        let mut names = std::collections::HashMap::new();
+        names.insert("wanna".to_string(), "Desainku".to_string());
+        names.insert("grup".to_string(), "Ruangku".to_string());
+        let accounts = merge_accounts(&legacy_builtin_ids(), true, &names, &[]);
+        assert_eq!(accounts.len(), 8);
+        let wanna = accounts.iter().find(|a| a.id == "wanna").unwrap();
+        assert_eq!(wanna.name, "Desainku");
+        assert_eq!(wanna.profile, "wanna");
+        assert_eq!(wanna.url, "https://muse.ai");
+        assert_eq!(wanna.service, "muse");
+        // Crosswalk lama tetap ruangnya; yang generik hanya instalasi baru.
+        let cw = accounts.iter().find(|a| a.id == "crosswalk").unwrap();
+        assert!(cw.url.contains("bywanbridge"));
+        // Nama tidak valid / id di luar roster dibuang sanitasi.
+        names.insert("muse".to_string(), "X".to_string());
+        names.insert("claude".to_string(), "   ".to_string());
+        let clean = sanitize_account_names(&names, &legacy_builtin_ids());
+        assert_eq!(clean.len(), 2);
+        assert!(validate_name("  Nama   Baru ").is_ok());
+        assert!(validate_name("").is_err());
+    }
+
+    #[test]
+    fn preset_semua_layanan_dan_service_custom() {
+        let ids: Vec<String> = presets()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "muse",
+                "claude",
+                "chatgpt",
+                "gemini",
+                "whatsapp",
+                "crosswalk",
+                "perplexity",
+                "grok",
+                "custom"
+            ]
+        );
+        assert_eq!(service_for_url("https://claude.ai/chat"), "claude");
+        assert_eq!(service_for_url("https://contoh.ai"), "custom");
+        assert_eq!(sanitize_service("whatsapp"), "whatsapp");
+        assert_eq!(sanitize_service("aneh"), "custom");
+        // Sanitasi roster: duplikat/id asing dibuang, kosong -> default.
+        assert_eq!(
+            sanitize_builtin_ids(&["muse".into(), "muse".into(), "x".into()], false),
+            ["muse"]
+        );
+        assert_eq!(sanitize_builtin_ids(&[], false), fresh_builtin_ids());
+        assert_eq!(sanitize_builtin_ids(&[], true), legacy_builtin_ids());
     }
 
     #[test]
@@ -829,8 +1131,10 @@ mod tests {
             height: 820,
         };
         let overlay = overlay_bounds(content, "agents", (12, 12));
+        assert_eq!(overlay.width, 360);
         assert!(overlay.x >= content.x && overlay.y + overlay.height <= content.y + content.height);
         let popout = popout_bounds(content, (12, 750));
+        assert_eq!(popout.width, 380);
         assert!(popout.y + popout.height <= content.y + content.height);
     }
 }

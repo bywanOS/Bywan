@@ -43,6 +43,19 @@ struct Persisted {
     theme: usize,
     theme_style: usize,
     custom_accounts: Vec<CustomRecord>,
+    /// Id agent bawaan di roster. None = state lama (sebelum v4.1.0)
+    /// atau belum dimigrasi; load_persisted yang memutuskan: file ada
+    /// -> roster lama persis, file tidak ada -> Muse+Crosswalk saja.
+    #[serde(default)]
+    builtin_ids: Option<Vec<String>>,
+    /// True hanya untuk pengguna lama hasil migrasi (varian Crosswalk
+    /// dan roster lamanya dipertahankan).
+    #[serde(default)]
+    legacy_roster: bool,
+    /// Nama tampil hasil rename agent bawaan, per id. Id/profil/URL
+    /// tidak berubah, jadi sesi aman.
+    #[serde(default)]
+    account_names: HashMap<String, String>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -58,7 +71,7 @@ impl Default for Persisted {
         Self {
             bounds: None,
             maximized: false,
-            active_id: "grup".into(),
+            active_id: "muse".into(),
             zoom: HashMap::new(),
             button_pos: None,
             notifications: true,
@@ -66,6 +79,9 @@ impl Default for Persisted {
             theme: 0,
             theme_style: 0,
             custom_accounts: Vec::new(),
+            builtin_ids: None,
+            legacy_roster: false,
+            account_names: HashMap::new(),
         }
     }
 }
@@ -130,7 +146,12 @@ fn lock(state: &AppState) -> std::sync::MutexGuard<'_, Inner> {
 }
 
 fn accounts(inner: &Inner) -> Vec<Account> {
-    merge_accounts(&inner.persisted.custom_accounts)
+    merge_accounts(
+        inner.persisted.builtin_ids.as_deref().unwrap_or(&[]),
+        inner.persisted.legacy_roster,
+        &inner.persisted.account_names,
+        &inner.persisted.custom_accounts,
+    )
 }
 
 fn find_account(inner: &Inner, id: &str) -> Option<Account> {
@@ -152,16 +173,49 @@ fn state_file(app: &AppHandle) -> PathBuf {
 }
 
 fn load_persisted(app: &AppHandle) -> Persisted {
-    let mut persisted: Persisted = std::fs::read_to_string(state_file(app))
+    // Migrasi roster v4.1.0: state file SUDAH ADA (pengguna lama)
+    // tanpa builtin_ids -> roster lama persis (Grup/Wanna/ALLFAA/
+    // Claude/ChatGPT/Crosswalk/Gemini/WhatsApp + custom), sesi/nama
+    // tidak disentuh. State file TIDAK ADA (instalasi baru) -> hanya
+    // satu Muse + Crosswalk generik. Keputusan ini sekali: hasilnya
+    // tersimpan di builtin_ids/legacy_roster pada save berikutnya.
+    let state_path = state_file(app);
+    let state_existed = state_path.exists();
+    let mut persisted: Persisted = std::fs::read_to_string(&state_path)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
+    if persisted.builtin_ids.is_none() {
+        if state_existed {
+            persisted.legacy_roster = true;
+            persisted.builtin_ids = Some(legacy_builtin_ids());
+        } else {
+            persisted.legacy_roster = false;
+            persisted.builtin_ids = Some(fresh_builtin_ids());
+        }
+    }
+    persisted.builtin_ids = Some(sanitize_builtin_ids(
+        persisted.builtin_ids.as_deref().unwrap_or(&[]),
+        persisted.legacy_roster,
+    ));
+    persisted.account_names = sanitize_account_names(
+        &persisted.account_names,
+        persisted.builtin_ids.as_deref().unwrap_or(&[]),
+    );
     persisted.custom_accounts = sanitize_custom_accounts(&persisted.custom_accounts);
     persisted.theme = sanitize_theme_index(persisted.theme as i64);
     persisted.theme_style = sanitize_theme_style(persisted.theme_style as i64);
-    let roster = merge_accounts(&persisted.custom_accounts);
+    let roster = merge_accounts(
+        persisted.builtin_ids.as_deref().unwrap_or(&[]),
+        persisted.legacy_roster,
+        &persisted.account_names,
+        &persisted.custom_accounts,
+    );
     if !roster.iter().any(|a| a.id == persisted.active_id) {
-        persisted.active_id = "grup".into();
+        persisted.active_id = roster
+            .first()
+            .map(|a| a.id.clone())
+            .unwrap_or_else(|| "muse".into());
     }
     let valid: Vec<String> = roster.iter().map(|a| a.id.clone()).collect();
     persisted.unread = sanitize_unread(&persisted.unread, &valid);
@@ -226,8 +280,9 @@ fn public_state(
         "presets": presets(),
         "shortcutHint": shortcut_hint(roster.len()),
         "accounts": roster.iter().map(|a| serde_json::json!({
-            "id": a.id, "name": a.name, "role": a.role, "url": a.url,
-            "custom": a.custom,
+            "id": a.id, "name": a.name, "role": a.role,
+            "shortRole": a.short_role, "url": a.url,
+            "service": a.service, "custom": a.custom,
             "created": created.contains(&a.id),
             "unread": inner.persisted.unread.contains(&a.id),
         })).collect::<Vec<_>>(),
@@ -1120,9 +1175,15 @@ async fn add_custom_account(
 ) -> Result<serde_json::Value, String> {
     let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("");
+    let service = sanitize_service(input.get("preset").and_then(|v| v.as_str()).unwrap_or(""));
     let (name, url) = match validate_custom_input(name, url) {
         Ok(v) => v,
         Err(error) => return Ok(serde_json::json!({ "ok": false, "error": error })),
+    };
+    let service = if service == "custom" {
+        service_for_url(&url)
+    } else {
+        service
     };
     let id = {
         let state = app.state::<AppState>();
@@ -1143,6 +1204,7 @@ async fn add_custom_account(
             id: id.clone(),
             name,
             url,
+            service,
         });
         save_persisted(&app, &inner);
         id
@@ -1159,7 +1221,9 @@ async fn update_custom_account(
     input: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     if !is_custom_id(&id) {
-        return Ok(serde_json::json!({ "ok": false, "error": "Agent bawaan tidak bisa diedit." }));
+        return Ok(
+            serde_json::json!({ "ok": false, "error": "Agent bawaan hanya bisa diganti namanya." }),
+        );
     }
     let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("");
@@ -1183,6 +1247,12 @@ async fn update_custom_account(
         let changed = record.url != url;
         record.name = name;
         record.url = url.clone();
+        let service = sanitize_service(input.get("preset").and_then(|v| v.as_str()).unwrap_or(""));
+        record.service = if service == "custom" {
+            service_for_url(&url)
+        } else {
+            service
+        };
         save_persisted(&app, &inner);
         changed
     };
@@ -1193,6 +1263,49 @@ async fn update_custom_account(
                 let _ = webview.navigate(parsed);
             }
         }
+    }
+    push_state(&app);
+    Ok(serde_json::json!({ "ok": true, "id": id }))
+}
+
+/// Rename agent apa pun, termasuk bawaan. Hanya nama tampil yang
+/// berubah dan tersimpan; id, URL, dan folder sesi tetap, jadi login
+/// tidak disentuh. Custom menyimpan namanya di record custom.
+#[tauri::command]
+async fn rename_account(
+    app: AppHandle,
+    id: String,
+    name: String,
+) -> Result<serde_json::Value, String> {
+    let name = match validate_name(&name) {
+        Ok(v) => v,
+        Err(error) => return Ok(serde_json::json!({ "ok": false, "error": error })),
+    };
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        if is_custom_id(&id) {
+            let Some(record) = inner
+                .persisted
+                .custom_accounts
+                .iter_mut()
+                .find(|r| r.id == id)
+            else {
+                return Ok(serde_json::json!({ "ok": false, "error": "Agent tidak ditemukan." }));
+            };
+            record.name = name;
+        } else if inner
+            .persisted
+            .builtin_ids
+            .as_deref()
+            .unwrap_or(&[])
+            .contains(&id)
+        {
+            inner.persisted.account_names.insert(id.clone(), name);
+        } else {
+            return Ok(serde_json::json!({ "ok": false, "error": "Agent tidak ditemukan." }));
+        }
+        save_persisted(&app, &inner);
     }
     push_state(&app);
     Ok(serde_json::json!({ "ok": true, "id": id }))
@@ -1218,7 +1331,17 @@ async fn delete_custom_account(
         inner.persisted.active_id == id
     };
     if was_active {
-        switch_account_inner(&app, "grup")?;
+        let fallback = {
+            let state = app.state::<AppState>();
+            let inner = lock(&state);
+            accounts(&inner)
+                .into_iter()
+                .find(|a| a.id != id)
+                .map(|a| a.id)
+        };
+        if let Some(fallback) = fallback {
+            switch_account_inner(&app, &fallback)?;
+        }
     }
     if let Some(webview) = app.get_webview(&agent_label(&id)) {
         let _ = webview.close();
@@ -1568,13 +1691,15 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         let _ = main.maximize();
     }
 
-    // Tombol melayang: ikon pilihan Mr Wan, transparan, selalu di atas.
+    // Tombol melayang: hanya tanda ikon (tanpa kotak), transparan,
+    // selalu di atas. Latar alfa 0 supaya sudut tidak pernah kotak.
     tauri::WebviewWindowBuilder::new(app, "button", WebviewUrl::App("button.html".into()))
         .parent(&main)?
         .title("Bywan Agent")
         .inner_size(49.0, 49.0)
         .decorations(false)
         .transparent(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
         .resizable(false)
         .minimizable(false)
         .maximizable(false)
@@ -1585,15 +1710,18 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     // Overlay daftar agent/Pengaturan melayang di atas halaman.
-    // OPAQUE (4.0.1): jendela transparan WebView2 di laptop Mr Wan
-    // tampil abu pudar dan ikut hang; latar tema solid lebih aman.
+    // TRANSPARAN lagi (v4.1.0): hang lama akar masalahnya deadlock
+    // mutex (sudah diperbaiki, lihat on_page_load), bukan transparansi.
+    // Panel CSS yang menggambar latar + radius + clip, jadi gaya
+    // membulat tidak menyisakan sudut kotak; gaya Bywan radius 0
+    // memang tajam. Webview agent tetap lazy.
     tauri::WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
         .parent(&main)?
         .title("Bywan Agent")
-        .inner_size(300.0, 704.0)
+        .inner_size(360.0, 704.0)
         .decorations(false)
-        .transparent(false)
-        .background_color(parse_color(&theme.bg).unwrap_or(tauri::window::Color(0, 0, 0, 255)))
+        .transparent(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
         .shadow(false)
         .resizable(false)
         .minimizable(false)
@@ -1607,9 +1735,10 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     tauri::WebviewWindowBuilder::new(app, "popout", WebviewUrl::App("popout.html".into()))
         .parent(&main)?
         .title("Bywan Agent")
-        .inner_size(320.0, 84.0)
+        .inner_size(380.0, 96.0)
         .decorations(false)
         .transparent(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
         .resizable(false)
         .minimizable(false)
         .maximizable(false)
@@ -1624,7 +1753,7 @@ fn create_windows(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         let state = app.state::<AppState>();
         let inner = lock(&state);
         find_account(&inner, &inner.persisted.active_id.clone())
-            .unwrap_or_else(|| builtin_accounts()[0].clone())
+            .unwrap_or_else(|| accounts(&inner)[0].clone())
     };
     // JANGAN buat child webview agent di dalam setup(): event loop
     // belum jalan, pembuatan WebView2 bisa menunggu message loop dan
@@ -1715,6 +1844,7 @@ fn main() {
             switch_account,
             add_custom_account,
             update_custom_account,
+            rename_account,
             delete_custom_account,
             nav,
             open_external,
