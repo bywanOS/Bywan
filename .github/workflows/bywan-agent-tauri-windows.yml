@@ -20,6 +20,7 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: bywan-agent-tauri
@@ -39,15 +40,19 @@ jobs:
           workspaces: bywan-agent-tauri/src-tauri -> target
 
       - name: Unit test logika
+        timeout-minutes: 15
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked logic
 
       - name: Install Tauri CLI
+        timeout-minutes: 5
         run: npm install
 
       - name: Build installer NSIS
+        timeout-minutes: 20
         run: npx tauri build --bundles nsis --target x86_64-pc-windows-msvc
 
       - name: Rename installer + cek ukuran di bawah 20 MB
+        timeout-minutes: 2
         shell: pwsh
         run: |
           $installer = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
@@ -63,6 +68,7 @@ jobs:
           $sha | Out-File -Encoding ascii "BywanAgent-Setup-4.0.0.exe.sha256"
 
       - name: Uji silent /S mengganti Electron di folder Programs yang sama
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $installDir = Join-Path $env:LOCALAPPDATA "Programs\Bywan Agent"
@@ -95,49 +101,88 @@ jobs:
           New-Item -ItemType Directory -Force $dataDir | Out-Null
           "sesi-aman" | Out-File "$dataDir\penanda-sesi.txt"
 
-          # Persis cara updater Electron sekarang: spawn installer /S.
-          $proc = Start-Process ".\BywanAgent-Setup-4.0.0.exe" -ArgumentList "/S" -PassThru -Wait
-          if ($proc.ExitCode -ne 0) { throw "Installer /S exit $($proc.ExitCode)" }
-
-          $exe = Join-Path $installDir "Bywan Agent.exe"
-          if (-not (Test-Path $exe)) {
-            Show-InstallDiagnostics
-            throw "Exe tidak ada di $exe"
+          function Invoke-SilentWithTimeout {
+            param([string]$FilePath, [int]$TimeoutSeconds, [string]$Label)
+            # JANGAN Start-Process -Wait di sini: -Wait menunggu seluruh
+            # pohon proses, termasuk "Bywan Agent.exe" yang di-relaunch
+            # installer /S (mode diam menjalankan app lagi), sehingga step
+            # hang padahal install sudah selesai. Tunggu proses
+            # installer/uninstaller-nya saja, dengan batas waktu.
+            $proc = Start-Process $FilePath -ArgumentList "/S" -PassThru
+            if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              Show-InstallDiagnostics
+              throw "$Label tidak selesai dalam $TimeoutSeconds detik"
+            }
+            $proc.Refresh()
+            if ($null -ne $proc.ExitCode -and $proc.ExitCode -ne 0) {
+              throw "$Label exit $($proc.ExitCode)"
+            }
           }
-          if (Test-Path "$installDir\ffmpeg.dll") { throw "Sisa Electron ffmpeg.dll belum bersih" }
-          if (Test-Path "$installDir\resources\app.asar") { throw "Sisa Electron app.asar belum bersih" }
-          if (Test-Path "$installDir\Uninstall Bywan Agent.exe") { throw "Uninstaller lama belum diganti" }
-          if (-not (Test-Path "$installDir\uninstall.exe")) { throw "Uninstaller Tauri tidak ada" }
-          if (-not (Test-Path "$dataDir\penanda-sesi.txt")) { throw "Data app ikut terhapus" }
+          function Stop-RelaunchedApp {
+            Get-Process "Bywan Agent" -ErrorAction SilentlyContinue | ForEach-Object {
+              Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+              [void]$_.WaitForExit(10000)
+            }
+          }
 
-          $desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "Bywan Agent.lnk"
-          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Bywan Agent\Bywan Agent.lnk"
-          if (-not (Test-Path $desktop)) { throw "Shortcut Desktop tidak ada" }
-          if (-not (Test-Path $startMenu)) { throw "Shortcut Start Menu tidak ada" }
-          $shell = New-Object -ComObject WScript.Shell
-          if ($shell.CreateShortcut($desktop).TargetPath -ne $exe) { throw "Target shortcut Desktop salah" }
-          if ($shell.CreateShortcut($startMenu).TargetPath -ne $exe) { throw "Target shortcut Start Menu salah" }
+          # Persis cara updater Electron sekarang: spawn installer /S.
+          Invoke-SilentWithTimeout ".\BywanAgent-Setup-4.0.0.exe" 120 "Installer /S"
 
-          $uninstall = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent"
-          if ($uninstall.InstallLocation -ne $installDir) { throw "InstallLocation salah: $($uninstall.InstallLocation)" }
-          if ($uninstall.DisplayVersion -ne "4.0.0") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
-          if ($uninstall.QuietUninstallString -notmatch 'uninstall\.exe" /S') { throw "QuietUninstallString salah" }
+          # Verifikasi exe/shortcut/registry selagi app hasil relaunch
+          # jalan, lalu bunuh app itu apa pun hasil verifikasinya
+          # (finally) supaya tidak mengunci folder saat uninstall.
+          try {
+            $exe = Join-Path $installDir "Bywan Agent.exe"
+            if (-not (Test-Path $exe)) {
+              Show-InstallDiagnostics
+              throw "Exe tidak ada di $exe"
+            }
+            if (Test-Path "$installDir\ffmpeg.dll") { throw "Sisa Electron ffmpeg.dll belum bersih" }
+            if (Test-Path "$installDir\resources\app.asar") { throw "Sisa Electron app.asar belum bersih" }
+            if (Test-Path "$installDir\Uninstall Bywan Agent.exe") { throw "Uninstaller lama belum diganti" }
+            if (-not (Test-Path "$installDir\uninstall.exe")) { throw "Uninstaller Tauri tidak ada" }
+            if (-not (Test-Path "$dataDir\penanda-sesi.txt")) { throw "Data app ikut terhapus" }
 
-          # Mode diam harus menjalankan app lagi.
-          Start-Sleep -Seconds 3
-          $running = Get-Process "Bywan Agent" -ErrorAction SilentlyContinue
-          if (-not $running) { throw "App tidak jalan lagi sesudah install /S" }
-          $running | Stop-Process -Force
+            $desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "Bywan Agent.lnk"
+            $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Bywan Agent\Bywan Agent.lnk"
+            if (-not (Test-Path $desktop)) { throw "Shortcut Desktop tidak ada" }
+            if (-not (Test-Path $startMenu)) { throw "Shortcut Start Menu tidak ada" }
+            $shell = New-Object -ComObject WScript.Shell
+            if ($shell.CreateShortcut($desktop).TargetPath -ne $exe) { throw "Target shortcut Desktop salah" }
+            if ($shell.CreateShortcut($startMenu).TargetPath -ne $exe) { throw "Target shortcut Start Menu salah" }
+
+            $uninstall = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent"
+            if ($uninstall.InstallLocation -ne $installDir) { throw "InstallLocation salah: $($uninstall.InstallLocation)" }
+            if ($uninstall.DisplayVersion -ne "4.0.0") { throw "DisplayVersion salah: $($uninstall.DisplayVersion)" }
+            if ($uninstall.QuietUninstallString -notmatch 'uninstall\.exe" /S') { throw "QuietUninstallString salah" }
+
+            # Mode diam harus menjalankan app lagi (tunggu maks 15 detik).
+            $deadline = (Get-Date).AddSeconds(15)
+            $running = $null
+            while (-not $running -and (Get-Date) -lt $deadline) {
+              $running = Get-Process "Bywan Agent" -ErrorAction SilentlyContinue
+              if (-not $running) { Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $running) { throw "App tidak jalan lagi sesudah install /S" }
+          } finally {
+            Stop-RelaunchedApp
+          }
 
           # Uninstall diam: folder install hilang, data app tetap.
-          $un = Start-Process "$installDir\uninstall.exe" -ArgumentList "/S" -PassThru -Wait
-          if ($un.ExitCode -ne 0) { throw "Uninstaller /S exit $($un.ExitCode)" }
-          Start-Sleep -Seconds 2
+          Invoke-SilentWithTimeout "$installDir\uninstall.exe" 60 "Uninstaller /S"
+          # Uninstaller NSIS menyalin dirinya ke temp lalu proses aslinya
+          # keluar duluan; tunggu exe benar-benar hilang, maks 30 detik.
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Test-Path $exe) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+          }
           if (Test-Path $exe) { throw "Exe masih ada sesudah uninstall" }
           if (-not (Test-Path "$dataDir\penanda-sesi.txt")) { throw "Data app terhapus saat uninstall" }
           Write-Host "Uji silent /S lulus: $installDir"
 
       - name: Upload installer
+        timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
           name: BywanAgent-Setup-4.0.0
