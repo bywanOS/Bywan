@@ -29,6 +29,19 @@
 // server ini "No sign-in", tidak pernah memulai OAuth, dan tools/call
 // selamanya gagal karena tidak ada token yang pernah diminta.
 //
+// PENTING 2 (discovery issuer ber-path): untuk issuer
+// https://<host>/functions/v1/talk-mcp, urutan probe metadata MCP
+// adalah (1) RFC 8414 path-insertion di root host, (2) OIDC
+// path-insertion di root host, (3) OIDC path-appending
+// <issuer>/.well-known/openid-configuration. Di Supabase, (1) dan (2)
+// tidak pernah sampai ke function (gateway menolak tanpa apikey),
+// jadi (3) WAJIB hidup — makanya router melayani dokumen metadata
+// yang sama di /.well-known/openid-configuration. Tanpa itu Claude
+// gagal "Couldn't register with the sign-in service"
+// (mcp_registration_failed) padahal /register sehat. Di custom
+// domain root (mcp.bywan.my.id) issuer tanpa path, probe (1) langsung
+// kena dan masalah ini hilang sama sekali.
+//
 // Env:
 //   SUPABASE_URL        (Edge Function: otomatis; Worker: secret/var)
 //   SUPABASE_ANON_KEY   (Edge Function: otomatis; Worker: secret/var)
@@ -211,6 +224,8 @@ function baseUrl(req: Request, env: Env): string {
     "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-authorization-server/mcp",
     "/.well-known/oauth-authorization-server",
+    "/.well-known/openid-configuration/mcp",
+    "/.well-known/openid-configuration",
     "/authorize", "/token", "/register", "/mcp",
   ]) {
     if (path.endsWith(suffix)) { path = path.slice(0, -suffix.length); break; }
@@ -490,6 +505,11 @@ async function handleAuthorize(req: Request, env: Env): Promise<Response> {
   });
   const back = new URL(redirectUri);
   back.searchParams.set("code", code);
+  // RFC 9207: iss di respons authorize, supaya client bisa memastikan
+  // code datang dari authorization server yang dia harapkan (anti
+  // mix-up antar-issuer). Diiklankan di metadata sebagai
+  // authorization_response_iss_parameter_supported.
+  back.searchParams.set("iss", baseUrl(req, env));
   const state = params.get("state");
   if (state) back.searchParams.set("state", state);
   return new Response(null, { status: 302, headers: { location: back.toString() } });
@@ -650,11 +670,21 @@ function unauthorized(
   req: Request, env: Env, id: unknown, message: string,
 ): Response {
   const base = baseUrl(req, env);
+  // Base root (custom domain / workers.dev): resource-nya <base>/mcp,
+  // jadi URL metadata RFC 9728-nya path-insertion
+  // /.well-known/oauth-protected-resource/mcp. Base ber-path
+  // (Supabase .../talk-mcp): insertion di root host tidak ter-route
+  // ke function, jadi tunjuk path-appending di bawah base — header
+  // ini eksplisit, client yang mengikutinya tetap ketemu.
+  const rootBase = new URL(base).pathname === "/";
+  const metadata = rootBase
+    ? `${base}/.well-known/oauth-protected-resource/mcp`
+    : `${base}/.well-known/oauth-protected-resource`;
   return json(
     { jsonrpc: "2.0", id: id ?? null, error: { code: -32001, message } },
     401,
     { "www-authenticate":
-      `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource", scope="talk"` },
+      `Bearer resource_metadata="${metadata}", scope="talk"` },
   );
 }
 
@@ -718,8 +748,17 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
         bearer_methods_supported: ["header"],
       });
     }
+    // Dokumen yang sama di nama RFC 8414 dan nama OIDC. Nama OIDC
+    // path-appending (<issuer>/.well-known/openid-configuration)
+    // adalah probe ketiga/terakhir MCP untuk issuer ber-path dan
+    // satu-satunya yang sampai ke function Supabase; tanpa alias ini
+    // discovery Claude mati sebelum /register. Ini bukan OIDC penuh
+    // (tidak ada id_token/userinfo) — isinya metadata OAuth yang
+    // memang dicari client MCP: endpoint authorize/token/register.
     if (path.endsWith("/.well-known/oauth-authorization-server") ||
-        path.endsWith("/.well-known/oauth-authorization-server/mcp")) {
+        path.endsWith("/.well-known/oauth-authorization-server/mcp") ||
+        path.endsWith("/.well-known/openid-configuration") ||
+        path.endsWith("/.well-known/openid-configuration/mcp")) {
       const base = baseUrl(req, env);
       return json({
         issuer: base,
@@ -732,6 +771,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none"],
         scopes_supported: ["talk"],
+        authorization_response_iss_parameter_supported: true,
       });
     }
     if (path.endsWith("/authorize")) return await handleAuthorize(req, env);
