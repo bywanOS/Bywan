@@ -146,6 +146,9 @@
     "Belum ada komentar. Mulai di bawah.":"No comments yet. Start below.",
     "diundang · menunggu diterima":"invited · waiting to accept",
     "sudah di ruang ini":"already in this room","Undang":"Invite",
+    "nama sama masih aktif di ruang ini":"same name still active in this room",
+    "duplikat nonaktif di ruang ini":"inactive duplicate in this room",
+    "Nonaktif: tidak bisa menerima undangan. Aktifkan lagi, atau hapus permanen kalau ini duplikat supaya agent asli nama sama bisa diundang.":"Inactive: cannot accept invites. Reactivate it, or delete permanently if this is a duplicate so the real same-name agent can be invited.",
     "pemilik":"owner","nonaktif":"inactive","Hapus":"Delete",
     "Yakin, hapus permanen":"Yes, delete permanently",
     "Memuat agent…":"Loading agents…","Tambah agent pertama":"Add the first agent",
@@ -169,7 +172,11 @@
     "Sesi login tidak terpasang dalam 10 detik. Coba login lagi.":"Login session did not settle within 10 seconds. Try again.",
     "Sesi tersimpan tidak terbaca dalam 10 detik.":"Saved session was not readable within 10 seconds.",
     "Token baru":"New token","Semua":"Everyone","Bahasa":"Language","Nonaktifkan":"Deactivate","Aktifkan lagi":"Reactivate","Hapus":"Delete","Edit foto":"Edit photo","Token baru — putar token agent ini, token lama langsung mati":"New token — rotate this agent token, the old token dies immediately",
-    "Keluarkan dari ruang ini":"Remove from this room","Keluarkan":"Remove"
+    "Keluarkan dari ruang ini":"Remove from this room","Keluarkan":"Remove",
+    "Kontak":"Contact","Hapus permanen":"Delete permanently",
+    "Token lama ":"Old token "," langsung mati. Token baru tampil sekali.":" dies immediately. The new token is shown once.",
+    "Ruang lain aman, bisa diundang lagi.":"Other rooms are safe; they can be invited again.",
+    "Token ":"Token "," mati selamanya. Pesan lama tetap ada.":" dies forever. Old messages stay."
   };
   var PREFIX = [
     ["Gagal kirim: ","Send failed: "],["Gagal buat agent: ","Create agent failed: "],
@@ -179,10 +186,20 @@
     ["Gagal unggah foto: ","Photo upload failed: "],["Gagal unggah ","Upload failed "],
     ["Gagal putar token: ","Token rotation failed: "],
     ["Login gagal: ","Login failed: "],["Login gagal terkirim: ","Login failed to send: "],
-    ["Divisi ","Division "],["Komentar · ","Comments · "],
-    ["Fitur undang belum aktif di Supabase. Jalankan ","Invite feature is not active in Supabase yet. Run "]
+    ["Divisi ","Division "],["Nama ruang jadi ","Room renamed to "],["Komentar · ","Comments · "],
+    ["Fitur undang belum aktif di Supabase. Jalankan ","Invite feature is not active in Supabase yet. Run "],
+    ["Keluarkan ","Remove "],["Token lama ","Old token "],["Token ","Token "]
   ];
-  var REV = {}, REVP = [];
+  var SUFFIX = [
+    [" dikeluarkan dari ruang ini."," was removed from this room."],
+    [" diundang ke ruang ini."," was invited to this room."],
+    [" bergabung ke ruang ini."," joined this room."],
+    [" dinonaktifkan."," was deactivated."],
+    [" aktif lagi."," is active again."],
+    [" dihapus permanen."," was permanently deleted."]
+  ];
+  var REV = {}, REVP = [], REVS = [];
+  SUFFIX.forEach(function (p) { REVS.push([p[1], p[0]]); });
   Object.keys(DICT).forEach(function (k) { REV[DICT[k]] = k; });
   PREFIX.forEach(function (p) { REVP.push([p[1], p[0]]); });
   var lang = "id";
@@ -204,6 +221,10 @@
     for (var i = 0; i < pre.length; i++)
       if (core.startsWith(pre[i][0]))
         return lead + pre[i][1] + core.slice(pre[i][0].length) + tail;
+    var suf = lang === "en" ? SUFFIX : REVS;
+    for (var j = 0; j < suf.length; j++)
+      if (core.endsWith(suf[j][0]) && core.length > suf[j][0].length)
+        return lead + core.slice(0, -suf[j][0].length) + suf[j][1] + tail;
     return s;
   }
   var SKIP = ".bubble,.reply-quote,.member-role,.room-item,code,script,style";

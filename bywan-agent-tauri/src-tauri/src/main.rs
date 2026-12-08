@@ -1506,7 +1506,7 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
         serde_json::to_string(&avatar_host).unwrap_or_else(|_| "\"\"".into()),
         INIT_SCRIPT
     );
-    let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
+    let mut builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .data_directory(profile_dir)
         .initialization_script(init_script)
         .auto_resize()
@@ -1593,6 +1593,18 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
         .on_new_window(move |url, features| {
             handle_new_window(&app_popup, &account_popup, &profile_popup, url, Some(features))
         });
+    // WhatsApp Web menolak UA lama; profil WhatsApp saja UA desktop
+    // Chrome mutakhir (dicek 2026-12-08: stable 158, samakan
+    // APK + Qt). Agent lain UA bawaan WebView2.
+    if account.service == "whatsapp"
+        || account.url.contains("web.whatsapp.com")
+    {
+        builder = builder.user_agent(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
+             AppleWebKit/537.36 (KHTML, like Gecko) \
+             Chrome/158.0.0.0 Safari/537.36",
+        );
+    }
 
     let webview = window
         .add_child(

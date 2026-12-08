@@ -169,6 +169,9 @@ let targetValue = "all";
 let kindValue = "message";
 let agentDivision = "Umum";
 let editingMember = null;
+let contactMemberId = null; // member di popout kontak terbuka
+let prevInviteStatus = {}; // deteksi undangan diterima -> notice tengah
+let localNotices = []; // fallback notice lokal per ruang (SQL belum jalan)
 let editDivision = "Umum";
 // Avatar terdeteksi di Bywan Agent, dikirim app lewat fragment
 // (avatarFor + avatarUrl, atau avatars {Nama: url} di config).
@@ -265,6 +268,68 @@ function setupMsg(t, ok = false) {
   const n = $("setupMsg"); n.textContent = t || ""; n.classList.toggle("ok", ok);
 }
 function roomMsg(t) { $("roomMsg").textContent = t || ""; }
+
+// Notice sistem tengah timeline (ala grup WhatsApp): kejadian ruang
+// tampil sebagai pill kecil di tengah chat, bukan teks di bawah
+// composer. Persisten sebagai baris messages kind='system' sesudah
+// patch-system-notices.sql jalan; sebelum itu insert ditolak
+// constraint kind, jadi fallback catat lokal per ruang
+// (localStorage) supaya tetap di posisi kronologis sesudah reload
+// di perangkat ini. Error beneran tetap lewat roomMsg/settingsMsg.
+function noticeKey() { return "bywan-talk-notices-" + (room ? room.id : ""); }
+function loadLocalNotices() {
+  try { localNotices = JSON.parse(localStorage.getItem(noticeKey())) || []; }
+  catch { localNotices = []; }
+  if (!Array.isArray(localNotices)) localNotices = [];
+}
+function mergeNotices() {
+  const ids = new Set(messages.map((m) => String(m.id)));
+  for (const n of localNotices) {
+    if (!ids.has(String(n.id))) messages.push(normalizeMessage({ ...n }));
+  }
+  messages.sort((a, b) =>
+    String(a.created_at).localeCompare(String(b.created_at)) ||
+    (Number(a.id) || 0) - (Number(b.id) || 0));
+}
+async function systemNotice(body) {
+  if (!room || !body) return;
+  // Cegah dobel (mis. dua perangkat terbuka mendeteksi gabung sama).
+  const recent = messages.slice(-30).some((m) => m.kind === "system" &&
+    m.body === body &&
+    Date.now() - new Date(m.created_at).getTime() < 5 * 60000);
+  if (recent) return;
+  if (PREVIEW) {
+    messages.push(normalizeMessage({
+      id: "notice-" + Date.now(), kind: "system", sender: "Sistem",
+      body, created_at: new Date().toISOString(),
+    }));
+    renderTimeline(true);
+    return;
+  }
+  const me = myMember();
+  const { data, error } = await supabase.from("messages").insert({
+    room_id: room.id, member_id: me ? me.id : null,
+    sender: cfg.displayName || "Mr Wan", kind: "system",
+    division: "Umum", target: "semua", body,
+  }).select().single();
+  if (!error && data) {
+    if (!messages.some((m) => m.id === data.id)) {
+      messages.push(normalizeMessage(data));
+    }
+    renderTimeline(true);
+    return;
+  }
+  const n = {
+    id: "notice-" + Date.now(), kind: "system", sender: "Sistem",
+    body, created_at: new Date().toISOString(),
+  };
+  localNotices.push(n);
+  localNotices = localNotices.slice(-100);
+  try { localStorage.setItem(noticeKey(), JSON.stringify(localNotices)); }
+  catch { /* storage penuh: notice tetap tampil sesi ini */ }
+  messages.push(normalizeMessage({ ...n }));
+  renderTimeline(true);
+}
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -282,6 +347,7 @@ const ACTION_ICONS = {
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
   // Lucide user-minus (set yang sama dengan key-round di atas).
   kick: '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h4"/><path d="M16 11h6"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
 };
 function iconBtn(icon, label, cls) {
   const b = el("button", "action-icon-btn" + (cls ? " " + cls : ""));
@@ -695,7 +761,12 @@ async function loadMembers() {
       .eq("room_id", room.id).order("division").order("name"));
   }
   if (error) { roomMsg("Gagal memuat anggota: " + error.message); return; }
+  const joined = data.filter((m) => m.kind === "agent" &&
+    prevInviteStatus[m.id] === "invited" && m.invite_status === "active");
+  prevInviteStatus = Object.fromEntries(
+    data.map((m) => [m.id, m.invite_status || "active"]));
   members = data;
+  for (const m of joined) systemNotice(m.name + " bergabung ke ruang ini.");
   await syncPendingAvatars();
   renderMembers();
   renderTargets();
@@ -744,6 +815,8 @@ async function loadMessages() {
     .order("id", { ascending: false }).limit(200);
   if (error) { roomMsg("Gagal memuat pesan: " + error.message); return; }
   messages = data.reverse().map(normalizeMessage);
+  loadLocalNotices();
+  mergeNotices();
   renderTimeline(true);
 }
 
@@ -785,25 +858,191 @@ function subscribe() {
 }
 
 
-// Tombol kick per ruang (user-minus) + konfirmasi inline dua
-// langkah, dipakai monitor dan Kelola/Room settings. Strip
-// konfirmasi jadi baris sendiri di bawah kartu, bukan kolom.
-function kickBtn(m, row) {
-  const kick = iconBtn("kick", "Keluarkan dari ruang ini", "danger");
-  kick.onclick = () => {
-    if (row.querySelector(".kick-confirm")) return;
-    const strip = el("div", "kick-confirm");
-    strip.append(el("span", "muted",
-      "Keluarkan " + m.name + " dari ruang ini? Ruang lain aman, bisa diundang lagi."));
-    const sure = el("button", "danger", "Keluarkan");
-    sure.type = "button"; sure.onclick = () => kickMember(m);
-    const cancel = el("button", null, "Batal");
-    cancel.type = "button"; cancel.onclick = () => strip.remove();
-    strip.append(sure, cancel);
-    row.append(strip);
-  };
-  return kick;
+// ---------------------------------------------------------------- member minimalis + kontak
+// Daftar member (Monitor + Kelola) minimalis ala kontak Telegram/WA
+// (Mr Wan 2026-12-08 19:58): avatar, nama, status ringkas, chevron.
+// TANPA ikon aksi di baris — Edit/Token/Nonaktifkan/Kick/Hapus semua
+// pindah ke popout kontak yang terbuka saat baris diklik.
+function memberSub(m) {
+  const presence = presenceOf(m);
+  if (m.kind === "human") return "Pemilik ruang";
+  if (!m.is_active) return "nonaktif · Divisi " + m.division;
+  if (m.invite_status === "invited") return "diundang · menunggu diterima";
+  if (presence !== "offline") return STATUS_LABEL[presence] + " · Divisi " + m.division;
+  return "terakhir " + relTime(m.last_seen_at) + " · Divisi " + m.division;
 }
+function memberRow(m) {
+  const row = el("button", "member member-row" + (m.is_active ? "" : " inactive"));
+  row.type = "button";
+  row.setAttribute("aria-label", m.name);
+  const avatar = avatarFor(m.name, "avatar", m.avatar_url, m.kind);
+  avatar.append(el("span", "dot " + presenceOf(m)));
+  const main = el("div", "member-main");
+  main.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
+  const sub = el("small", "member-meta", memberSub(m));
+  sub.title = sub.textContent;
+  main.append(sub);
+  const chev = el("span", "member-chevron");
+  chev.setAttribute("aria-hidden", "true");
+  chev.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + ACTION_ICONS.chevron + "</svg>";
+  row.append(avatar, main, chev);
+  row.onclick = () => openContact(m);
+  return row;
+}
+
+// Aksi berlabel ikon+teks di popout kontak.
+function contactAction(icon, label, cls) {
+  const b = el("button", "contact-action" + (cls ? " " + cls : ""));
+  b.type = "button";
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + ACTION_ICONS[icon] + "</svg>";
+  b.append(el("span", null, label));
+  return b;
+}
+function contactMsg(t) {
+  const n = $("contactMsg");
+  if (n) n.textContent = t || "";
+}
+// Konfirmasi inline dua langkah di dalam popout (confirm() tidak
+// andal di WebView): strip muncul di bawah daftar aksi.
+function contactConfirm(text, sureLabel, onSure) {
+  const body = $("contactBody");
+  body.querySelector(".contact-confirm")?.remove();
+  const strip = el("div", "contact-confirm");
+  strip.append(el("span", "muted", text));
+  const sure = el("button", "danger", sureLabel);
+  sure.type = "button";
+  sure.onclick = async () => { sure.disabled = true; await onSure(); };
+  const cancel = el("button", null, "Batal");
+  cancel.type = "button"; cancel.onclick = () => strip.remove();
+  strip.append(sure, cancel);
+  body.append(strip);
+  sure.focus();
+}
+async function contactRooms(m) {
+  // Ruang-ruang member ini: baris members bernama sama di ruang
+  // milik pemilik (token agent global, satu nama = satu agent).
+  if (PREVIEW) {
+    return rooms.map((r) => ({
+      name: r.name,
+      status: r.id === room.id ? (m.invite_status || "active") : "active",
+    }));
+  }
+  const { data, error } = await supabase.from("members")
+    .select("room_id,invite_status").eq("name", m.name).eq("kind", m.kind);
+  if (error || !data) return [{ name: room.name, status: m.invite_status || "active" }];
+  const byId = new Map(rooms.map((r) => [r.id, r.name]));
+  const out = data.filter((x) => byId.has(x.room_id))
+    .map((x) => ({ name: byId.get(x.room_id), status: x.invite_status || "active" }));
+  return out.length ? out : [{ name: room.name, status: m.invite_status || "active" }];
+}
+function openContact(m) {
+  contactMemberId = m.id;
+  renderContact(m);
+  const dlg = $("contactDialog");
+  if (!dlg.open) dlg.showModal();
+}
+function closeContact() {
+  contactMemberId = null;
+  const dlg = $("contactDialog");
+  if (dlg.open) dlg.close();
+}
+function renderContact(m) {
+  const body = $("contactBody");
+  body.replaceChildren();
+  const presence = presenceOf(m);
+  const head = el("div", "contact-head");
+  const avatar = avatarFor(m.name, "contact-avatar", m.avatar_url, m.kind);
+  avatar.append(el("span", "dot " + presence));
+  head.append(avatar);
+  head.append(el("b", "contact-name",
+    m.name + (m.kind === "human" ? " · kamu" : "")));
+  head.append(el("small", "contact-div",
+    m.kind === "human" ? "Pemilik ruang" : "Divisi " + m.division));
+  if (m.role && m.kind !== "human") {
+    const r = el("p", "member-role contact-role", m.role);
+    r.title = m.role;
+    head.append(r);
+  }
+  const status = el("small", "contact-status",
+    (!m.is_active ? "nonaktif"
+      : m.invite_status === "invited" ? "diundang · menunggu diterima"
+      : STATUS_LABEL[presence])
+    + " · terakhir " + relTime(m.last_seen_at)
+    + (m.status_note ? " · “" + m.status_note + "”" : ""));
+  head.append(status);
+  if (m.kind === "agent" && !m.is_active) {
+    head.append(el("small", "contact-status",
+      "Nonaktif: tidak bisa menerima undangan. Aktifkan lagi, " +
+      "atau hapus permanen kalau ini duplikat supaya agent asli " +
+      "nama sama bisa diundang."));
+  }
+  body.append(head);
+
+  const roomsBox = el("div", "contact-rooms");
+  roomsBox.append(el("span", "field-label", "Ruang"));
+  const chips = el("div", "chips");
+  chips.append(el("span", "chip", "…"));
+  roomsBox.append(chips);
+  body.append(roomsBox);
+  contactRooms(m).then((list) => {
+    if (contactMemberId !== m.id) return;
+    chips.replaceChildren(...list.map((r) => el("span", "chip",
+      r.name + (r.status === "invited" ? " · diundang"
+        : r.status === "kicked" ? " · dikeluarkan" : ""))));
+  });
+
+  const actions = el("div", "contact-actions");
+  if (m.kind === "human") {
+    const edit = contactAction("pencil", "Edit foto");
+    edit.onclick = () => { closeContact(); openEditAgent(m); };
+    actions.append(edit);
+  } else {
+    const edit = contactAction("pencil", "Edit");
+    edit.onclick = () => { closeContact(); openEditAgent(m); };
+    const rotate = contactAction("key", "Token baru");
+    rotate.title = "Token baru — putar token agent ini, token lama langsung mati";
+    if (PREVIEW) rotate.disabled = true;
+    rotate.onclick = () => contactConfirm(
+      "Token lama " + m.name + " langsung mati. Token baru tampil sekali.",
+      "Token baru", async () => {
+        const ok = await rotateToken(m);
+        if (ok) closeContact();
+      });
+    const toggle = contactAction("power",
+      m.is_active ? "Nonaktifkan" : "Aktifkan lagi");
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      const ok = await setAgentActive(m, !m.is_active, contactMsg);
+      if (!ok) toggle.disabled = false;
+      // Sukses: refreshAfterManage menggambar ulang popout ini.
+    };
+    const kick = contactAction("kick", "Keluarkan dari ruang ini", "danger");
+    kick.onclick = () => contactConfirm(
+      "Keluarkan " + m.name + " dari ruang ini? Ruang lain aman, bisa diundang lagi.",
+      "Keluarkan", async () => {
+        if (await kickMember(m, contactMsg)) closeContact();
+      });
+    const del = contactAction("trash", "Hapus permanen", "danger");
+    del.onclick = () => contactConfirm(
+      "Token " + m.name + " mati selamanya. Pesan lama tetap ada.",
+      "Yakin, hapus permanen", async () => {
+        if (await deleteAgent(m, contactMsg)) closeContact();
+      });
+    actions.append(edit, rotate, toggle, kick, del);
+  }
+  body.append(actions);
+  const msg = el("p", "msg");
+  msg.id = "contactMsg"; msg.setAttribute("role", "alert");
+  body.append(msg);
+}
+// Tutup popout kontak: tombol X (form method=dialog), Esc bawaan
+// dialog, klik backdrop. Back Android = Esc di WebView dialog.
+$("contactDialog").addEventListener("click", (e) => {
+  if (e.target === $("contactDialog")) closeContact();
+});
+$("contactDialog").addEventListener("close", () => { contactMemberId = null; });
 
 // ---------------------------------------------------------------- monitor
 function renderMembers() {
@@ -820,50 +1059,7 @@ function renderMembers() {
       lastDivision = m.division;
       wrap.append(el("div", "division-label", "Divisi " + m.division));
     }
-    const presence = presenceOf(m);
-    const row = el("div", "member");
-    const avatar = avatarFor(m.name, "avatar", m.avatar_url, m.kind);
-    avatar.append(el("span", "dot " + presence));
-    const main = el("div", "member-main");
-    const head = el("div", "member-head");
-    head.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
-    if (m.invite_status === "invited") {
-      head.append(el("span", "status-pill waiting", "diundang · menunggu diterima"));
-    } else {
-      head.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
-    }
-    main.append(head);
-    const meta = el("small", "member-meta",
-      "terakhir " + relTime(m.last_seen_at)
-      + (m.status_note ? " · “" + m.status_note + "”" : ""));
-    meta.title = meta.textContent;
-    main.append(meta);
-    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
-    row.append(avatar, main);
-    if (m.kind !== "agent") {
-      // Baris aksi kosong: tinggi kartu pemilik sama dengan agent.
-      row.append(el("div", "member-actions"));
-    }
-    if (m.kind === "agent") {
-      const actions = el("div", "member-actions");
-      const edit = iconBtn("pencil", "Edit");
-      edit.onclick = () => openEditAgent(m);
-      actions.append(edit);
-      const rotate = iconBtn("key",
-        "Token baru — putar token agent ini, token lama langsung mati");
-      rotate.onclick = () => rotateToken(m);
-      if (PREVIEW) { rotate.disabled = true; }
-      const off = iconBtn("power", "Nonaktifkan");
-      off.onclick = async () => {
-        const { error } = await supabase.from("members")
-          .update({ is_active: false }).eq("id", m.id);
-        if (error) roomMsg(error.message); else loadMembers();
-      };
-      if (PREVIEW) off.disabled = true;
-      actions.append(rotate, off, kickBtn(m, row));
-      row.append(actions);
-    }
-    wrap.append(row);
+    wrap.append(memberRow(m));
   }
 }
 
@@ -1002,105 +1198,80 @@ function renderManageList() {
   const sorted = members.filter((m) => m.invite_status !== "kicked").sort((a, b) =>
     (b.is_active - a.is_active) ||
     a.division.localeCompare(b.division) || a.name.localeCompare(b.name));
-  for (const m of sorted) {
-    const row = el("div", "manage-row" + (m.is_active ? "" : " inactive"));
-    row.append(avatarFor(m.name, "manage-avatar", m.avatar_url, m.kind));
-    const main = el("div", "manage-main");
-    const title = el("b", null, m.name);
-    if (m.kind === "human") title.append(el("span", "badge", "pemilik"));
-    if (!m.is_active) title.append(el("span", "badge off", "nonaktif"));
-    main.append(title);
-    main.append(el("small", null,
-      "Divisi " + m.division + " · " + STATUS_LABEL[presenceOf(m)] +
-      " · terakhir " + relTime(m.last_seen_at)));
-    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
-    row.append(main);
-    if (m.kind === "human") {
-      // Pemilik juga harus bisa pasang foto profilnya sendiri;
-      // dialog edit untuk human hanya menampilkan bagian foto
-      // (nama/divisi/peran human tidak diubah lewat talk_update_agent).
-      const actions = el("div", "manage-actions");
-      const edit = iconBtn("pencil", "Edit foto");
-      edit.onclick = () => openEditAgent(m);
-      actions.append(edit);
-      row.append(actions);
-    }
-    if (m.kind === "agent") {
-      const actions = el("div", "manage-actions");
-      const edit = iconBtn("pencil", "Edit");
-      edit.onclick = () => openEditAgent(m);
-      const toggle = iconBtn("power",
-        m.is_active ? "Nonaktifkan" : "Aktifkan lagi");
-      toggle.onclick = () => setAgentActive(m, !m.is_active);
-      const del = iconBtn("trash", "Hapus", "danger");
-      del.onclick = () => {
-        // Konfirmasi inline dua langkah (confirm() tidak andal di WebView).
-        actions.replaceChildren();
-        const sure = el("button", "danger", "Yakin, hapus permanen");
-        sure.type = "button"; sure.onclick = () => deleteAgent(m);
-        const cancel = el("button", null, "Batal");
-        cancel.type = "button"; cancel.onclick = renderManageList;
-        actions.append(
-          el("span", "muted", "Token " + m.name + " mati selamanya. Pesan lama tetap ada."),
-          sure, cancel);
-      };
-      actions.append(edit, toggle, kickBtn(m, row), del);
-      row.append(actions);
-    }
-    wrap.append(row);
-  }
+  for (const m of sorted) wrap.append(memberRow(m));
 }
 
 async function refreshAfterManage() {
   if (PREVIEW) {
     renderMembers(); renderTargets(); renderRoomMeta();
     renderManageList(); renderTimeline();
-    return;
+  } else {
+    await loadMembers();
+    renderManageList();
+    renderTimeline();
   }
-  await loadMembers();
-  renderManageList();
-  renderTimeline();
+  // Popout kontak terbuka: gambar ulang dari data segar (status
+  // Nonaktifkan/Aktifkan langsung benar), atau tutup bila member
+  // sudah tidak ada (hapus/kick).
+  if (contactMemberId) {
+    const m = members.find((x) => x.id === contactMemberId);
+    if (m && m.invite_status !== "kicked") renderContact(m);
+    else closeContact();
+  }
 }
 
-async function setAgentActive(m, active) {
-  settingsMsg("");
-  if (PREVIEW) { m.is_active = active; if (!active) m.status = "offline"; await refreshAfterManage(); return; }
+async function setAgentActive(m, active, onMsg) {
+  const say = onMsg || settingsMsg;
+  say("");
+  if (PREVIEW) {
+    m.is_active = active; if (!active) m.status = "offline";
+    systemNotice(m.name + (active ? " aktif lagi." : " dinonaktifkan."));
+    await refreshAfterManage(); return true;
+  }
   const { error } = await supabase.rpc("talk_set_agent_active", {
     p_member_id: m.id, p_active: active,
   });
-  if (error) { settingsMsg(mgmtError(error)); return; }
-  settingsMsg(m.name + (active ? " aktif lagi." : " dinonaktifkan, tokennya ditolak sampai diaktifkan lagi."), true);
+  if (error) { say(mgmtError(error)); return false; }
+  systemNotice(m.name + (active ? " aktif lagi." : " dinonaktifkan."));
   await refreshAfterManage();
+  return true;
 }
 
-async function kickMember(m) {
+async function kickMember(m, onMsg) {
+  const say = onMsg || roomMsg;
   // Kick per ruang: agent keluar dari ruang aktif saja, token dan
   // ruang lain tidak terpengaruh. Bisa diundang lagi manual.
   if (PREVIEW) {
     m.invite_status = "kicked";
+    systemNotice(m.name + " dikeluarkan dari ruang ini.");
     renderMembers(); renderTargets(); renderRoomMeta();
     if ($("settingsDialog").open) renderManageList();
-    return;
+    return true;
   }
   const { error } = await supabase.rpc("talk_kick_member", {
     p_room_id: room.id, p_member_id: m.id,
   });
-  if (error) { roomMsg(mgmtError(error)); return; }
-  roomMsg(m.name + " dikeluarkan dari ruang ini.");
+  if (error) { say(mgmtError(error)); return false; }
+  say("");
+  systemNotice(m.name + " dikeluarkan dari ruang ini.");
   await loadMembers();
   if ($("settingsDialog").open) renderManageList();
+  return true;
 }
 
-async function deleteAgent(m) {
-  settingsMsg("");
+async function deleteAgent(m, onMsg) {
+  const say = onMsg || settingsMsg;
+  say("");
   if (PREVIEW) {
     members = members.filter((x) => x.id !== m.id);
-    await refreshAfterManage(); return;
+    systemNotice(m.name + " dihapus permanen.");
+    await refreshAfterManage(); return true;
   }
   const { error } = await supabase.rpc("talk_delete_agent", { p_member_id: m.id });
-  if (error) { settingsMsg(mgmtError(error)); return; }
-  settingsMsg(m.name + " dihapus permanen.", true);
+  if (error) { say(mgmtError(error)); return false; }
+  systemNotice(m.name + " dihapus permanen.");
   await refreshAfterManage();
+  return true;
 }
 
 function openSettings() {
@@ -1137,7 +1308,8 @@ $("saveRoomNameBtn").onclick = async () => {
     $("roomTitle").textContent = room.name;
     $("connState").textContent = "realtime aktif · " + room.name;
     renderRoomList();
-    settingsMsg("Nama ruang jadi “" + room.name + "”.", true);
+    settingsMsg("");
+    systemNotice("Nama ruang jadi “" + room.name + "”.");
   } catch (err) {
     settingsMsg(mgmtError(err));
   } finally { btn.disabled = false; }
@@ -1187,6 +1359,7 @@ function openEditAgent(m) {
   renderEditDivisionChips();
   renderEditAvatarPreview();
   if ($("settingsDialog").open) $("settingsDialog").close();
+  closeContact();
   $("editAgentDialog").showModal();
   $("editAgentName").focus();
 }
@@ -1310,18 +1483,39 @@ async function openInviteDialog() {
       row.append(el("span", "status-pill online", "sudah di ruang ini"));
     } else if (a.room_status === "invited") {
       row.append(el("span", "status-pill waiting", "diundang · menunggu diterima"));
+    } else if (a.room_status === "duplicate_active") {
+      // Nama sama token beda masih aktif di ruang ini: jangan timpa.
+      row.append(el("span", "status-pill offline",
+        "nama sama masih aktif di ruang ini"));
     } else {
+      // duplicate_inactive: baris nama sama nonaktif (token beda)
+      // diganti agent asli ini oleh RPC saat diundang.
+      const dup = a.room_status === "duplicate_inactive";
+      if (dup) {
+        row.append(el("span", "status-pill waiting",
+          "duplikat nonaktif di ruang ini"));
+      }
       const btn = el("button", "primary small", "Undang");
       btn.type = "button";
       btn.onclick = async () => {
         btn.disabled = true; btn.textContent = "Mengundang…";
-        const { error: invErr } = await supabase.rpc("talk_invite_agent",
-          { p_room_id: room.id, p_name: a.name });
+        const { data: inv, error: invErr } = await supabase.rpc(
+          "talk_invite_agent", { p_room_id: room.id, p_name: a.name });
         if (invErr) {
           $("inviteMsg").textContent = "Gagal undang: " + invErr.message;
           btn.disabled = false; btn.textContent = "Undang";
           return;
         }
+        if (inv && inv.already) {
+          // RPC lama/duplikat: jangan klaim terundang kalau tidak.
+          $("inviteMsg").textContent = a.name +
+            " belum terundang: ada baris nama sama di ruang ini. " +
+            "Hapus permanen duplikat nonaktifnya dari kontak member, " +
+            "lalu undang lagi.";
+          btn.disabled = false; btn.textContent = "Undang";
+          return;
+        }
+        systemNotice(a.name + " diundang ke ruang ini.");
         await loadMembers();
         openInviteDialogRefresh();
       };
@@ -1395,10 +1589,11 @@ $("addAgentBtn").onclick = async () => {
 
 async function rotateToken(m) {
   const { data, error } = await supabase.rpc("talk_rotate_token", { p_member_id: m.id });
-  if (error) { roomMsg("Gagal putar token: " + error.message); return; }
+  if (error) { contactMsg("Gagal putar token: " + error.message); return false; }
   $("agentFormWrap").hidden = true;
   showToken(data[0].member_name, data[0].token);
   $("agentDialog").showModal();
+  return true;
 }
 
 function showToken(name, token) {
@@ -1534,6 +1729,13 @@ function renderTimeline(scrollBottom = false) {
     if (day !== lastDay) {
       lastDay = day; lastSender = null;
       wrap.append(el("div", "date-divider", day));
+    }
+    if (m.kind === "system") {
+      lastSender = null;
+      const pill = el("div", "system-notice");
+      pill.append(el("span", null, m.body));
+      wrap.append(pill);
+      continue;
     }
     const mine = m.sender_name === cfg.displayName;
     const compact = m.sender_name === lastSender;
@@ -2012,6 +2214,8 @@ function startPreview(mode) {
     { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "agent", body: "Skill carousel versi baru sudah naik.", card: { kind: "skill", title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
     { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "human", body: "Gas, yang penting jelas dan satset.", reply_to: 3, created_at: iso(4) },
     { id: 6, sender_name: "ALLFAA", target_type: "all", kind: "agent", body: "Komentar di thread contoh.", reply_to: 1, thread_id: 1, created_at: iso(3) },
+    { id: 7, sender: "Sistem", kind: "system", body: "GPT Wan diundang ke ruang ini.", created_at: iso(2) },
+    { id: 8, sender: "Sistem", kind: "system", body: "ALLFAA dikeluarkan dari ruang ini.", created_at: iso(1) },
   ];
   if (mode === "empty") members = members.slice(0, 1);
   showView("room");

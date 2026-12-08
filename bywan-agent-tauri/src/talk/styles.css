@@ -84,6 +84,7 @@ h2{font-size:15px;margin:0}
 .muted,.hint{color:var(--muted);font-size:14px;line-height:1.6}
 .hint{font-size:13px}
 .msg{min-height:20px;font-size:14px;color:var(--err);margin:10px 0 0;line-height:1.5}
+.msg:empty{display:none} /* kosong = tidak makan tempat (strip kosong composer 2026-12-08) */
 .msg.ok{color:var(--ok)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .row>*{flex:1}.row>button{flex:0 0 auto}
@@ -183,6 +184,10 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
   letter-spacing:.08em;text-transform:uppercase;margin:16px 0 8px;
   border:1px solid var(--line);border-radius:var(--radius-chip);padding:4px 14px;
   background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.system-notice{align-self:center;margin:14px 0 2px;max-width:88%;text-align:center}
+.system-notice span{display:inline-block;background:color-mix(in srgb,var(--surface) 72%,transparent);
+  color:var(--muted);border:1px solid var(--line);border-radius:var(--radius-chip);
+  padding:5px 14px;font-size:12.5px;font-weight:600;line-height:1.45;word-break:break-word}
 .msg-row{display:flex;gap:10px;max-width:780px;width:100%;margin-top:14px}
 .msg-row.compact{margin-top:3px}
 .msg-row.mine{align-self:flex-end;flex-direction:row-reverse}
@@ -565,7 +570,10 @@ img.brand-chatgpt{filter:invert(1)}
   grid-template-areas:"avatar main" "actions actions";
   column-gap:10px;row-gap:8px;align-items:start;flex-wrap:initial}
 .member>.avatar,.manage-row>.manage-avatar{grid-area:avatar}
-.member-main,.manage-main{grid-area:main;min-width:0;min-height:76px}
+.member-main,.manage-main{grid-area:main;min-width:0;min-height:72px;
+  display:flex;flex-direction:column}
+.member-main .member-role,.manage-main .member-role{margin-top:auto}
+.member-actions:empty,.manage-actions:empty{display:none}
 .invite-row .member-main{min-height:0}
 .member-actions,.manage-actions{grid-area:actions;display:flex;
   flex-direction:row;flex-wrap:nowrap;justify-content:flex-end;
@@ -586,7 +594,7 @@ img.brand-chatgpt{filter:invert(1)}
 @media (min-width:721px){
   .manage-row{grid-template-columns:auto minmax(0,1fr) auto;
     grid-template-areas:"avatar main actions"}
-  .manage-row .manage-actions{justify-content:flex-end}
+  .manage-row .manage-actions{justify-content:flex-end;align-self:center}
   .invite-row{grid-template-columns:auto minmax(0,1fr) auto;
     grid-template-areas:"avatar main actions"}
 }
@@ -600,3 +608,65 @@ img.brand-chatgpt{filter:invert(1)}
 html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
 .room-avatar,.user-avatar{color:var(--accent-ink,var(--accent))}
 :focus-visible{outline-color:var(--accent-ink,var(--accent))}
+
+/* Member minimalis + popout kontak (Mr Wan 2026-12-08 19:58):
+   baris daftar cuma avatar|nama+status|chevron, satu tinggi rata
+   semua member; ikon aksi pindah ke popout kontak berlabel.
+   Sempit: sheet bawah; tablet/desktop: panel tengah (dialog). */
+.member-row{display:flex;align-items:center;gap:10px;width:100%;
+  text-align:left;cursor:pointer;color:var(--text);font:inherit;
+  grid-template-areas:none}
+.member-row:hover{border-color:var(--muted)}
+.member-row.inactive{opacity:.62}
+.member-row .member-main{min-height:0;flex:1}
+.member-chevron{flex:0 0 auto;display:grid;place-items:center;
+  width:28px;height:28px;color:var(--muted)}
+.member-chevron svg{width:20px;height:20px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.manage-list .member-row{padding:11px 12px}
+.contact-sheet{width:min(440px,calc(100vw - 32px));max-height:88dvh;overflow-y:auto}
+.contact-head{display:flex;flex-direction:column;align-items:center;
+  text-align:center;gap:4px;padding:6px 0 2px}
+.contact-avatar{width:84px;height:84px;border-radius:var(--radius-chip);
+  flex:0 0 auto;color:#fff;display:grid;place-items:center;
+  font-weight:800;font-size:32px;position:relative;overflow:hidden}
+.contact-avatar img{width:100%;height:100%;object-fit:cover;display:block;
+  border-radius:inherit}
+.contact-avatar .dot{width:16px;height:16px}
+.contact-avatar.brand-avatar img.brand-img{object-fit:contain;padding:14%;box-sizing:border-box}
+.contact-avatar img.brand-muse,.contact-avatar img.brand-grok,
+.contact-avatar img.brand-perplexity,.contact-avatar img.brand-whatsapp{
+  object-fit:cover;padding:0}
+.contact-avatar.user-avatar svg{width:58%;height:58%}
+.contact-name{font-size:19px;line-height:1.3}
+.contact-div{color:var(--muted);font-size:13px;font-weight:700}
+.contact-role{color:var(--muted);font-size:13.5px;line-height:1.55;
+  margin:4px 0 0;max-width:100%}
+.contact-status{color:var(--muted);font-size:12.5px;margin-top:4px}
+.contact-rooms{margin-top:10px}
+.contact-rooms .field-label{margin:10px 0 6px}
+.contact-rooms .chips{gap:6px}
+.contact-actions{display:grid;gap:8px;margin-top:16px}
+.contact-action{display:flex;align-items:center;gap:12px;width:100%;
+  min-height:48px;padding:10px 14px;text-align:left;font:inherit;
+  font-size:15px;font-weight:600;color:var(--text);cursor:pointer;
+  background:color-mix(in srgb,var(--surface) 45%,transparent);
+  border:1px solid var(--line);border-radius:var(--radius-btn)}
+.contact-action:hover{border-color:var(--muted)}
+.contact-action svg{width:20px;height:20px;flex:0 0 auto;fill:none;
+  stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.contact-action.danger{color:var(--err)}
+.contact-action.danger:hover{border-color:var(--err)}
+.contact-confirm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.contact-confirm .muted{flex:1 1 100%;font-size:13px}
+.contact-confirm button{background:none;border:1px solid var(--line);
+  color:var(--muted);border-radius:var(--radius-chip);min-height:36px;
+  padding:4px 14px;font-size:13px;font-weight:700;cursor:pointer}
+.contact-confirm button:hover{color:var(--text)}
+.contact-confirm button.danger{color:var(--err);border-color:var(--err)}
+@media (max-width:720px){
+  .contact-sheet{width:100vw;max-width:100vw;margin:auto 0 0;
+    border-radius:var(--radius) var(--radius) 0 0;max-height:92dvh}
+  html[data-style="bywan"] .contact-sheet{border-radius:0}
+}

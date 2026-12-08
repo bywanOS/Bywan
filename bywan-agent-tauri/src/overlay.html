@@ -202,6 +202,16 @@
     <p class="update-notes" id="update-notes" hidden></p>
   </section>
 
+
+  <section aria-labelledby="guide-head">
+    <h3 class="section-head" id="guide-head"><span data-icon="book"></span>Panduan</h3>
+    <div class="setting-row">
+      <span class="row-icon" data-icon="book" aria-hidden="true"></span>
+      <span class="setting-row-text">Cara pakai Bywan Agent</span>
+      <button type="button" id="btn-open-guide" class="ghost">Buka Panduan</button>
+    </div>
+  </section>
+
   <section aria-labelledby="about-head">
     <h3 class="section-head" id="about-head"><span data-icon="info"></span>Tentang</h3>
     <dl class="settings-rows">
@@ -211,6 +221,25 @@
     </dl>
     <p class="note">Login Google bisa ditolak. Pakai email/kode.</p>
   </section>
+</section>
+
+
+<section class="settings guide" id="guide" role="dialog" aria-label="Panduan" hidden>
+  <div class="settings-head">
+    <button type="button" id="btn-guide-back" class="icon-close-btn"
+      aria-label="Kembali ke Pengaturan" title="Kembali"><span data-icon="back"></span></button>
+    <span class="head-tile" aria-hidden="true"><span data-icon="book"></span></span>
+    <div class="settings-head-text"><h2>Panduan</h2></div>
+  </div>
+  <div class="guide-list">
+    <div class="guide-row"><span class="row-icon" data-icon="pencil" aria-hidden="true"></span><div><b>Menu agent</b><p>Tahan klik atau klik kanan baris agent: Edit / Hapus.</p></div></div>
+    <div class="guide-row"><span class="row-icon" data-icon="grip" aria-hidden="true"></span><div><b>Urutan agent</b><p>Tahan baris lalu seret naik/turun. Urutan tersimpan.</p></div></div>
+    <div class="guide-row"><span class="row-icon" data-icon="plus" aria-hidden="true"></span><div><b>Tambah / hapus agent</b><p>Tombol + buat agent baru. Bawaan dihapus = disembunyikan, sesi aman, balik lewat +. Kustom dihapus permanen.</p></div></div>
+    <div class="guide-row"><span class="row-icon" data-icon="download" aria-hidden="true"></span><div><b>Unduhan</b><p>File tersimpan di folder Downloads. Progres muncul sebagai pop-out.</p></div></div>
+    <div class="guide-row"><span class="row-icon" data-icon="users" aria-hidden="true"></span><div><b>Bywan Talk</b><p>Klik member = kontak: edit, token, nonaktifkan, keluarkan dari satu ruang. Undang pakai token lama.</p></div></div>
+    <div class="guide-row"><span class="row-icon" data-icon="palette" aria-hidden="true"></span><div><b>Tema</b><p>Gaya + warna di Pengaturan. Talk mengikuti.</p></div></div>
+    <div class="guide-row"><span class="row-icon" data-icon="circleArrowUp" aria-hidden="true"></span><div><b>Update</b><p>Pengaturan > Update > Periksa.</p></div></div>
+  </div>
 </section>
 
 <script src="bridge.js"></script>

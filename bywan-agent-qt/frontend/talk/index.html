@@ -311,6 +311,18 @@
   <p id="settingsMsg" class="msg" role="alert"></p>
 </dialog>
 
+<!-- Popout kontak member (ala profil kontak Telegram/WA): daftar
+     member minimalis, semua aksi ikon+label ada di sini. -->
+<dialog id="contactDialog" class="sheet contact-sheet">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Kontak</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <div id="contactBody"></div>
+</dialog>
+
 <!-- Dialog edit agent -->
 <dialog id="editAgentDialog" class="sheet">
   <form method="dialog" class="sheet-close-row">

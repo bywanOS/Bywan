@@ -37,6 +37,9 @@ const els = {
   deleteYesBtn: document.getElementById('btn-custom-delete-yes'),
   deleteNoBtn: document.getElementById('btn-custom-delete-no'),
   settings: document.getElementById('settings'),
+  guide: document.getElementById('guide'),
+  openGuideBtn: document.getElementById('btn-open-guide'),
+  guideBackBtn: document.getElementById('btn-guide-back'),
   settingsClose: document.getElementById('btn-settings-close'),
   backBtn: document.getElementById('btn-back'),
   forwardBtn: document.getElementById('btn-forward'),
@@ -206,7 +209,19 @@ document.querySelectorAll('.lang-btn').forEach((b) => {
   });
 });
 
+// Panduan: sub-halaman Pengaturan, kembali ke Pengaturan.
+function showGuide(open) {
+  if (!els.guide) return;
+  els.guide.hidden = !open;
+  els.settings.hidden = open;
+  if (open) els.guideBackBtn.focus();
+  else if (els.openGuideBtn) els.openGuideBtn.focus();
+}
+if (els.openGuideBtn) els.openGuideBtn.addEventListener('click', () => showGuide(true));
+if (els.guideBackBtn) els.guideBackBtn.addEventListener('click', () => showGuide(false));
+
 function showKind(next) {
+  if (els.guide) els.guide.hidden = true;
   kind = next === 'settings' ? 'settings' : 'agents';
   els.dialog.hidden = kind !== 'agents';
   els.settings.hidden = kind !== 'settings';

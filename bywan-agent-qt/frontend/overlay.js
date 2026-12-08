@@ -2,8 +2,9 @@
 
 // Jendela overlay: daftar agent dan Pengaturan melayang di atas halaman.
 // Halaman agent di jendela utama tidak digeser dan tidak dipersempit.
-// Tombol + di daftar membuka form tambah agent; semua agent punya
-// tombol Edit: custom bisa ganti nama/URL atau dihapus, bawaan bisa
+// Tombol + di daftar membuka form tambah agent. Edit/Hapus dari
+// menu tahan-klik/klik kanan baris (pensil baris dihapus 19:55,
+// dobel): custom bisa ganti nama/URL atau dihapus, bawaan bisa
 // diganti namanya (URL terkunci, sesi tidak berubah).
 
 const els = {
@@ -37,6 +38,9 @@ const els = {
   deleteYesBtn: document.getElementById('btn-custom-delete-yes'),
   deleteNoBtn: document.getElementById('btn-custom-delete-no'),
   settings: document.getElementById('settings'),
+  guide: document.getElementById('guide'),
+  openGuideBtn: document.getElementById('btn-open-guide'),
+  guideBackBtn: document.getElementById('btn-guide-back'),
   settingsClose: document.getElementById('btn-settings-close'),
   backBtn: document.getElementById('btn-back'),
   forwardBtn: document.getElementById('btn-forward'),
@@ -102,6 +106,20 @@ const I18N = {
   'Nama agent':'Agent name','Contoh: Muse kedua':'Example: Second Muse',
   'Keterangan (opsional)':'Note (optional)','Kosongkan kalau tidak perlu':'Leave empty if not needed',
   'Hapus':'Remove','Manual':'Manual','Otomatis':'Automatic',
+  'Edit':'Edit','Agent bawaan':'Built-in agents','Tambah lagi':'Add back',
+  'Panduan':'Guide','Buka Panduan':'Open guide','Cara pakai Bywan Agent':'How to use Bywan Agent',
+  'Kembali ke Pengaturan':'Back to Settings','Menu agent':'Agent menu',
+  'Tahan klik atau klik kanan baris agent: Edit / Hapus.':'Hold-click or right-click an agent row: Edit / Delete.',
+  'Urutan agent':'Agent order',
+  'Tahan baris lalu seret naik/turun. Urutan tersimpan.':'Hold a row and drag it up/down. The order is saved.',
+  'Tambah / hapus agent':'Add / remove agents',
+  'Tombol + buat agent baru. Bawaan dihapus = disembunyikan, sesi aman, balik lewat +. Kustom dihapus permanen.':'The + button adds an agent. Removing a built-in hides it, session safe, bring it back via +. Custom agents are deleted permanently.',
+  'Unduhan':'Downloads',
+  'File tersimpan di folder Downloads. Progres muncul sebagai pop-out.':'Files save to the Downloads folder. Progress shows as a pop-out.',
+  'Klik member = kontak: edit, token, nonaktifkan, keluarkan dari satu ruang. Undang pakai token lama.':'Click a member for their contact: edit, token, deactivate, remove from one room. Invites reuse the old token.',
+  'Tema':'Theme','Gaya + warna di Pengaturan. Talk mengikuti.':'Style + color in Settings. Talk follows.',
+  'Pengaturan > Update > Periksa.':'Settings > Update > Check.',
+  'Sembunyikan':'Hide','Minimal satu agent harus tetap di daftar.':'At least one agent must stay in the list.',
   'Sesi login tidak berubah.':'Login session stays the same.',
   'Sesi login terpisah per agent.':'Separate login session per agent.',
   'Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.':'Log in once in its new tab. Sessions never mix between agents.',
@@ -206,7 +224,19 @@ document.querySelectorAll('.lang-btn').forEach((b) => {
   });
 });
 
+// Panduan: sub-halaman Pengaturan, kembali ke Pengaturan.
+function showGuide(open) {
+  if (!els.guide) return;
+  els.guide.hidden = !open;
+  els.settings.hidden = open;
+  if (open) els.guideBackBtn.focus();
+  else if (els.openGuideBtn) els.openGuideBtn.focus();
+}
+if (els.openGuideBtn) els.openGuideBtn.addEventListener('click', () => showGuide(true));
+if (els.guideBackBtn) els.guideBackBtn.addEventListener('click', () => showGuide(false));
+
 function showKind(next) {
+  if (els.guide) els.guide.hidden = true;
   kind = next === 'settings' ? 'settings' : 'agents';
   els.dialog.hidden = kind !== 'agents';
   els.settings.hidden = kind !== 'settings';
@@ -220,6 +250,155 @@ function showKind(next) {
   } else {
     els.settingsClose.focus();
   }
+}
+
+// Menu tahan-klik / klik kanan baris agent (paritas APK):
+// Edit + Hapus. Bawaan = sembunyikan (sesi aman, balik lewat +),
+// kustom = form edit dengan konfirmasi hapus beneran yang sudah ada.
+let rowMenu = null;
+function closeRowMenu() {
+  if (rowMenu) { rowMenu.remove(); rowMenu = null; }
+}
+document.addEventListener('pointerdown', (e) => {
+  if (rowMenu && !rowMenu.contains(e.target)) closeRowMenu();
+}, true);
+function openRowMenu(account, li) {
+  closeRowMenu();
+  const menu = document.createElement('div');
+  menu.className = 'agent-menu';
+  menu.setAttribute('role', 'menu');
+  const edit = document.createElement('button');
+  edit.type = 'button'; edit.className = 'agent-menu-item';
+  edit.innerHTML = window.bywanIcon('pencil') + '<span>Edit</span>';
+  edit.addEventListener('click', () => { closeRowMenu(); openForm(account); });
+  const del = document.createElement('button');
+  del.type = 'button'; del.className = 'agent-menu-item danger';
+  del.innerHTML = window.bywanIcon('trash') + '<span>Hapus</span>';
+  const lastOne = currentState && currentState.accounts.length <= 1;
+  if (lastOne) {
+    del.disabled = true;
+    del.title = 'Minimal satu agent harus tetap di daftar.';
+  }
+  del.addEventListener('click', () => {
+    if (account.custom) {
+      closeRowMenu();
+      openForm(account);
+      els.deleteConfirm.hidden = false;
+      els.deleteNoBtn.focus();
+      return;
+    }
+    menu.replaceChildren();
+    const text = document.createElement('p');
+    text.className = 'agent-menu-text';
+    text.textContent = 'Sembunyikan ' + account.name
+      + '? Sesi login aman, bisa ditambah lagi lewat tombol +.';
+    const yes = document.createElement('button');
+    yes.type = 'button'; yes.className = 'agent-menu-item danger';
+    yes.innerHTML = window.bywanIcon('trash') + '<span>Sembunyikan</span>';
+    yes.addEventListener('click', async () => {
+      closeRowMenu();
+      await window.bywanAgent.hideBuiltinAccount(account.id);
+    });
+    const no = document.createElement('button');
+    no.type = 'button'; no.className = 'agent-menu-item';
+    no.innerHTML = window.bywanIcon('close') + '<span>Batal</span>';
+    no.addEventListener('click', closeRowMenu);
+    menu.append(text, yes, no);
+    applyUiLang();
+  });
+  menu.append(edit, del);
+  li.append(menu);
+  rowMenu = menu;
+  applyUiLang();
+  edit.focus();
+}
+
+// Tahan klik (450ms) lalu lepas = menu; tahan lalu seret = urutkan
+// (baris terangkat, yang lain bergeser, lepas tersimpan). Geser
+// sebelum tahan terpicu = bukan gestur, klik biasa tetap jalan.
+// Klik kanan = menu yang sama.
+function attachRowGestures(li, account) {
+  li.dataset.accountId = account.id;
+  let timer = null, armed = false, dragging = false;
+  let startX = 0, startY = 0, suppressClick = false;
+  li.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openRowMenu(account, li);
+  });
+  li.addEventListener('click', (e) => {
+    if (suppressClick) {
+      suppressClick = false;
+      e.preventDefault(); e.stopPropagation();
+    }
+  }, true);
+  li.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.agent-menu')) return;
+    startX = e.clientX; startY = e.clientY;
+    armed = false; dragging = false;
+    timer = setTimeout(() => {
+      armed = true;
+      li.classList.add('longpress');
+    }, 450);
+  });
+  li.addEventListener('pointermove', (e) => {
+    if (!timer && !armed) return;
+    const dy = e.clientY - startY;
+    if (!armed) {
+      if (Math.abs(dy) > 6 || Math.abs(e.clientX - startX) > 6) {
+        clearTimeout(timer); timer = null;
+      }
+      return;
+    }
+    if (!dragging && Math.abs(dy) > 6) {
+      dragging = true;
+      li.classList.add('dragging');
+      li.setPointerCapture(e.pointerId);
+    }
+    if (dragging) {
+      li.style.transform = 'translateY(' + dy + 'px)';
+      const rows = [...els.agentList.querySelectorAll('.agent-row')];
+      for (const row of rows) {
+        if (row === li) continue;
+        const r = row.getBoundingClientRect();
+        const mid = r.top + r.height / 2;
+        if (e.clientY < mid && row === li.nextElementSibling) {
+          els.agentList.insertBefore(li, row);
+          startY = e.clientY; li.style.transform = '';
+          break;
+        }
+        if (e.clientY > mid && row === li.previousElementSibling) {
+          els.agentList.insertBefore(row, li);
+          startY = e.clientY; li.style.transform = '';
+          break;
+        }
+      }
+      [...els.agentList.querySelectorAll('.agent-key')]
+        .forEach((k, i) => { k.textContent = String(i + 1); });
+    }
+  });
+  const finish = async (e) => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    li.classList.remove('longpress');
+    if (dragging) {
+      dragging = false; armed = false; suppressClick = true;
+      li.classList.remove('dragging');
+      li.style.transform = '';
+      const ids = [...els.agentList.querySelectorAll('.agent-row')]
+        .map((r) => r.dataset.accountId);
+      await window.bywanAgent.reorderAccounts(ids);
+    } else if (armed) {
+      armed = false; suppressClick = true;
+      openRowMenu(account, li);
+    }
+  };
+  li.addEventListener('pointerup', finish);
+  li.addEventListener('pointercancel', () => {
+    if (timer) clearTimeout(timer);
+    timer = null; armed = false; dragging = false;
+    li.classList.remove('longpress', 'dragging');
+    li.style.transform = '';
+    if (currentState) renderAgentList(currentState);
+  });
 }
 
 function renderAgentList(state) {
@@ -292,16 +471,7 @@ function renderAgentList(state) {
     });
     li.append(btn);
 
-    // Semua agent bisa diedit (pensil): custom nama/URL/hapus,
-    // bawaan ganti nama saja.
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'agent-edit' + (active ? ' active' : '');
-    edit.innerHTML = window.bywanIcon('pencil');
-    edit.setAttribute('aria-label', 'Edit agent ' + account.name);
-    edit.title = 'Edit agent ' + account.name;
-    edit.addEventListener('click', () => openForm(account));
-    li.append(edit);
+    attachRowGestures(li, account);
     els.agentList.append(li);
   });
 }
@@ -524,6 +694,35 @@ function presetForUrl(url) {
   return hit ? hit.id : 'custom';
 }
 
+// Agent bawaan tersembunyi: daftar tambah lagi di form +.
+function renderHiddenBuiltins() {
+  const wrap = document.getElementById('hidden-builtins');
+  const list = document.getElementById('hidden-builtin-list');
+  const hidden = (currentState && currentState.hiddenBuiltins) || [];
+  wrap.hidden = !hidden.length;
+  list.innerHTML = '';
+  for (const h of hidden) {
+    const row = document.createElement('div');
+    row.className = 'hidden-builtin-row';
+    const tile = document.createElement('span');
+    tile.className = 'agent-tile';
+    tile.innerHTML = window.bywanIcon(
+      window.bywanAgentIcon({ service: h.service, name: h.name }));
+    const name = document.createElement('span');
+    name.className = 'agent-name';
+    name.textContent = h.name;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'ghost';
+    btn.textContent = 'Tambah lagi';
+    btn.addEventListener('click', async () => {
+      await window.bywanAgent.restoreBuiltinAccount(h.id);
+      closeForm();
+    });
+    row.append(tile, name, btn);
+    list.append(row);
+  }
+}
+
 function openForm(account) {
   editingId = account ? account.id : null;
   editingCustom = !!(account && account.custom);
@@ -558,6 +757,9 @@ function openForm(account) {
   els.avatarInput.value = '';
   renderAvatarPreview(account);
   els.deleteZone.hidden = !editingCustom;
+  document.getElementById('hidden-builtins').hidden =
+    !!account || !((currentState && currentState.hiddenBuiltins) || []).length;
+  if (!account) renderHiddenBuiltins();
   els.deleteConfirm.hidden = true;
   els.deleteSession.checked = false;
   if (account) {
@@ -754,6 +956,8 @@ els.openSettingsBtn.addEventListener('click', () => window.bywanAgent.toggleOver
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (rowMenu) { closeRowMenu(); return; }
+    if (els.guide && !els.guide.hidden) { showGuide(false); return; }
     // Di form, Esc kembali ke daftar dulu; di daftar, Esc menutup popup.
     if (formOpen && kind === 'agents') closeForm();
     else window.bywanAgent.closeOverlay();

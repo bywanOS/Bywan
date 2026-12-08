@@ -61,6 +61,7 @@
 #include <QWebEngineDownloadRequest>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
+#include <algorithm>
 #include <QWebEngineScript>
 #include <QWebEngineSettings>
 #include <QWebEngineUrlRequestJob>
@@ -79,7 +80,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.10";
+static const char *VERSION = "1.0.11";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -368,9 +369,12 @@ private:
         // kosong = daftar bersih tanpa label. Label bawaan lama
         // tidak lagi ditampilkan; hanya yang diisi pengguna.
         QJsonObject notes = state_["account_notes"].toObject();
+        QSet<QString> hidden;
+        for (auto v : state_["hidden_builtin"].toArray()) hidden.insert(v.toString());
         QList<Account> out;
         for (auto a : builtinAccounts(legacy)) {
             if (!wanted.isEmpty() && !wanted.contains(a.id) && a.id != "talk") continue;
+            if (hidden.contains(a.id)) continue;
             if (names.contains(a.id)) a.name = names[a.id].toString();
             a.role = a.shortRole = notes[a.id].toString().trimmed().left(40);
             out.append(a);
@@ -388,6 +392,35 @@ private:
             a.custom = true;
             if (!a.id.isEmpty()) out.append(a);
         }
+        // Urutan hasil drag (account_order, id terlihat + tersembunyi):
+        // yang dikenal ikut urutan itu, yang baru di akhir stabil.
+        QMap<QString, int> order;
+        QJsonArray saved = state_["account_order"].toArray();
+        for (int i = 0; i < saved.size(); i++) order[saved[i].toString()] = i;
+        if (!order.isEmpty())
+            std::stable_sort(out.begin(), out.end(), [&](const Account &x, const Account &y) {
+                return order.value(x.id, 100000) < order.value(y.id, 100000);
+            });
+        // Daftar tidak boleh kosong: semua tersembunyi/rusak -> Talk balik.
+        if (out.isEmpty()) {
+            for (auto a : builtinAccounts(legacy))
+                if (a.id == "talk") { out.append(a); break; }
+        }
+        return out;
+    }
+    // Bawaan yang sedang disembunyikan (buat daftar tambah lagi di +).
+    QJsonArray hiddenBuiltins() {
+        bool legacy = state_["legacy_roster"].toBool();
+        QSet<QString> hidden;
+        for (auto v : state_["hidden_builtin"].toArray()) hidden.insert(v.toString());
+        QJsonObject names = state_["account_names"].toObject();
+        QJsonArray out;
+        for (auto a : builtinAccounts(legacy)) {
+            if (!hidden.contains(a.id)) continue;
+            if (names.contains(a.id)) a.name = names[a.id].toString();
+            out.append(QJsonObject{{"id", a.id}, {"name", a.name},
+                                   {"service", a.service}});
+        }
         return out;
     }
     Account findAccount(const QString &id) {
@@ -404,6 +437,16 @@ private:
         profile->setPersistentStoragePath(dir);
         profile->setCachePath(dir + "/cache");
         profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
+        // WhatsApp Web menolak UA bawaan QtWebEngine (kebaca Chrome
+        // lama: "works with Google Chrome 100+ ... update Chrome").
+        // Profil WhatsApp saja yang UA desktop Chrome mutakhir;
+        // agent lain UA bawaan. Versi dicek 2026-12-08: Chrome
+        // stable 158. Samakan dengan APK + Tauri.
+        if (a.service == "whatsapp" || a.url.contains("web.whatsapp.com"))
+            profile->setHttpUserAgent(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/158.0.0.0 Safari/537.36");
         profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
         connect(profile, &QWebEngineProfile::downloadRequested, this,
                 [this, id = a.id](QWebEngineDownloadRequest *dl) { onDownload(id, dl); });
@@ -646,11 +689,27 @@ private:
     int panelRadius() { static const int r[]={0,24,28,28,28}; return r[qBound(0,state_["theme_style"].toInt(),4)]; }
     void applyPanelMask(QWidget *v) {
         int r=panelRadius();
-        if (r<=0 || v->width()<=0) { v->clearMask(); return; }
-        QBitmap bm(v->size()); bm.fill(Qt::color0);
-        QPainter pt(&bm); pt.setBrush(Qt::color1); pt.setPen(Qt::NoPen);
-        pt.drawRoundedRect(bm.rect(), r, r); pt.end();
-        v->setMask(bm);
+        // Mask harus kena view DAN semua child native-nya: render
+        // widget WebEngine adalah HWND anak sendiri, mask di view
+        // saja tidak memotong lukisannya di Windows — sudut kotak
+        // hitam (#111116) nyembul di luar panel rounded
+        // (screenshot Mr Wan 2026-12-08 19:42 WIB).
+        QList<QWidget*> targets{v};
+        targets += v->findChildren<QWidget*>();
+        if (r<=0 || v->width()<=0) {
+            for (QWidget *t : targets) t->clearMask();
+            return;
+        }
+        for (QWidget *t : targets) {
+            if (t->width()<=0 || t->height()<=0) continue;
+            // Child digeser relatif view: mask rounded yang sama,
+            // digeser balik supaya lengkungnya persis panel.
+            QPoint off = t->mapTo(v, QPoint(0,0));
+            QBitmap bm(t->size()); bm.fill(Qt::color0);
+            QPainter pt(&bm); pt.setBrush(Qt::color1); pt.setPen(Qt::NoPen);
+            pt.drawRoundedRect(QRect(-off, v->size()), r, r); pt.end();
+            t->setMask(bm);
+        }
     }
     bool cursorInShell() {
         QPoint c=mapFromGlobal(QCursor::pos());
@@ -659,6 +718,12 @@ private:
             || (popoutView_ && popoutView_->isVisible() && popoutView_->geometry().contains(c));
     }
     bool eventFilter(QObject *o, QEvent *e) override {
+        // Child native WebEngine baru lahir sesudah load/show:
+        // pasang ulang mask panel tiap overlay/popout tampil atau
+        // berubah ukuran, supaya sudutnya selalu ikut rounded.
+        if ((e->type()==QEvent::Show || e->type()==QEvent::Resize)
+            && (o==overlayView_ || o==popoutView_))
+            applyPanelMask(static_cast<QWidget*>(o));
         if (e->type()==QEvent::MouseButtonPress &&
             (!overlayKind_.isEmpty() || (popoutView_ && popoutView_->isVisible()))) {
             if (!cursorInShell()) { closeOverlay(); hidePopout(); }
@@ -827,6 +892,7 @@ private:
                 {"shortcutHint", QString("Ctrl+1 sampai %1 pindah tab, Ctrl+, Pengaturan. "
                                           "Login tiap tab sekali, sesi tersimpan di laptop ini.")
                                       .arg(qMin(9, int(roster.size())))},
+                {"hiddenBuiltins", hiddenBuiltins()},
                 {"accounts", accountsJson}};
     }
     void emitTo(QWebEngineView *view, const QString &event, const QJsonValue &payload) {
@@ -1013,6 +1079,64 @@ private:
             ok(QJsonObject{{"ok", true}, {"id", accountId}});
             return;
         }
+        if (cmd == "reorder_accounts") {
+            QStringList ids;
+            for (auto v : args["ids"].toArray()) ids.append(v.toString());
+            auto roster = accounts();
+            QSet<QString> visible, given(ids.begin(), ids.end());
+            for (auto &a : roster) visible.insert(a.id);
+            if (given != visible || ids.size() != roster.size()) {
+                ok(QJsonObject{{"ok", false}, {"error", "Urutan tidak cocok."}});
+                return;
+            }
+            // Ganti sub-urutan terlihat di account_order penuh supaya
+            // posisi agent tersembunyi tetap saat ditambah lagi.
+            QJsonArray full = state_["account_order"].toArray();
+            QStringList merged;
+            int next = 0;
+            for (auto v : full) {
+                QString id = v.toString();
+                merged.append(visible.contains(id) ? ids[next++] : id);
+            }
+            while (next < ids.size()) merged.append(ids[next++]);
+            QJsonArray arr;
+            for (auto &id : merged) arr.append(id);
+            state_["account_order"] = arr;
+            saveState(); pushState(); ok(); return;
+        }
+        if (cmd == "hide_builtin_account") {
+            QString accountId = args["id"].toString();
+            auto roster = accounts();
+            bool found = false;
+            for (auto &a : roster) found |= (a.id == accountId && !a.custom);
+            if (!found) {
+                ok(QJsonObject{{"ok", false}, {"error", "Agent bawaan tidak ditemukan."}});
+                return;
+            }
+            if (roster.size() <= 1) {
+                ok(QJsonObject{{"ok", false},
+                               {"error", "Minimal satu agent harus tetap di daftar."}});
+                return;
+            }
+            QJsonArray hidden = state_["hidden_builtin"].toArray();
+            if (!hidden.contains(accountId)) hidden.append(accountId);
+            state_["hidden_builtin"] = hidden;
+            // Sesi login tidak dihapus; view tetap hidup, hanya
+            // keluar dari daftar. Aktif -> pindah yang terlihat pertama.
+            if (activeId_ == accountId) {
+                for (auto &a : roster)
+                    if (a.id != accountId) { switchAccount(a.id); break; }
+            }
+            saveState(); pushState(); ok(); return;
+        }
+        if (cmd == "restore_builtin_account") {
+            QString accountId = args["id"].toString();
+            QJsonArray kept;
+            for (auto v : state_["hidden_builtin"].toArray())
+                if (v.toString() != accountId) kept.append(v);
+            state_["hidden_builtin"] = kept;
+            saveState(); pushState(); ok(); return;
+        }
         if (cmd == "delete_custom_account") {
             QString accountId = args["id"].toString();
             QJsonArray customs, kept;
@@ -1025,7 +1149,10 @@ private:
                 notes.remove(accountId);
                 state_["account_notes"] = notes;
             }
-            if (activeId_ == accountId) switchAccount("talk");
+            if (activeId_ == accountId) {
+                auto rest = accounts();
+                switchAccount(rest.isEmpty() ? QString("talk") : rest.first().id);
+            }
             closeView(accountId);
             if (args["deleteSession"].toBool()) {
                 if (profiles_.contains(accountId)) {

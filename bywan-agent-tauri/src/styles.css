@@ -337,7 +337,7 @@ html.shell-window, html.shell-window body { background: transparent; }
 
 /* --- Panel overlay (daftar agent + Pengaturan) ------------------------ */
 body.overlay-window { overflow: hidden; background: transparent; }
-.agent-dialog, .settings {
+.agent-dialog, .settings, .guide {
   background: var(--panel-bg);
   -webkit-backdrop-filter: var(--panel-blur);
   backdrop-filter: var(--panel-blur);
@@ -1079,3 +1079,13 @@ body.popout-window { position: relative; }
 .lang-toggle{display:inline-flex;border:1px solid var(--border,rgba(128,128,128,.4));overflow:hidden}
 .lang-btn{border:0;background:transparent;color:inherit;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
 .lang-btn.active{background:var(--accent);color:var(--on-accent,#fff)}
+
+/* Panduan: halaman instruksi di Pengaturan (Mr Wan 19:59) —
+   hint gestur tidak lagi nempel di permukaan utama. */
+.guide-list{display:grid;gap:8px;margin-top:16px}
+.guide-row{display:flex;gap:12px;align-items:flex-start;
+  border:1px solid var(--line);border-radius:var(--radius-s,14px);
+  padding:12px 14px}
+.guide-row .row-icon{flex:0 0 auto;margin-top:2px}
+.guide-row b{font-size:15px}
+.guide-row p{margin:3px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
