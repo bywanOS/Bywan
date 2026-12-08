@@ -24,7 +24,7 @@ jobs:
           python3 - <<'PY'
           import os, re, sys
           root = '/tmp/qt-src'
-          allowed = re.compile(r'^(bywan-agent-qt/)?(\.github/.*|assets/.*|installer/.*|src/.*|CMakeLists\.txt|README\.md|VERSION|qt-update\.json)$')
+          allowed = re.compile(r'^(bywan-agent-qt/)?(\.github/.*|assets/.*|frontend/.*|installer/.*|manifest/.*|src/.*|CMakeLists\.txt|README\.md|VERSION|frontend\.qrc|qt-update\.json)$')
           bad = []
           for dp, dn, fn in os.walk(root):
               for f in fn:
@@ -37,7 +37,7 @@ jobs:
               sys.exit(1)
           print('Zip paths OK')
           PY
-          for p in .github assets installer src CMakeLists.txt README.md VERSION qt-update.json; do
+          for p in .github assets frontend frontend.qrc installer manifest src CMakeLists.txt README.md VERSION qt-update.json; do
             if [ -e "/tmp/qt-src/$p" ]; then cp -a "/tmp/qt-src/$p" /tmp/rootcopy/; fi
           done
           if [ -d /tmp/qt-src/bywan-agent-qt ]; then
@@ -55,19 +55,27 @@ jobs:
           fi
           echo "Using source copy: $SRC"
           echo "Version markers in zip:"
-          grep -RInE '1\.[0-9]+\.[0-9]+' "$SRC/VERSION" "$SRC/src/main.cpp" "$SRC/installer" "$SRC/qt-update.json" "$SRC/CMakeLists.txt" || true
+          grep -RInE '1\.[0-9]+\.[0-9]+' "$SRC/src/main.cpp" "$SRC/installer" "$SRC/manifest" "$SRC/CMakeLists.txt" "$SRC/.github" || true
+          echo "Zip manifest:"
+          cat "$SRC/manifest/qt-update.json" || true
+          echo "Zip build workflow:"
+          cat "$SRC/.github/workflows/bywan-agent-qt-windows.yml" || true
           rm -rf bywan-agent-qt
           mkdir -p bywan-agent-qt
           cp -a "$SRC/." bywan-agent-qt/
           printf '1.0.5\n' > bywan-agent-qt/VERSION
           sed -i -E 's/(kVersion = ")[0-9]+\.[0-9]+\.[0-9]+(")/\11.0.5\2/' bywan-agent-qt/src/main.cpp
+          if [ -f bywan-agent-qt/.github/workflows/bywan-agent-qt-windows.yml ]; then
+            cp bywan-agent-qt/.github/workflows/bywan-agent-qt-windows.yml .github/workflows/bywan-agent-qt-windows.yml
+            echo "Synced top-level build workflow from zip"
+          fi
           grep -RIlE 'Bywan-Agent-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe' bywan-agent-qt/installer bywan-agent-qt/.github .github/workflows/bywan-agent-qt-windows.yml 2>/dev/null | while read -r f; do
             sed -i -E 's/Bywan-Agent-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe/Bywan-Agent-Setup-1.0.5.exe/g' "$f"
             echo "Updated installer path in $f"
           done
           python3 - <<'PY'
           import json
-          p = 'bywan-agent-qt/qt-update.json'
+          p = 'bywan-agent-qt/manifest/qt-update.json'
           with open(p) as fh:
               d = json.load(fh)
           d['version'] = '1.0.5'
@@ -78,7 +86,7 @@ jobs:
           PY
           rm -f bywan-agent-qt-source.zip
           echo "Version markers after sync:"
-          grep -RInE '1\.[0-9]+\.[0-9]+' bywan-agent-qt/VERSION bywan-agent-qt/src/main.cpp bywan-agent-qt/installer bywan-agent-qt/qt-update.json .github/workflows/bywan-agent-qt-windows.yml || true
+          grep -RInE '1\.[0-9]+\.[0-9]+' bywan-agent-qt/VERSION bywan-agent-qt/src/main.cpp bywan-agent-qt/installer bywan-agent-qt/manifest .github/workflows/bywan-agent-qt-windows.yml || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A -- bywan-agent-qt bywan-agent-qt-source.zip .github/workflows/bywan-agent-qt-windows.yml
