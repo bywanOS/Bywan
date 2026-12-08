@@ -2,8 +2,8 @@
   "version": "4.8.8",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
   "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
-  "notes": "Fix glitch Talk, UI Talk rapi, ikon library",
-  "apk_version": "2.13.15",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.15/BywanAgent-2.13.15.apk",
-  "apk_sha256": "cdc5caf92867664c438da1b361b35daf328d03401f6e2607a43d396d84912a23"
+  "notes": "Popout dan Talk disamakan responsif, ikon brand agent dibenerin",
+  "apk_version": "2.13.16",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.16/BywanAgent-2.13.16.apk",
+  "apk_sha256": "2cccdd60d252cdc8a438db6cd8d9a12d1ec96e007b078bee4f6c8edefed438c1"
 }
