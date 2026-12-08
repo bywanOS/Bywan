@@ -42,7 +42,19 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QBitmap>
+#include <QChildEvent>
 #include <QCursor>
+#include <QGestureEvent>
+#include <QGraphicsOpacityEffect>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QNativeGestureEvent>
+#include <QPinchGesture>
+#include <QPointer>
+#include <QPropertyAnimation>
+#include <QPushButton>
+#include <QtMath>
+#include <QWheelEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QProcess>
@@ -80,7 +92,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.12";
+static const char *VERSION = "1.0.13";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -119,7 +131,7 @@ static QJsonObject resolvedTheme(int index) {
 
 // ---------- roster ----------
 struct Account {
-    QString id, name, role, shortRole, url, profile, service;
+    QString id, name, role, shortRole, url, profile, service, email;
     bool custom = false;
 };
 static Account acc(const char *id, const char *name, const char *role, const char *shortRole,
@@ -159,10 +171,30 @@ static QString serviceForUrl(const QString &url) {
 // WhatsApp/Perplexity/Grok/Talk) selalu ikon brand-nya; avatar
 // otomatis warisan state Tauri tidak boleh menimpanya (ChatGPT
 // pernah tampil logo mirip HeyGen, Gemini wordmark penuh).
-// Pengecualian hanya avatar manual. Otomatis tetap untuk Muse
-// dan agent kustom tanpa brand (service custom).
+// Pengecualian hanya avatar manual. Muse ikut berbrand
+// (Mr Wan 2026-12-09 01:23: avatar profil lingkaran di dalam
+// tile kotak = dobel bentuk; tile brand Muse full-bleed satu
+// bentuk seperti agent lain). Otomatis hanya agent kustom
+// tanpa brand (service custom).
 static bool autoAvatarAllowed(const Account &a) {
-    return a.service == "muse" || a.service == "custom";
+    return a.service == "custom";
+}
+// Tile brand resmi sebagai data URL untuk autosync Talk agent
+// berbrand tanpa avatar manual (paritas APK brandAvatarDataUrl),
+// supaya avatar Talk lama yang lingkaran ikut tertimpa tile
+// full-bleed. Aset dari resource frontend tertanam.
+static QString brandAvatarDataUrl(const Account &a) {
+    static const QMap<QString, QString> files = {
+        {"muse", "muse-icon-400x400.png"},
+        {"gemini", "gemini-icon-512x512.png"},
+        {"grok", "grok-icon-512x512.png"}};
+    auto it = files.find(a.service);
+    if (it == files.end()) return QString();
+    QFile f(":/frontend/assets/brand/" + it.value());
+    if (!f.open(QIODevice::ReadOnly)) return QString();
+    QByteArray bytes = f.readAll();
+    if (bytes.isEmpty() || bytes.size() > 300000) return QString();
+    return "data:image/png;base64," + bytes.toBase64();
 }
 
 // ---------- penyaji file frontend lokal (bywan://app/...) ----------
@@ -263,6 +295,7 @@ public:
             show(); raise(); activateWindow();
             if (!lastNotifyId_.isEmpty()) switchAccount(lastNotifyId_);
         });
+        makePdfToolbar();
         makeShellViews();
         // Hemat memori: tutup view agent tidak aktif >5 menit.
         auto *sweep = new QTimer(this);
@@ -277,6 +310,16 @@ public:
         }
         auto *settings = new QShortcut(QKeySequence("Ctrl+,"), this);
         connect(settings, &QShortcut::activated, this, [this] { toggleOverlay("settings"); });
+        // Zoom agent aktif: Ctrl+plus/minus/0 (paritas Tauri).
+        // Ctrl+= ikut karena tombol + tanpa Shift adalah =.
+        for (const char *seq : {"Ctrl++", "Ctrl+=", "Ctrl+-", "Ctrl+0"}) {
+            auto *sc = new QShortcut(QKeySequence(seq), this);
+            QString key = seq;
+            connect(sc, &QShortcut::activated, this, [this, key] {
+                if (key.endsWith('0')) resetZoom(activeId_);
+                else zoomStep(activeId_, key.endsWith('-') ? -1 : 1);
+            });
+        }
         switchAccount(activeId_);
         restoreBounds();
     }
@@ -316,9 +359,27 @@ private:
     int downloadSeq_ = 0;
     QString lastNotifyId_;
     QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
+    double pageBgLum_ = -1; // 0..1000 latar halaman aktif, -1 belum tahu
     QWebEngineProfile *shellProfile_ = nullptr; // satu profil untuk semua shell lokal
     QJsonObject pendingPopout_;                  // payload popout sebelum halamannya siap
     QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr, *autoHideTimer_ = nullptr;
+    // Zoom per agent + toolbar PDF / pill persen (lihat seksi zoom).
+    QSet<QString> pdfAgents_;
+    QWidget *pdfToolbar_ = nullptr;
+    QPushButton *zoomOutBtn_ = nullptr, *zoomInBtn_ = nullptr, *zoomFitBtn_ = nullptr;
+    QPushButton *zoomPercentBtn_ = nullptr;
+    QGraphicsOpacityEffect *toolbarOpacity_ = nullptr;
+    QPropertyAnimation *toolbarFade_ = nullptr;
+    QTimer *zoomSaveTimer_ = nullptr, *zoomPillTimer_ = nullptr;
+    QString toolbarStyleSig_;
+    bool panning_ = false;
+    QPoint panLast_;
+    QPointer<QWidget> panTarget_;
+    double lastPinchScale_ = 1.0;
+    const QEvent *lastZoomEvent_ = nullptr;
+    quint64 lastZoomEventTs_ = 0;
+    qint64 lastZoomKeyMs_ = 0;
+    qint64 lastZoomEventMs_ = 0;
     QJsonObject updateManifest_;
     QNetworkAccessManager net_;
 
@@ -369,6 +430,7 @@ private:
         // kosong = daftar bersih tanpa label. Label bawaan lama
         // tidak lagi ditampilkan; hanya yang diisi pengguna.
         QJsonObject notes = state_["account_notes"].toObject();
+        QJsonObject emails = state_["account_emails"].toObject();
         QSet<QString> hidden;
         for (auto v : state_["hidden_builtin"].toArray()) hidden.insert(v.toString());
         QList<Account> out;
@@ -377,6 +439,7 @@ private:
             if (hidden.contains(a.id)) continue;
             if (names.contains(a.id)) a.name = names[a.id].toString();
             a.role = a.shortRole = notes[a.id].toString().trimmed().left(40);
+            a.email = emails[a.id].toString().trimmed().left(80);
             out.append(a);
         }
         for (auto v : state_["custom_accounts"].toArray()) {
@@ -389,6 +452,7 @@ private:
             a.role = a.shortRole = notes.contains(a.id)
                 ? notes[a.id].toString().trimmed().left(40)
                 : c["note"].toString().trimmed().left(40);
+            a.email = emails[a.id].toString().trimmed().left(80);
             a.custom = true;
             if (!a.id.isEmpty()) out.append(a);
         }
@@ -480,6 +544,8 @@ private:
                 data = manualAvatars[a.id].toString();
             else if (autoAvatarAllowed(a) && autoAvatars.contains(a.id))
                 data = autoAvatars[a.id].toObject()["data_url"].toString();
+            else
+                data = brandAvatarDataUrl(a);
             // Batas sama Android: data URL > ~400 KB tidak dikirim
             // lewat fragment (Talk menerima maks 2 MB, fragment URL
             // harus tetap wajar).
@@ -546,8 +612,11 @@ private:
         connect(view, &QWebEngineView::titleChanged, this,
                 [this, id = a.id](const QString &title) { onTitle(id, title); });
         connect(view, &QWebEngineView::loadStarted, this, [this] { pushState(); });
-        connect(view, &QWebEngineView::loadFinished, this, [this, id = a.id](bool ok) {
+        connect(view, &QWebEngineView::loadFinished, this, [this, id = a.id, view](bool ok) {
             qInfo() << "loadFinished" << id << ok;
+            updatePdfDetection(id, view->url());
+            probePdfContentType(id);
+            if (id == activeId_) probePageBgLum();
             pushState();
         });
         connect(page, &QWebEnginePage::renderProcessTerminated, this,
@@ -557,12 +626,27 @@ private:
                 });
         views_[a.id] = view;
         stack_->addWidget(view);
+        // Zoom persisten per agent: state.json "zoom" map id->faktor
+        // double, format sama Tauri (1.0 = 100%).
+        view->setZoomFactor(savedZoom(a.id));
+        installZoomFilters(view);
+        // Child native bisa lahir beberapa frame sesudah view dibuat;
+        // ChildAdded menangani yang lahir belakangan, retry ini jaring
+        // pengaman kalau child lahir tanpa ChildAdded ke view.
+        QPointer<QWebEngineView> guard(view);
+        for (int ms : {0, 250})
+            QTimer::singleShot(ms, this, [this, guard] {
+                if (guard) installZoomFilters(guard);
+            });
+        connect(view, &QWebEngineView::urlChanged, this,
+                [this, id = a.id](const QUrl &url) { updatePdfDetection(id, url); });
         view->load(QUrl(a.id == "talk" ? talkLaunchUrl() : a.url));
         return view;
     }
     void closeView(const QString &id) {
         if (!views_.contains(id) || id == activeId_) return;
         auto *view = views_.take(id);
+        pdfAgents_.remove(id);
         stack_->removeWidget(view);
         view->deleteLater(); // profil/sesi tetap di disk
         pushState();
@@ -584,6 +668,12 @@ private:
         for (auto v : unread) if (v.toString() != id) kept.append(v);
         state_["unread"] = kept;
         stack_->setCurrentWidget(ensureView(a));
+        if (!pdfAgents_.contains(id) && zoomPillTimer_) {
+            zoomPillTimer_->stop();
+            toolbarFade_->stop();
+            toolbarOpacity_->setOpacity(1.0);
+        }
+        probePageBgLum();
         layoutShell();
         saveState();
         pushState();
@@ -622,18 +712,19 @@ private:
         auto *view = new QWebEngineView(this);
         auto *p = new AgentPage(shellProfile(), view);
         enableClipboard(p);
-        // Overlay/pop-out opaque: view WebEngine transparan di atas view
-        // WebEngine lain (Talk) bocor/flicker saat compositing di Windows.
-        // Hanya tombol melayang kecil yang tetap transparan.
-        p->setBackgroundColor(opaque ? QColor(0x11, 0x11, 0x16) : Qt::transparent);
+        // Semua permukaan shell transparan: panel CSS opaque yang
+        // menggambar bentuk rounded-nya sendiri (body transparan).
+        // View opaque #111116 + mask saja terbukti gagal di Settings
+        // tema terang (Mr Wan 2026-12-08 23:16 WIB): child native
+        // WebEngine lahir sesudah show dan tidak kena mask, sudut
+        // hitam nyembul di luar panel. Blur panel shell sudah mati
+        // (styles.css shell-window), jadi tidak ada kaca tembus.
+        Q_UNUSED(opaque);
+        p->setBackgroundColor(Qt::transparent);
         view->setPage(p);
-        if (!opaque) {
-            view->setAttribute(Qt::WA_TranslucentBackground);
-            view->setStyleSheet("background: transparent;");
-        } else {
-            view->setAttribute(Qt::WA_OpaquePaintEvent, true);
-            view->setStyleSheet("background: #111116;");
-        }
+        view->setAttribute(Qt::WA_TranslucentBackground);
+        view->setAttribute(Qt::WA_OpaquePaintEvent, false);
+        view->setStyleSheet("background: transparent;");
         p->onConsole = [this, view](const QString &msg) { onShellConsole(view, msg); };
         view->load(QUrl("bywan://app/" + page + ".html"));
         return view;
@@ -646,6 +737,7 @@ private:
             overlayView_->hide();
             // Event pertama bisa terkirim sebelum JS siap; ulang sesudah load.
             connect(overlayView_, &QWebEngineView::loadFinished, this, [this](bool ok) {
+                schedulePanelMask(overlayView_);
                 if (!ok || overlayKind_.isEmpty()) return;
                 emitTo(overlayView_, "overlay-kind", overlayKind_);
                 pushState();
@@ -659,6 +751,7 @@ private:
             popoutView_ = makeShellView("popout", true);
             popoutView_->hide();
             connect(popoutView_, &QWebEngineView::loadFinished, this, [this](bool ok) {
+                schedulePanelMask(popoutView_);
                 if (!ok || !popoutView_->isVisible() || pendingPopout_.isEmpty()) return;
                 emitTo(popoutView_, "popout", pendingPopout_);
                 pushState();
@@ -679,6 +772,9 @@ private:
         autoHideTimer_ = new QTimer(this); autoHideTimer_->setSingleShot(true);
         connect(autoHideTimer_, &QTimer::timeout, this, [this]{ if(!cursorInShell()) closeOverlay(); });
         qApp->installEventFilter(this);
+        auto *lumTimer = new QTimer(this);
+        connect(lumTimer, &QTimer::timeout, this, [this] { probePageBgLum(); probePdfContentType(activeId_); });
+        lumTimer->start(2000);
         layoutShell();
     }
     QPoint buttonPos() {
@@ -705,11 +801,24 @@ private:
             // Child digeser relatif view: mask rounded yang sama,
             // digeser balik supaya lengkungnya persis panel.
             QPoint off = t->mapTo(v, QPoint(0,0));
-            QBitmap bm(t->size()); bm.fill(Qt::color0);
-            QPainter pt(&bm); pt.setBrush(Qt::color1); pt.setPen(Qt::NoPen);
+            qreal dpr = t->devicePixelRatioF();
+            QBitmap bm(QSize(qRound(t->width()*dpr), qRound(t->height()*dpr)));
+            bm.setDevicePixelRatio(dpr); bm.fill(Qt::color0);
+            QPainter pt(&bm); pt.setRenderHint(QPainter::Antialiasing);
+            pt.setBrush(Qt::color1); pt.setPen(Qt::NoPen);
             pt.drawRoundedRect(QRect(-off, v->size()), r, r); pt.end();
             t->setMask(bm);
         }
+    }
+    // Child native WebEngine bisa lahir beberapa frame sesudah
+    // show/load: pasang mask sekarang + ulangi singkat sesudahnya.
+    void schedulePanelMask(QWidget *v) {
+        if (!v) return;
+        applyPanelMask(v);
+        for (int ms : {0, 50, 250})
+            QTimer::singleShot(ms, this, [this, v] {
+                if (v == overlayView_ || v == popoutView_) applyPanelMask(v);
+            });
     }
     bool cursorInShell() {
         QPoint c=mapFromGlobal(QCursor::pos());
@@ -718,12 +827,19 @@ private:
             || (popoutView_ && popoutView_->isVisible() && popoutView_->geometry().contains(c));
     }
     bool eventFilter(QObject *o, QEvent *e) override {
+        if (handleZoomEvent(o, e)) return true;
         // Child native WebEngine baru lahir sesudah load/show:
         // pasang ulang mask panel tiap overlay/popout tampil atau
         // berubah ukuran, supaya sudutnya selalu ikut rounded.
-        if ((e->type()==QEvent::Show || e->type()==QEvent::Resize)
-            && (o==overlayView_ || o==popoutView_))
-            applyPanelMask(static_cast<QWidget*>(o));
+        if (e->type()==QEvent::Show || e->type()==QEvent::Resize
+            || e->type()==QEvent::ChildAdded) {
+            for (QWidget *panel : {static_cast<QWidget*>(overlayView_),
+                                   static_cast<QWidget*>(popoutView_)}) {
+                if (panel && (o == panel || panel->isAncestorOf(
+                        qobject_cast<QWidget*>(o))))
+                    schedulePanelMask(panel);
+            }
+        }
         if (e->type()==QEvent::MouseButtonPress &&
             (!overlayKind_.isEmpty() || (popoutView_ && popoutView_->isVisible()))) {
             if (!cursorInShell()) { closeOverlay(); hidePopout(); }
@@ -741,16 +857,17 @@ private:
         bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
         buttonView_->setGeometry(bp.x(), bp.y(), 56, 56);
         buttonView_->raise();
+        layoutPdfToolbar(); // di bawah overlay/popout yang di-raise sesudah ini
         if (overlayView_) {
             int ow = qMin(420, width() - 16), oh = qMin(640, height() - 16);
             overlayView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - ow - 8)),
                                       qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
-            overlayView_->raise(); applyPanelMask(overlayView_);
+            overlayView_->raise(); schedulePanelMask(overlayView_);
         }
         if (popoutView_) {
             popoutView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - 348)),
                                      qBound(8, bp.y() + 60, qMax(8, height() - 100)), 340, 92);
-            popoutView_->raise(); applyPanelMask(popoutView_);
+            popoutView_->raise(); schedulePanelMask(popoutView_);
         }
     }
     void toggleOverlay(const QString &kind) {
@@ -788,6 +905,410 @@ private:
         popoutView_->update();
         emitTo(popoutView_, "popout", payload);
         popoutTimer_->start(download.isNull() ? 4000 : (download.toObject()["state"].toString()=="progress" ? 20000 : 8000));
+    }
+
+    // ----- zoom agent + toolbar PDF / pill persen -----
+    // Ctrl+scroll zoom ke arah kursor, pinch (gesture + native
+    // touchpad; pinch touchpad Windows sering datang sebagai
+    // Ctrl+wheel sintetis, jalur itu ikut tertangani), Ctrl +/-/0.
+    // Zoom persisten per agent di state.json "zoom" map id->faktor
+    // double (format Tauri, 1.0 = 100%), clamp 0.25-5.
+    // Toolbar melayang bawah-tengah: penuh (- persen + fit) hanya
+    // saat halaman PDF terdeteksi; di halaman web biasa pill persen
+    // saja muncul tiap zoom berubah lalu fade sesudah 2,6 detik.
+    // Klik persen = reset 100% di dua mode.
+    // Pan: Ctrl+drag (atau drag tombol tengah) saat PDF zoom >100%.
+    // Drag biasa SENGAJA tidak dipakai supaya seleksi teks PDF/web
+    // tidak rusak; pan dikirim sebagai wheel sintetis ke child
+    // native supaya viewer PDF internal (JS-nya tidak bisa diakses)
+    // ikut bergeser, bukan cuma window.scrollBy.
+    // "Fit" = reset 100%: skala fit-to-width viewer PDF tidak
+    // diekspos Qt WebEngine, jadi 100% patokan jujurnya.
+    static double clampZoom(double f) { return qBound(0.25, f, 5.0); }
+    double savedZoom(const QString &id) {
+        QJsonValue v = state_["zoom"].toObject().value(id);
+        return v.isDouble() ? clampZoom(v.toDouble()) : 1.0;
+    }
+    QString agentIdForObject(QObject *o) {
+        for (QObject *cur = o; cur; cur = cur->parent())
+            for (auto it = views_.cbegin(); it != views_.cend(); ++it)
+                if (it.value() == cur) return it.key();
+        return {};
+    }
+    void installZoomFilters(QWidget *root) {
+        if (!root) return;
+        QList<QWidget *> targets{root};
+        targets += root->findChildren<QWidget *>();
+        for (QWidget *w : targets) {
+            w->installEventFilter(this);
+            w->grabGesture(Qt::PinchGesture);
+        }
+    }
+    static bool isPdfUrl(const QUrl &url) {
+        return url.path().toLower().endsWith(".pdf") ||
+               url.query().toLower().contains(".pdf");
+    }
+    void setPdfAgent(const QString &id, bool pdf) {
+        bool was = pdfAgents_.contains(id);
+        if (pdf) pdfAgents_.insert(id); else pdfAgents_.remove(id);
+        if (was != pdf && id == activeId_) layoutPdfToolbar();
+    }
+    void updatePdfDetection(const QString &id, const QUrl &url) {
+        setPdfAgent(id, isPdfUrl(url));
+    }
+    void probePdfContentType(const QString &id) {
+        QWebEngineView *v = views_.value(id);
+        if (!v || isPdfUrl(v->url())) return; // URL .pdf sudah cukup
+        QUrl at = v->url();
+        v->page()->runJavaScript("document.contentType||''",
+            [this, id, v, at](const QVariant &r) {
+                if (views_.value(id) != v || v->url() != at) return;
+                setPdfAgent(id, r.toString() == "application/pdf");
+            });
+    }
+    QIcon zoomIcon(int kind, const QColor &color) {
+        QPixmap pm(40, 40);
+        pm.fill(Qt::transparent);
+        QPainter pt(&pm);
+        pt.setRenderHint(QPainter::Antialiasing);
+        pt.setPen(QPen(color, 3.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        if (kind == 0) {          // minus (ikon universal, tanpa label)
+            pt.drawLine(10, 20, 30, 20);
+        } else if (kind == 1) {   // plus
+            pt.drawLine(20, 10, 20, 30);
+            pt.drawLine(10, 20, 30, 20);
+        } else {                  // fit/reset: empat sudut maximize
+            pt.drawPolyline(QPolygon{{9, 17}, {9, 9}, {17, 9}});
+            pt.drawPolyline(QPolygon{{23, 9}, {31, 9}, {31, 17}});
+            pt.drawPolyline(QPolygon{{31, 23}, {31, 31}, {23, 31}});
+            pt.drawPolyline(QPolygon{{17, 31}, {9, 31}, {9, 23}});
+        }
+        pt.end();
+        return QIcon(pm);
+    }
+    void makePdfToolbar() {
+        pdfToolbar_ = new QWidget(this);
+        pdfToolbar_->setObjectName("pdfToolbar");
+        pdfToolbar_->setAttribute(Qt::WA_StyledBackground);
+        auto *lay = new QHBoxLayout(pdfToolbar_);
+        lay->setContentsMargins(4, 4, 4, 4);
+        lay->setSpacing(2);
+        auto makeBtn = [this, lay](int minW) {
+            auto *b = new QPushButton(pdfToolbar_);
+            b->setFixedSize(minW, 36);
+            b->setIconSize(QSize(20, 20));
+            b->setFocusPolicy(Qt::NoFocus); // jangan curi keyboard dari halaman
+            b->setCursor(Qt::PointingHandCursor);
+            lay->addWidget(b);
+            return b;
+        };
+        zoomOutBtn_ = makeBtn(36);
+        zoomPercentBtn_ = makeBtn(58);
+        zoomInBtn_ = makeBtn(36);
+        zoomFitBtn_ = makeBtn(36);
+        connect(zoomOutBtn_, &QPushButton::clicked, this,
+                [this] { zoomStep(activeId_, -1); });
+        connect(zoomInBtn_, &QPushButton::clicked, this,
+                [this] { zoomStep(activeId_, 1); });
+        connect(zoomFitBtn_, &QPushButton::clicked, this,
+                [this] { resetZoom(activeId_); });
+        connect(zoomPercentBtn_, &QPushButton::clicked, this,
+                [this] { resetZoom(activeId_); });
+        toolbarOpacity_ = new QGraphicsOpacityEffect(pdfToolbar_);
+        toolbarOpacity_->setOpacity(1.0);
+        pdfToolbar_->setGraphicsEffect(toolbarOpacity_);
+        toolbarFade_ = new QPropertyAnimation(toolbarOpacity_, "opacity", this);
+        toolbarFade_->setDuration(280);
+        connect(toolbarFade_, &QPropertyAnimation::finished, this, [this] {
+            if (!pdfAgents_.contains(activeId_)) pdfToolbar_->hide();
+        });
+        zoomPillTimer_ = new QTimer(this);
+        zoomPillTimer_->setSingleShot(true);
+        connect(zoomPillTimer_, &QTimer::timeout, this, [this] {
+            if (pdfAgents_.contains(activeId_)) return; // PDF: tetap tampil
+            toolbarFade_->stop();
+            toolbarFade_->setStartValue(toolbarOpacity_->opacity());
+            toolbarFade_->setEndValue(0.0);
+            toolbarFade_->start();
+        });
+        zoomSaveTimer_ = new QTimer(this);
+        zoomSaveTimer_->setSingleShot(true);
+        connect(zoomSaveTimer_, &QTimer::timeout, this, [this] { saveState(); });
+        pdfToolbar_->hide();
+    }
+    void refreshPdfToolbar() {
+        if (!pdfToolbar_) return;
+        bool pdf = pdfAgents_.contains(activeId_);
+        QWebEngineView *v = views_.value(activeId_);
+        int pct = qRound((v ? v->zoomFactor() : savedZoom(activeId_)) * 100);
+        zoomPercentBtn_->setText(QString("%1%").arg(pct));
+        zoomPercentBtn_->setAccessibleName(
+            state_["language"].toString("id") == "en"
+                ? QString("Zoom %1%, click to reset 100%").arg(pct)
+                : QString("Zoom %1%, klik untuk reset 100%").arg(pct));
+        zoomOutBtn_->setVisible(pdf);
+        zoomInBtn_->setVisible(pdf);
+        zoomFitBtn_->setVisible(pdf);
+        QJsonObject t = resolvedTheme(state_["theme"].toInt());
+        int style = qBound(0, state_["theme_style"].toInt(), 4);
+        bool en = state_["language"].toString("id") == "en";
+        QString sig = t["surface"].toString() + t["text"].toString() +
+                      t["muted"].toString() + t["accent"].toString() +
+                      QString::number(style) + (en ? "en" : "id");
+        if (sig == toolbarStyleSig_) return;
+        toolbarStyleSig_ = sig;
+        // Radius ikut gaya: Bywan rigid 0, gaya lain pill (panel
+        // radius 24/28 dibatasi setengah tinggi toolbar 44).
+        static const int barR[] = {0, 22, 22, 22, 22};
+        static const int btnR[] = {0, 14, 16, 18, 18};
+        QColor accent(t["accent"].toString());
+        QString hover = QString("rgba(%1,%2,%3,0.18)")
+                            .arg(accent.red()).arg(accent.green()).arg(accent.blue());
+        QString press = QString("rgba(%1,%2,%3,0.32)")
+                            .arg(accent.red()).arg(accent.green()).arg(accent.blue());
+        pdfToolbar_->setStyleSheet(QString(
+            "QWidget#pdfToolbar{background:%1;border:1px solid %2;border-radius:%3px;}"
+            "QPushButton{background:transparent;border:none;border-radius:%4px;"
+            "color:%5;font-size:14px;font-weight:600;padding:0 6px;}"
+            "QPushButton:hover{background:%6;}"
+            "QPushButton:pressed{background:%7;}")
+            .arg(t["surface"].toString(), t["muted"].toString())
+            .arg(barR[style]).arg(btnR[style])
+            .arg(t["text"].toString(), hover, press));
+        QColor ink(t["text"].toString());
+        zoomOutBtn_->setIcon(zoomIcon(0, ink));
+        zoomInBtn_->setIcon(zoomIcon(1, ink));
+        zoomFitBtn_->setIcon(zoomIcon(2, ink));
+        // Ikon universal tanpa label terlihat; tooltip + aria saja.
+        zoomOutBtn_->setToolTip(en ? "Zoom out (Ctrl+-)" : "Perkecil (Ctrl+-)");
+        zoomOutBtn_->setAccessibleName(zoomOutBtn_->toolTip());
+        zoomInBtn_->setToolTip(en ? "Zoom in (Ctrl++)" : "Perbesar (Ctrl++)");
+        zoomInBtn_->setAccessibleName(zoomInBtn_->toolTip());
+        zoomFitBtn_->setToolTip(en ? "Fit / reset 100% (Ctrl+0)"
+                                   : "Pas / reset 100% (Ctrl+0)");
+        zoomFitBtn_->setAccessibleName(zoomFitBtn_->toolTip());
+        zoomPercentBtn_->setToolTip(en ? "Reset zoom 100% (Ctrl+0)"
+                                       : "Reset zoom 100% (Ctrl+0)");
+        zoomPercentBtn_->setAccessibleName(zoomPercentBtn_->toolTip());
+    }
+    void layoutPdfToolbar() {
+        if (!pdfToolbar_) return;
+        refreshPdfToolbar();
+        bool pdf = pdfAgents_.contains(activeId_);
+        bool pill = zoomPillTimer_ && zoomPillTimer_->isActive();
+        bool fading = toolbarFade_ &&
+                      toolbarFade_->state() == QAbstractAnimation::Running;
+        if (!pdf && !pill && !fading) { pdfToolbar_->hide(); return; }
+        pdfToolbar_->adjustSize();
+        QSize sz = pdfToolbar_->sizeHint();
+        int x = qBound(8, (width() - sz.width()) / 2, qMax(8, width() - sz.width() - 8));
+        int y = qMax(8, height() - sz.height() - 18);
+        pdfToolbar_->setGeometry(x, y, sz.width(), sz.height());
+        pdfToolbar_->show();
+        pdfToolbar_->raise();
+    }
+    void showZoomIndicator() {
+        if (!pdfToolbar_) return;
+        toolbarFade_->stop();
+        toolbarOpacity_->setOpacity(1.0);
+        if (pdfAgents_.contains(activeId_)) zoomPillTimer_->stop();
+        else zoomPillTimer_->start(2600); // web: fade sesudah 2,6 detik
+        layoutPdfToolbar();
+        // Overlay/popout tetap di atas toolbar.
+        if (overlayView_ && overlayView_->isVisible()) overlayView_->raise();
+        if (popoutView_ && popoutView_->isVisible()) popoutView_->raise();
+    }
+    void setZoomFor(const QString &id, double factor, const QPoint &anchor) {
+        QWebEngineView *v = views_.value(id);
+        if (!v) return;
+        double old = v->zoomFactor();
+        double next = clampZoom(factor);
+        if (qAbs(next - old) < 0.0001) {
+            if (id == activeId_) showZoomIndicator();
+            return;
+        }
+        v->setZoomFactor(next);
+        QJsonObject zoom = state_["zoom"].toObject();
+        zoom[id] = next;
+        state_["zoom"] = zoom;
+        if (zoomSaveTimer_) zoomSaveTimer_->start(400); // debounce wheel/pinch
+        // Jangkar kursor/tengah: geser scroll sebesar selisih posisi
+        // titik jangkar dalam CSS px sebelum/sesudah zoom. Best
+        // effort: halaman web biasa kena; viewer PDF internal bisa
+        // menolak JS, di sana zoom tetap jalan dan viewer menata
+        // halamannya sendiri.
+        if (anchor.x() >= 0 && anchor.y() >= 0) {
+            double dx = anchor.x() * (1.0 / old - 1.0 / next);
+            double dy = anchor.y() * (1.0 / old - 1.0 / next);
+            if (qAbs(dx) > 0.5 || qAbs(dy) > 0.5)
+                v->page()->runJavaScript(QString("window.scrollBy(%1,%2)")
+                    .arg(dx, 0, 'f', 2).arg(dy, 0, 'f', 2));
+        }
+        if (id == activeId_) showZoomIndicator();
+    }
+    bool zoomKeyGuard() {
+        // QShortcut + fallback KeyPress bisa sama-sama terpanggil
+        // untuk satu tekanan; yang kedua dalam 70ms diabaikan.
+        qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (now - lastZoomKeyMs_ < 70) return false;
+        lastZoomKeyMs_ = now;
+        return true;
+    }
+    void zoomStep(const QString &id, int dir) {
+        QWebEngineView *v = views_.value(id);
+        if (!v || !zoomKeyGuard()) return;
+        setZoomFor(id, v->zoomFactor() * (dir > 0 ? 1.2 : 1.0 / 1.2),
+                   v->rect().center());
+    }
+    void resetZoom(const QString &id) {
+        QWebEngineView *v = views_.value(id);
+        if (!v || !zoomKeyGuard()) return;
+        setZoomFor(id, 1.0, v->rect().center());
+    }
+    bool handleZoomEvent(QObject *o, QEvent *e) {
+        switch (e->type()) {
+        case QEvent::ChildAdded: case QEvent::Enter: case QEvent::Leave:
+        case QEvent::Wheel: case QEvent::NativeGesture: case QEvent::Gesture:
+        case QEvent::KeyPress: case QEvent::MouseButtonPress:
+        case QEvent::MouseMove: case QEvent::MouseButtonRelease:
+            break;
+        default:
+            return false;
+        }
+        // Child native WebEngine lahir belakangan: pasang filter +
+        // pinch ke child baru (pola ChildAdded fix sudut panel).
+        if (e->type() == QEvent::ChildAdded) {
+            if (!agentIdForObject(o).isEmpty()) {
+                auto *child = static_cast<QChildEvent *>(e)->child();
+                if (auto *w = qobject_cast<QWidget *>(child))
+                    installZoomFilters(w);
+            }
+            return false;
+        }
+        if (o == pdfToolbar_) {
+            if (e->type() == QEvent::Enter) {
+                zoomPillTimer_->stop();
+                toolbarFade_->stop();
+                toolbarOpacity_->setOpacity(1.0);
+            } else if (e->type() == QEvent::Leave &&
+                       !pdfAgents_.contains(activeId_) &&
+                       !pdfToolbar_->geometry().contains(
+                           mapFromGlobal(QCursor::pos()))) {
+                zoomPillTimer_->start(1200);
+            }
+            return false;
+        }
+        QString id = agentIdForObject(o);
+        if (id.isEmpty()) return false;
+        QWebEngineView *view = views_.value(id);
+        auto *widget = qobject_cast<QWidget *>(o);
+        if (!view || !widget) return false;
+        // Filter terpasang di qApp + view + child: satu event bisa
+        // lewat sini lebih dari sekali, jangan zoom dobel.
+        quint64 ts = 0;
+        if (auto *ie = dynamic_cast<QInputEvent *>(e)) ts = ie->timestamp();
+        qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+        if (e == lastZoomEvent_ && ts == lastZoomEventTs_ &&
+            nowMs - lastZoomEventMs_ < 5)
+            return true;
+        auto mark = [&] {
+            lastZoomEvent_ = e; lastZoomEventTs_ = ts; lastZoomEventMs_ = nowMs;
+        };
+        switch (e->type()) {
+        case QEvent::Wheel: {
+            auto *we = static_cast<QWheelEvent *>(e);
+            if (!(we->modifiers() & Qt::ControlModifier)) return false;
+            mark();
+            double factor = view->zoomFactor();
+            if (we->angleDelta().y() != 0)
+                factor *= qPow(1.2, we->angleDelta().y() / 120.0);
+            else if (we->pixelDelta().y() != 0)
+                factor *= qExp(we->pixelDelta().y() * 0.005);
+            else
+                return true;
+            setZoomFor(id, factor, widget->mapTo(view, we->position().toPoint()));
+            return true;
+        }
+        case QEvent::NativeGesture: {
+            auto *ng = static_cast<QNativeGestureEvent *>(e);
+            if (ng->gestureType() != Qt::ZoomNativeGesture) return false;
+            mark();
+            setZoomFor(id, view->zoomFactor() * (1.0 + ng->value()),
+                       widget->mapTo(view, ng->position().toPoint()));
+            return true;
+        }
+        case QEvent::Gesture: {
+            auto *ge = static_cast<QGestureEvent *>(e);
+            auto *pinch = static_cast<QPinchGesture *>(
+                ge->gesture(Qt::PinchGesture));
+            if (!pinch) return false;
+            mark();
+            if (pinch->state() == Qt::GestureStarted) lastPinchScale_ = 1.0;
+            double scale = pinch->scaleFactor();
+            if (lastPinchScale_ > 0 && scale > 0 &&
+                pinch->state() != Qt::GestureStarted) {
+                QPoint center = widget->mapTo(
+                    view, pinch->centerPoint().toPoint());
+                setZoomFor(id, view->zoomFactor() * scale / lastPinchScale_,
+                           center);
+            }
+            lastPinchScale_ = scale;
+            return true;
+        }
+        case QEvent::KeyPress: {
+            auto *ke = static_cast<QKeyEvent *>(e);
+            if (!(ke->modifiers() & Qt::ControlModifier) ||
+                (ke->modifiers() & Qt::AltModifier))
+                return false;
+            if (ke->key() == Qt::Key_Plus || ke->key() == Qt::Key_Equal) {
+                mark(); zoomStep(id, 1); return true;
+            }
+            if (ke->key() == Qt::Key_Minus) { mark(); zoomStep(id, -1); return true; }
+            if (ke->key() == Qt::Key_0) { mark(); resetZoom(id); return true; }
+            return false;
+        }
+        case QEvent::MouseButtonPress: {
+            auto *me = static_cast<QMouseEvent *>(e);
+            bool panButton = me->button() == Qt::MiddleButton ||
+                (me->button() == Qt::LeftButton &&
+                 (me->modifiers() & Qt::ControlModifier));
+            if (!panButton || !pdfAgents_.contains(id) ||
+                view->zoomFactor() <= 1.001)
+                return false;
+            mark();
+            panning_ = true;
+            panLast_ = me->globalPosition().toPoint();
+            panTarget_ = widget;
+            QApplication::setOverrideCursor(Qt::ClosedHandCursor);
+            return true;
+        }
+        case QEvent::MouseMove: {
+            if (!panning_ || !panTarget_) return false;
+            mark();
+            auto *me = static_cast<QMouseEvent *>(e);
+            QPoint now = me->globalPosition().toPoint();
+            QPoint delta = now - panLast_;
+            panLast_ = now;
+            if (!delta.isNull()) {
+                QPoint pos = panTarget_->mapFromGlobal(now);
+                QWheelEvent we(pos, now, delta, QPoint(0, 0),
+                               Qt::NoButton, Qt::NoModifier,
+                               Qt::ScrollUpdate, false);
+                QApplication::sendEvent(panTarget_, &we);
+            }
+            return true;
+        }
+        case QEvent::MouseButtonRelease: {
+            if (!panning_) return false;
+            mark();
+            panning_ = false;
+            panTarget_ = nullptr;
+            QApplication::restoreOverrideCursor();
+            return true;
+        }
+        default:
+            return false;
+        }
     }
 
     // ----- unduhan -----
@@ -829,6 +1350,28 @@ private:
         progress();
     }
 
+    // Luminansi latar halaman aktif buat tint tombol B melayang:
+    // terang -> B hitam, gelap -> B putih. Dulu pageBgLum selalu
+    // null di Qt, B putih terus dan nyaris hilang di halaman/tema
+    // terang (Mr Wan 2026-12-08 23:17 WIB).
+    void probePageBgLum() {
+        QWebEngineView *v = views_.value(activeId_);
+        if (!v) return;
+        v->page()->runJavaScript(
+            "(function(){function bg(el){return el?getComputedStyle(el).backgroundColor:''}"
+            "var c=bg(document.body);"
+            "if(!c||c==='transparent'||/rgba\\(0, 0, 0, 0\\)/.test(c))c=bg(document.documentElement);"
+            "var m=/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([0-9.]+))?\\)/.exec(c||'');"
+            "if(!m||(m[4]!==undefined&&parseFloat(m[4])<0.05))return -1;"
+            "return Math.round((0.2126*m[1]+0.7152*m[2]+0.0722*m[3])/255*1000);})()",
+            [this, v](const QVariant &r) {
+                if (views_.value(activeId_) != v) return;
+                double lum = r.toDouble();
+                if (lum >= 0 && qAbs(lum - pageBgLum_) > 1) {
+                    pageBgLum_ = lum; pushState();
+                }
+            });
+    }
     // ----- state publik ke shell (bentuk sama public_state Tauri) -----
     QJsonObject publicState() {
         auto roster = accounts();
@@ -838,7 +1381,7 @@ private:
         QJsonArray unread = state_["unread"].toArray();
         for (auto &a : roster) {
             QJsonObject o{{"id", a.id}, {"name", a.name}, {"role", a.role},
-                          {"shortRole", a.shortRole}, {"url", a.url}, {"service", a.service},
+                          {"shortRole", a.shortRole}, {"email", a.email}, {"url", a.url}, {"service", a.service},
                           {"custom", a.custom}, {"created", views_.contains(a.id)},
                           {"unread", unread.contains(a.id)}};
             o["manualAvatar"] = avatars.contains(a.id) ? QJsonValue(avatars[a.id]) : QJsonValue(QJsonValue::Null);
@@ -887,9 +1430,11 @@ private:
                                      {"configured", !key.isEmpty()}}},
                 {"unread", unread},
                 {"hasUnread", !unread.isEmpty()},
-                {"pageBgLum", QJsonValue::Null},
+                {"pageBgLum", pageBgLum_ < 0 ? QJsonValue::Null
+                                             : QJsonValue(pageBgLum_)},
                 {"presets", presets},
-                {"shortcutHint", QString("Ctrl+1 sampai %1 pindah tab, Ctrl+, Pengaturan. "
+                {"shortcutHint", QString("Ctrl+1 sampai %1 pindah tab, Ctrl+, Pengaturan, "
+                                          "Ctrl+scroll/+/-/0 zoom. "
                                           "Login tiap tab sekali, sesi tersimpan di laptop ini.")
                                       .arg(qMin(9, int(roster.size())))},
                 {"hiddenBuiltins", hiddenBuiltins()},
@@ -987,6 +1532,7 @@ private:
         }
         if (cmd == "set_language") {
             state_["language"] = args["language"].toString()=="en" ? "en" : "id";
+            layoutShell();
             saveState(); pushState(); reloadTalkTheme(); ok(); return;
         }
         if (cmd == "set_talk_config") {
@@ -1019,6 +1565,13 @@ private:
                 if (note.isEmpty()) notes.remove(args["id"].toString());
                 else notes[args["id"].toString()] = note;
                 state_["account_notes"] = notes;
+            }
+            if (!args["email"].isNull()) {
+                QJsonObject emails = state_["account_emails"].toObject();
+                QString email = args["email"].toString().trimmed().left(80);
+                if (email.isEmpty()) emails.remove(args["id"].toString());
+                else emails[args["id"].toString()] = email;
+                state_["account_emails"] = emails;
             }
             saveState(); pushState();
             // Nama baru = kunci autosync foto ke Talk berubah.
@@ -1073,6 +1626,13 @@ private:
                 if (note.isEmpty()) notes.remove(accountId);
                 else notes[accountId] = note;
                 state_["account_notes"] = notes;
+            }
+            {
+                QJsonObject emails = state_["account_emails"].toObject();
+                QString email = input["email"].toString().trimmed().left(80);
+                if (email.isEmpty()) emails.remove(accountId);
+                else emails[accountId] = email;
+                state_["account_emails"] = emails;
             }
             saveState(); pushState();
             if (cmd == "add_custom_account") { switchAccount(accountId); closeOverlay(); }
@@ -1144,6 +1704,11 @@ private:
             for (auto v : customs)
                 if (v.toObject()["id"].toString() != accountId) kept.append(v);
             state_["custom_accounts"] = kept;
+            {
+                QJsonObject zoom = state_["zoom"].toObject();
+                zoom.remove(accountId);
+                state_["zoom"] = zoom;
+            }
             {
                 QJsonObject notes = state_["account_notes"].toObject();
                 notes.remove(accountId);

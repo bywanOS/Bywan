@@ -27,5 +27,6 @@ window.applyBywanTheme = function applyBywanTheme(state) {
     const lum = (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255)
       + 0.0722 * (n & 255)) / 255;
     root.colorScheme = lum > 0.5 ? 'light' : 'dark';
+    document.documentElement.dataset.scheme = lum > 0.5 ? 'light' : 'dark';
   }
 };

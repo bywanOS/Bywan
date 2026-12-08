@@ -21,6 +21,7 @@ const els = {
   presetChips: document.getElementById('preset-chips'),
   name: document.getElementById('custom-name'),
   noteInput: document.getElementById('custom-note-input'),
+  emailInput: document.getElementById('custom-email-input'),
   avatarInput: document.getElementById('custom-avatar'),
   avatarPreview: document.getElementById('avatar-preview'),
   avatarRemoveBtn: document.getElementById('btn-avatar-remove'),
@@ -308,6 +309,11 @@ function openRowMenu(account, li) {
   });
   menu.append(edit, del);
   li.append(menu);
+  // Baris bawah: menu membuka ke atas, tidak kepotong footer.
+  const listRect = els.agentList.getBoundingClientRect();
+  if (menu.getBoundingClientRect().bottom > listRect.bottom) {
+    menu.classList.add('menu-up');
+  }
   rowMenu = menu;
   applyUiLang();
   edit.focus();
@@ -335,6 +341,10 @@ function attachRowGestures(li, account) {
     if (e.button !== 0 || e.target.closest('.agent-menu')) return;
     startX = e.clientX; startY = e.clientY;
     armed = false; dragging = false;
+    // Capture sejak tekan: pointermove/up tetap sampai ke baris
+    // walau kursor keluar baris/overlay (drag laptop Mr Wan gagal
+    // karena move hilang begitu keluar dari tombol baris).
+    try { li.setPointerCapture(e.pointerId); } catch (_) {}
     timer = setTimeout(() => {
       armed = true;
       li.classList.add('longpress');
@@ -352,24 +362,33 @@ function attachRowGestures(li, account) {
     if (!dragging && Math.abs(dy) > 6) {
       dragging = true;
       li.classList.add('dragging');
-      li.setPointerCapture(e.pointerId);
     }
     if (dragging) {
+      e.preventDefault();
       li.style.transform = 'translateY(' + dy + 'px)';
-      const rows = [...els.agentList.querySelectorAll('.agent-row')];
-      for (const row of rows) {
-        if (row === li) continue;
-        const r = row.getBoundingClientRect();
-        const mid = r.top + r.height / 2;
-        if (e.clientY < mid && row === li.nextElementSibling) {
-          els.agentList.insertBefore(li, row);
+      // Tukar posisi dengan tetangga yang titik tengahnya sudah
+      // dilewati kursor, dua arah (bug lama: seret ke bawah
+      // tidak pernah menukar karena hanya mengecek tetangga atas).
+      const next = li.nextElementSibling;
+      const prev = li.previousElementSibling;
+      if (next) {
+        const r = next.getBoundingClientRect();
+        if (e.clientY > r.top + r.height / 2) {
+          els.agentList.insertBefore(next, li);
           startY = e.clientY; li.style.transform = '';
-          break;
         }
-        if (e.clientY > mid && row === li.previousElementSibling) {
-          els.agentList.insertBefore(row, li);
+      } else if (prev) {
+        const r = prev.getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) {
+          els.agentList.insertBefore(li, prev);
           startY = e.clientY; li.style.transform = '';
-          break;
+        }
+      }
+      if (prev && li.previousElementSibling === prev) {
+        const r = prev.getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) {
+          els.agentList.insertBefore(li, prev);
+          startY = e.clientY; li.style.transform = '';
         }
       }
       [...els.agentList.querySelectorAll('.agent-key')]
@@ -411,7 +430,7 @@ function renderAgentList(state) {
     btn.type = 'button';
     btn.className = 'agent-item' + (active ? ' active' : '');
     if (active) btn.setAttribute('aria-current', 'page');
-    const noteText = (account.shortRole || account.role || '').trim();
+    const noteText = (account.email || account.shortRole || account.role || '').trim();
     btn.setAttribute('aria-label', 'Buka ' + account.name
       + (noteText ? ', ' + noteText : '')
       + (account.unread ? ', ada notifikasi belum dibaca' : ''));
@@ -498,7 +517,7 @@ function renderThemes(state) {
     if (active) {
       const check = document.createElement('span');
       check.innerHTML = window.bywanIcon('check', 'theme-check');
-      check.style.color = theme.swatch.text;
+      check.firstChild.style.color = theme.swatch.text;
       swatch.append(check.firstChild);
     }
     const label = document.createElement('span');
@@ -750,6 +769,7 @@ function openForm(account) {
   const preset = selectedPreset();
   els.name.value = account ? account.name : preset.label;
   els.noteInput.value = account ? (account.shortRole || account.role || '') : '';
+  if (els.emailInput) els.emailInput.value = account ? (account.email || '') : '';
   els.url.value = account ? account.url : preset.url;
   formAvatar = account && account.manualAvatar ? account.manualAvatar : null;
   formAvatarOriginal = formAvatar;
@@ -882,12 +902,13 @@ els.form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const input = {
     name: els.name.value, note: els.noteInput.value.trim().slice(0, 40),
+    email: els.emailInput ? els.emailInput.value.trim().slice(0, 80) : '',
     url: els.url.value, preset: els.preset.value,
   };
   els.saveBtn.disabled = true;
   try {
     const result = editingId && !editingCustom
-      ? await window.bywanAgent.renameAccount(editingId, els.name.value, input.note)
+      ? await window.bywanAgent.renameAccount(editingId, els.name.value, input.note, input.email)
       : editingId
         ? await window.bywanAgent.updateCustomAccount(editingId, input)
         : await window.bywanAgent.addCustomAccount(input);

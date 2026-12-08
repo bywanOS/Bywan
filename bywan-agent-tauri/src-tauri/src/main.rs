@@ -759,14 +759,24 @@ fn handle_signal(app: &AppHandle, account_id: &str, signal: Signal) {
     }
 }
 
-fn handle_shortcut(app: &AppHandle, key: &str) {
+fn handle_shortcut(app: &AppHandle, key: &str, step: Option<f64>) {
     match key {
         "," => {
             let _ = toggle_overlay_inner(app, "settings");
         }
-        "=" | "+" => zoom_active(app, 1),
-        "-" => zoom_active(app, -1),
-        "0" => zoom_active(app, 0),
+        "=" | "+" => zoom_active(app, 0.1, false),
+        "-" => zoom_active(app, -0.1, false),
+        "0" | "zoom-reset" => zoom_active(app, 0.0, true),
+        // Ctrl+wheel/pinch/toolbar dari init.js: langkah float
+        // (arah + besar), dibatasi di sini juga supaya sinyal rusak
+        // tidak melompatkan zoom. zoom-sync = langkah 0, hanya minta
+        // persen otoritatif untuk toolbar PDF.
+        "zoom" => {
+            if let Some(step) = step.filter(|v| v.is_finite()) {
+                zoom_active(app, step.clamp(-1.0, 1.0), false);
+            }
+        }
+        "zoom-sync" => zoom_active(app, 0.0, false),
         digit => {
             if let Ok(n) = digit.parse::<usize>() {
                 let id = {
@@ -1015,23 +1025,41 @@ fn handle_avatar_signal(app: &AppHandle, account_id: &str, title: &str) {
     }
 }
 
-fn zoom_active(app: &AppHandle, direction: i32) {
+/// Zoom webview agent aktif: langkah float (keyboard 0.1, wheel/pinch
+/// proporsional dari init.js), reset ke 100%, clamp 0.25-5 (PDF butuh
+/// lebih lebar dari clamp lama 0.5-2.0), persisten per agent. Sesudah
+/// set_zoom, pill persen (web: muncul lalu fade; PDF: toolbar tetap)
+/// diupdate lewat eval __bywanZoomSet pada SETIAP zoom_active.
+/// Catatan batas: viewer PDF internal WebView2 adalah halaman internal;
+/// eval/script suntikan umumnya tidak jalan di sana, jadi toolbar tidak
+/// tampil di viewer itu dan zoom-nya milik viewer. set_zoom tetap
+/// diterapkan ke webview-nya dari sini.
+fn zoom_active(app: &AppHandle, step: f64, reset: bool) {
     let (active_id, next) = {
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
         let active_id = inner.persisted.active_id.clone();
         let current = inner.persisted.zoom.get(&active_id).copied().unwrap_or(1.0);
-        let next = if direction == 0 {
+        let next = if reset {
             1.0
         } else {
-            (current + direction as f64 * 0.1).clamp(0.5, 2.0)
+            (current + step).clamp(0.25, 5.0)
         };
-        inner.persisted.zoom.insert(active_id.clone(), next);
-        save_persisted(app, &inner);
+        // Bulatkan 3 desimal: langkah wheel float tidak menumpuk drift
+        // di file persisten/persen.
+        let next = (next * 1000.0).round() / 1000.0;
+        // zoom-sync (langkah 0, tiap dokumen dimuat) tidak menulis file.
+        if next != current {
+            inner.persisted.zoom.insert(active_id.clone(), next);
+            save_persisted(app, &inner);
+        }
         (active_id, next)
     };
     if let Some(webview) = app.get_webview(&agent_label(&active_id)) {
         let _ = webview.set_zoom(next);
+        let _ = webview.eval(format!(
+            "window.__bywanZoomSet&&window.__bywanZoomSet({next})"
+        ));
     }
 }
 
@@ -1501,8 +1529,12 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
     } else {
         url.host_str().unwrap_or_default().to_string()
     };
+    // __bywanAgentWebview menandai webview agent utama: hanya di sini
+    // init.js mencegat shortcut/Ctrl+wheel dan menampilkan toolbar PDF.
+    // Popup login memakai INIT_SCRIPT polos tanpa tanda ini, jadi
+    // Ctrl+wheel di popup tetap perilaku bawaan WebView2.
     let init_script = format!(
-        "window.__bywanAvatarHost = {};\n{}",
+        "window.__bywanAvatarHost = {};\nwindow.__bywanAgentWebview = true;\n{}",
         serde_json::to_string(&avatar_host).unwrap_or_else(|_| "\"\"".into()),
         INIT_SCRIPT
     );
@@ -1573,7 +1605,8 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
             } else if let Some(json) = title.strip_prefix(SHORTCUT_PREFIX) {
                 if let Ok(value) = serde_json::from_str::<serde_json::Value>(json) {
                     if let Some(key) = value.get("key").and_then(|v| v.as_str()) {
-                        handle_shortcut(&app_title, key);
+                        let step = value.get("step").and_then(|v| v.as_f64());
+                        handle_shortcut(&app_title, key, step);
                     }
                 }
             }
@@ -1631,7 +1664,7 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
         inner.persisted.zoom.get(&account.id).copied()
     };
     if let Some(zoom) = zoom {
-        let _ = webview.set_zoom(zoom);
+        let _ = webview.set_zoom(zoom.clamp(0.25, 5.0));
     }
     Ok(())
 }

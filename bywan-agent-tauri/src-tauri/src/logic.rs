@@ -487,10 +487,12 @@ pub fn sanitize_auto_avatars(
 /// WhatsApp/Perplexity/Grok/Talk) selalu ikon brand-nya; avatar
 /// otomatis dari halaman tidak boleh menimpanya (ChatGPT pernah
 /// tampil logo mirip HeyGen, Gemini wordmark penuh). Pengecualian
-/// hanya avatar manual. Otomatis tetap untuk Muse dan agent
-/// kustom tanpa brand (service custom).
+/// hanya avatar manual. Muse ikut berbrand (Mr Wan 2026-12-09
+/// 01:23: avatar profil lingkaran di tile kotak = dobel bentuk;
+/// tile brand Muse full-bleed satu bentuk). Otomatis hanya
+/// agent kustom tanpa brand (service custom).
 pub fn auto_avatar_allowed(account: &Account) -> bool {
-    account.service == "muse" || account.service == "custom"
+    account.service == "custom"
 }
 
 /// Avatar yang tampil: unggahan manual selalu menimpa; otomatis

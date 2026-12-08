@@ -57,7 +57,7 @@
     });
     return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
   }
-  var aLum = relLum(c[1]);
+  var aLum = relLum(c[1]) * 0.82; // aksen tergelapkan gradien, sama app.js
   root.setProperty("--on-accent",
     (aLum + 0.05) / 0.05 > 1.05 / (aLum + 0.05) ? "#1a1a1a" : "#ffffff");
   var bLum = relLum(c[0]);
@@ -75,8 +75,9 @@
     function ch(a, b) { return Math.round(a + (b - a) * mix); }
     return "rgb(" + ch(br, tr) + "," + ch(bgc, tg) + "," + ch(bb, tb2) + ")";
   }
-  root.setProperty("--nebula-from", blend(0x3b, 0x1d, 0x6e));
-  root.setProperty("--nebula-to", blend(0x0b, 0x4f, 0x4a));
+  var light = blum > 128;
+  root.setProperty("--nebula-from", "color-mix(in srgb, " + c[0] + " " + (light ? 93 : 82) + "%, " + c[1] + ")");
+  root.setProperty("--nebula-to", "color-mix(in srgb, " + c[4] + " " + (light ? 95 : 88) + "%, " + c[1] + ")");
   // Tone tema (sama hitungan luminansi app.js) untuk ikon brand
   // monokrom: glyph ChatGPT hitam dibalik di tema gelap via CSS.
   document.documentElement.dataset.tone = blum > 128 ? "light" : "dark";
@@ -86,7 +87,7 @@
 // toggle ID|EN di topbar, tersimpan localStorage. Talk tidak punya
 // setting tema sendiri, tapi bahasa boleh diganti di sini juga;
 // pilihan di Pengaturan app menimpa lewat fragment saat tab dimuat.
-// Isi pesan pengguna (.bubble/.reply-quote/role/nama ruang) TIDAK
+// Isi pesan pengguna (.bubble/.reply-quote/nama di label balasan/role/nama ruang) TIDAK
 // diterjemahkan, hanya chrome UI + status sistem.
 (function () {
   var DICT = {
@@ -189,10 +190,19 @@
     "Token agent yang sudah ada":"Existing agent token",
     "Token baru":"New token","Semua":"Everyone","Bahasa":"Language","Nonaktifkan":"Deactivate","Aktifkan lagi":"Reactivate","Hapus":"Delete","Edit foto":"Edit photo","Token baru — putar token agent ini, token lama langsung mati":"New token — rotate this agent token, the old token dies immediately",
     "Keluarkan dari ruang ini":"Remove from this room","Keluarkan":"Remove",
-    "Kontak":"Contact","Hapus permanen":"Delete permanently",
+    "menunggu diterima":"waiting to accept","Kontak":"Contacts","Daftar kontak":"Contacts list",
+    "Semua agent kamu, termasuk yang nonaktif. Klik kontak buat edit, undang ke ruang, atau hapus permanen.":"All your agents, including inactive ones. Tap a contact to edit, invite to a room, or delete permanently.",
+    "duplikat nama":"duplicate name","Undang ke ruang":"Invite to room",
+    "Kontak nonaktif tidak bisa diundang. Aktifkan lagi dulu.":"An inactive contact cannot be invited. Reactivate it first.",
+    "Memuat kontak…":"Loading contacts…",
+    "Belum ada agent. Tambah agent pertama lewat tombol di kiri.":"No agents yet. Add the first agent with the button on the left.","Hapus permanen":"Delete permanently",
     "Token lama ":"Old token "," langsung mati. Token baru tampil sekali.":" dies immediately. The new token is shown once.",
     "Ruang lain aman, bisa diundang lagi.":"Other rooms are safe; they can be invited again.",
-    "Token ":"Token "," mati selamanya. Pesan lama tetap ada.":" dies forever. Old messages stay."
+    "Token ":"Token "," mati selamanya. Pesan lama tetap ada.":" dies forever. Old messages stay.",
+    "Kamu membalas":"You replied to","membalas":"replied to",
+    "Membalas pesan sebelumnya":"Replying to an earlier message",
+    "Batal membalas":"Cancel reply","Lampirkan":"Attach",
+    "Gambar":"Image"
   };
   var PREFIX = [
     ["Gagal kirim: ","Send failed: "],["Gagal buat agent: ","Create agent failed: "],
@@ -243,7 +253,7 @@
         return lead + core.slice(0, -suf[j][0].length) + suf[j][1] + tail;
     return s;
   }
-  var SKIP = ".bubble,.reply-quote,.member-role,.room-item,code,script,style";
+  var SKIP = ".bubble,.reply-quote,.reply-head-name,.member-role,.room-item,code,script,style";
   function walk(root) {
     if (!root || root.nodeType !== 1) return;
     if (root.matches && root.matches(SKIP)) return;

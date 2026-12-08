@@ -300,12 +300,18 @@ img.brand-icon { object-fit: contain; }
    rata semua agent, tidak ada kotak di dalam kotak tema. */
 .agent-tile:has(> img.brand-img) { overflow: hidden; border-color: transparent; }
 .agent-tile .brand-img { width: 100%; height: 100%; object-fit: contain; padding: 14%; box-sizing: border-box; border-radius: var(--radius-icon); }
-.agent-tile:has(> .brand-talk) { background: #e50914; }
-.agent-tile:has(> .brand-chatgpt), .agent-tile:has(> .brand-grok),
-.agent-tile:has(> .brand-perplexity) { background: #000; }
-.agent-tile:has(> .brand-claude) { background: #f0eee6; }
-.agent-tile:has(> .brand-gemini), .agent-tile:has(> .brand-crosswalk),
-.agent-tile:has(> .brand-muse), .agent-tile:has(> .brand-whatsapp) { background: #fff; }
+/* Latar brand menang atas tile aktif hitam: tanpa ini ikon
+   putih Muse terbingkai kotak hitam (Mr Wan 01:23). */
+:is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-talk) { background: #e50914; }
+:is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-chatgpt), :is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-grok),
+/* Latar brand menang atas tile aktif hitam: tanpa ini ikon
+   putih Muse terbingkai kotak hitam (Mr Wan 01:23). */
+:is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-perplexity) { background: #000; }
+:is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-claude) { background: #f0eee6; }
+/* Latar brand menang atas tile aktif hitam: tanpa ini ikon
+   putih Muse terbingkai kotak hitam (Mr Wan 01:23). */
+:is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-gemini), :is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-crosswalk),
+:is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-muse), :is(.agent-row,.agent-row.active) .agent-tile:has(> .brand-whatsapp) { background: #fff; }
 .agent-tile .brand-chatgpt { filter: invert(1); }
 .agent-tile .brand-talk, .agent-tile .brand-muse, .agent-tile .brand-grok,
 .agent-tile .brand-perplexity, .agent-tile .brand-whatsapp {
@@ -318,7 +324,8 @@ img.brand-icon { object-fit: contain; }
 }
 /* Jendela shell transparan: panel/tombol/pop-out yang menggambar
    bentuknya sendiri, sudut jendela tidak pernah kotak. */
-html.shell-window, html.shell-window body { background: transparent; }
+html.shell-window, html.shell-window body,
+body.overlay-window, body.popout-window { background: transparent; }
 [data-icon] { display: inline-grid; place-items: center; }
 
 /* Scrollbar modern tipis di semua permukaan shell, bukan bawaan lama. */
@@ -350,7 +357,8 @@ body.overlay-window { overflow: hidden; background: transparent; }
   color: var(--text);
 }
 body.overlay-window .agent-dialog,
-body.overlay-window .settings {
+body.overlay-window .settings,
+body.overlay-window .guide {
   position: static;
   width: 100%; max-width: none;
   height: 100vh; max-height: none;
@@ -1089,3 +1097,92 @@ body.popout-window { position: relative; }
 .guide-row .row-icon{flex:0 0 auto;margin-top:2px}
 .guide-row b{font-size:15px}
 .guide-row p{margin:3px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+
+/* --- Audit shell 2026-12-08 (Qt+Tauri, matriks 5 gaya x aksen) --- */
+/* Email ikut bahasa input lain; dulu type=email lolos semua aturan
+   form jadi kotak putih kecil bawaan browser di semua gaya. */
+.custom-form input[type="email"] {
+  height: 46px; padding: 0 13px; width: 100%;
+  background: var(--input-bg); border: 1px solid var(--btn-border);
+  border-radius: var(--radius-input);
+  color: var(--text); font: inherit; font-size: 14px;
+}
+html[data-style="android"] .custom-form input[type="email"] {
+  border: 0; border-bottom: 2px solid var(--border);
+  border-radius: 16px 16px 4px 4px;
+}
+html[data-style="nebula"] .custom-form input[type="email"] { color: #ffffff; }
+/* ChatGPT: glyph favicon adaptif (hitam di terang, putih di gelap).
+   Invert hanya tema terang; di tema gelap glyph putih di tile hitam
+   apa adanya (dulu invert selalu = hitam di atas hitam, tile kosong). */
+html[data-scheme="dark"] .agent-tile .brand-chatgpt { filter: none; }
+/* Di permukaan Nebula (selalu gelap) glyph ChatGPT tema terang harus
+   dibalik supaya tidak hitam di atas gradien ungu. */
+html[data-style="nebula"][data-scheme="light"] .preset-chip .brand-chatgpt,
+html[data-style="nebula"][data-scheme="light"] .avatar-preview .brand-chatgpt {
+  filter: invert(1);
+}
+/* Agent tidur: tile tetap penuh, hanya glyph yang redup — dulu
+   opacity+grayscale di seluruh tile mencuci merek sampai nyaris
+   hilang di tema terang/kuning. */
+.agent-tile.sleeping { opacity: 1; filter: none; }
+.agent-tile.sleeping img, .agent-tile.sleeping .icon {
+  opacity: .55; filter: grayscale(.45);
+}
+/* Titik unread harus terbaca di tile merah Talk + baris aktif. */
+.agent-dot { border-color: var(--surface); }
+.agent-row.active .agent-dot {
+  background: var(--on-accent); border-color: var(--accent);
+}
+html[data-style="nebula"] .agent-dot { border-color: rgb(38 22 84); }
+html[data-style="nebula"] .agent-row.active .agent-dot {
+  background: #e61b1b; border-color: #ffffff;
+}
+/* Subjudul kosong tidak menyisakan baris hantu. */
+.brand p:empty, .settings-head p:empty { display: none; }
+/* RP-57: ikon seksi dan ikon baris pengaturan sama persis (bell/
+   gauge/external/update/book/globe dobel). Ikon seksi yang tinggal. */
+.setting-row { grid-template-columns: minmax(0, 1fr) auto; }
+.setting-row .row-icon { display: none; }
+/* Toggle bahasa ikut radius gaya (dulu kotak di gaya membulat). */
+.lang-toggle { border-radius: var(--radius-btn); }
+/* Kartu gaya: nama rata bawah walau satu label membungkus 2 baris. */
+.style-card { display: flex; flex-direction: column; }
+.style-card-name { margin-top: auto; padding-top: 8px; }
+@media (max-width: 360px) {
+  /* Sempit: badge nomor preview mengalah supaya nama tidak "Mus...". */
+  .sp-badge { display: none; }
+}
+/* Badge nomor Android: aksen murni di tint aksen tenggelam di
+   tema gelap-merah/kuning; campur teks tema supaya terbaca. */
+html[data-style="android"] .agent-key {
+  color: color-mix(in srgb, var(--accent) 45%, var(--text));
+}
+/* Pop-out gaya membulat: tepi kiri bukan lagi sliver aksen. */
+html:not([data-style="bywan"]) .popout { border-left-color: var(--panel-border); }
+/* Panduan: --line/--radius-s tidak pernah terdefinisi (border mati,
+   radius 14px bocor ke gaya Bywan radius 0). Token gaya asli. */
+.guide-row {
+  border: 1px solid var(--border-soft);
+  border-radius: min(var(--radius-item), 20px);
+  background: var(--card-bg);
+}
+.guide-row .row-icon { color: var(--muted); display: grid; place-items: center; }
+html[data-style="nebula"] .guide-row {
+  border-color: rgb(255 255 255 / 0.16); background: rgb(255 255 255 / 0.08);
+}
+html[data-style="nebula"] .guide-row p { color: rgb(255 255 255 / 0.72); }
+html[data-style="nebula"] .guide-row .row-icon { color: rgb(45 212 191 / 0.9); }
+/* Menu baris: radius dibatasi (Nebula pill 999 = kapsul aneh),
+   permukaan ikut panel di Nebula (bukan putih tema terang),
+   dan bisa membuka ke atas di baris bawah (.menu-up dari JS). */
+.agent-menu { border-radius: min(var(--radius-item), 20px); }
+.agent-menu-item { border-radius: min(var(--radius-btn), 14px); }
+.agent-menu.menu-up { top: auto; bottom: calc(100% - 6px); }
+html[data-style="nebula"] .agent-menu {
+  background: rgb(38 22 84); border-color: rgb(255 255 255 / 0.22);
+  color: #ffffff;
+}
+html[data-style="nebula"] .agent-menu-item { color: #ffffff; }
+html[data-style="nebula"] .agent-menu-item:hover { background: rgb(255 255 255 / 0.14); }
+html[data-style="nebula"] .agent-menu-text { color: rgb(255 255 255 / 0.72); }

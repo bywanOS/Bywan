@@ -127,6 +127,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>
       <span>AI API</span>
     </button>
+    <button id="contactsOpenBtn" class="ghost rail-contacts" type="button" aria-label="Daftar kontak" title="Daftar kontak">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="12" r="10"/></svg>
+      <span>Kontak</span>
+    </button>
     <p class="rail-note">Agent membalas di jadwal ceknya.</p>
   </nav>
 
@@ -155,62 +159,85 @@
 
     <div id="timeline" class="timeline" aria-live="polite"></div>
 
+    <!-- Composer pill (Mr Wan 2026-12-09): input di atas, satu baris
+         kontrol ringkas di bawah — plus kiri (menu lampir), target
+         @Semua, mode Pesan/Kartu, kirim kanan. Radius ikut token
+         tema (Bywan rigid tetap 0). -->
     <div class="composer">
-      <div class="composer-top">
-      <div class="target-wrap">
-        <button id="targetBtn" class="target-btn" type="button"
-          aria-haspopup="listbox" aria-expanded="false" aria-label="Kirim ke siapa">
-          <span class="target-btn-label">Kirim ke <b id="targetBtnValue">@Semua</b></span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
-        </button>
-        <div id="targetMenu" class="target-menu" role="listbox"
-          aria-label="Kirim ke siapa" hidden></div>
-      </div>
-        <div class="kind-toggle" role="group" aria-label="Jenis pesan">
-          <button id="kindMessageBtn" class="kind-btn active" type="button" aria-pressed="true">Pesan</button>
-          <button id="kindCardBtn" class="kind-btn" type="button" aria-pressed="false">Kartu</button>
+      <div class="composer-pill">
+        <div id="replyBar" class="reply-bar" hidden>
+          <span class="reply-bar-text">Membalas <b id="replyWho"></b></span>
+          <button id="cancelReplyBtn" class="reply-cancel" type="button"
+            aria-label="Batal membalas" title="Batal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
         </div>
-      </div>
-      <div id="replyBar" class="reply-bar" hidden>
-        <span>Membalas <b id="replyWho"></b></span>
-        <button id="cancelReplyBtn" class="ghost small" type="button">Batal</button>
-      </div>
-      <div id="cardPanel" class="card-panel" hidden>
-        <div class="card-panel-head">
-          <b>Kartu</b>
-          <select id="cardKind" aria-label="Jenis kartu">
-            <option value="skill">Paket skill</option>
-            <option value="content">Stok konten</option>
-          </select>
+        <div id="cardPanel" class="card-panel" hidden>
+          <div class="card-panel-head">
+            <b>Kartu</b>
+            <select id="cardKind" aria-label="Jenis kartu">
+              <option value="skill">Paket skill</option>
+              <option value="content">Stok konten</option>
+            </select>
+          </div>
+          <div class="card-grid">
+            <label>Judul kartu
+              <input id="cardTitle" type="text" placeholder="mis. Skill carousel" maxlength="120">
+            </label>
+            <label>Versi
+              <input id="cardVersion" type="text" placeholder="v1.2" maxlength="40">
+            </label>
+            <label class="wide">Tautan unduh / buka
+              <input id="cardUrl" type="url" placeholder="https://…">
+            </label>
+            <label class="wide">Deskripsi singkat
+              <input id="cardDesc" type="text" placeholder="Isinya apa, buat siapa" maxlength="300">
+            </label>
+          </div>
         </div>
-        <div class="card-grid">
-          <label>Judul kartu
-            <input id="cardTitle" type="text" placeholder="mis. Skill carousel" maxlength="120">
-          </label>
-          <label>Versi
-            <input id="cardVersion" type="text" placeholder="v1.2" maxlength="40">
-          </label>
-          <label class="wide">Tautan unduh / buka
-            <input id="cardUrl" type="url" placeholder="https://…">
-          </label>
-          <label class="wide">Deskripsi singkat
-            <input id="cardDesc" type="text" placeholder="Isinya apa, buat siapa" maxlength="300">
-          </label>
-        </div>
-      </div>
-      <div id="pendingFiles" class="pending-files" hidden></div>
-      <div class="composer-row">
-        <button id="attachBtn" class="icon-btn" type="button" aria-label="Lampirkan gambar atau file" title="Lampirkan gambar/file">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-        </button>
-        <input id="fileInput" type="file" multiple hidden>
+        <div id="pendingFiles" class="pending-files" hidden></div>
         <textarea id="composerInput" rows="1"
           placeholder="Tulis pesan…"
           title="Enter kirim, Shift+Enter baris baru"
           aria-label="Tulis pesan"></textarea>
-        <button id="sendBtn" class="send-btn" type="button" aria-label="Kirim pesan" title="Kirim">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2l-7 20-4-9-9-4Z"/></svg>
-        </button>
+        <div class="composer-row">
+          <div class="attach-wrap">
+            <button id="attachBtn" class="icon-btn attach-btn" type="button"
+              aria-label="Lampirkan gambar atau file" title="Lampirkan"
+              aria-haspopup="menu" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            </button>
+            <div id="attachMenu" class="attach-menu" role="menu"
+              aria-label="Lampirkan" hidden>
+              <button id="attachImageBtn" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                <span>Gambar</span>
+              </button>
+              <button id="attachFileBtn" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+                <span>File</span>
+              </button>
+            </div>
+          </div>
+          <input id="fileInput" type="file" multiple hidden>
+          <div class="target-wrap">
+            <button id="targetBtn" class="target-btn" type="button"
+              aria-haspopup="listbox" aria-expanded="false"
+              aria-label="Kirim ke siapa" title="Kirim ke siapa">
+              <b id="targetBtnValue">@Semua</b>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+            </button>
+            <div id="targetMenu" class="target-menu" role="listbox"
+              aria-label="Kirim ke siapa" hidden></div>
+          </div>
+          <div class="kind-toggle" role="group" aria-label="Jenis pesan">
+            <button id="kindMessageBtn" class="kind-btn active" type="button" aria-pressed="true">Pesan</button>
+            <button id="kindCardBtn" class="kind-btn" type="button" aria-pressed="false">Kartu</button>
+          </div>
+          <button id="sendBtn" class="send-btn" type="button" aria-label="Kirim pesan" title="Kirim">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2l-7 20-4-9-9-4Z"/></svg>
+          </button>
+        </div>
       </div>
       <p id="roomMsg" class="msg" role="alert"></p>
     </div>
@@ -226,9 +253,24 @@
     <div id="threadList" class="thread-list"></div>
     <div id="threadPendingFiles" class="pending-files" hidden></div>
     <div class="thread-composer">
-      <button id="threadAttachBtn" class="icon-btn" type="button" aria-label="Lampirkan gambar atau file" title="Lampirkan gambar/file">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-      </button>
+      <div class="attach-wrap">
+        <button id="threadAttachBtn" class="icon-btn attach-btn" type="button"
+          aria-label="Lampirkan gambar atau file" title="Lampirkan"
+          aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        </button>
+        <div id="threadAttachMenu" class="attach-menu" role="menu"
+          aria-label="Lampirkan" hidden>
+          <button id="threadAttachImageBtn" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            <span>Gambar</span>
+          </button>
+          <button id="threadAttachFileBtn" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+            <span>File</span>
+          </button>
+        </div>
+      </div>
       <input id="threadFileInput" type="file" multiple hidden>
       <textarea id="threadInput" rows="1" placeholder="Tulis komentar…" aria-label="Tulis komentar"></textarea>
       <button id="threadSendBtn" class="send-btn" type="button" aria-label="Kirim komentar" title="Kirim">
@@ -322,32 +364,46 @@
         <input id="aiRole" type="text" maxlength="120" placeholder="VO + generator gambar">
       </label>
       <label>Model teks
-        <input id="aiModelText" type="text" maxlength="120">
+        <select id="aiModelTextSel"></select>
+        <input id="aiModelTextCustom" type="text" maxlength="120" hidden
+          placeholder="Nama model sendiri">
       </label>
       <label id="aiModelVoiceWrap">Model suara (VO)
-        <input id="aiModelVoice" type="text" maxlength="120">
+        <select id="aiModelVoiceSel"></select>
+        <input id="aiModelVoiceCustom" type="text" maxlength="120" hidden
+          placeholder="Nama model sendiri">
       </label>
       <label id="aiModelImageWrap">Model gambar
-        <input id="aiModelImage" type="text" maxlength="120">
+        <select id="aiModelImageSel"></select>
+        <input id="aiModelImageCustom" type="text" maxlength="120" hidden
+          placeholder="Nama model sendiri">
       </label>
     </div>
     <label id="aiBaseUrlWrap" hidden>Base URL
       <input id="aiBaseUrl" type="url" maxlength="300" placeholder="https://api.example.com/v1">
     </label>
     <label>API key <span class="ai-optional">(banyak key: satu per baris, auto-fallback)</span>
-      <textarea id="aiKeys" rows="3" autocomplete="off" spellcheck="false"
-        placeholder="Tempel API key di sini"></textarea>
+      <span class="secret-field">
+        <textarea id="aiKeys" class="secret-masked" rows="3" autocomplete="off" spellcheck="false"
+          placeholder="Tempel API key di sini"></textarea>
+        <button id="aiKeysEye" class="secret-eye" type="button"
+          title="Lihat API key" aria-label="Lihat API key" aria-pressed="false"></button>
+      </span>
     </label>
     <div id="aiExistingKeys" class="ai-keys"></div>
     <label>Token agent yang sudah ada <span class="ai-optional">(opsional, kalau profilnya sudah dibuat)</span>
-      <input id="aiToken" type="password" autocomplete="off" spellcheck="false"
-        placeholder="Kosongkan = dibuatkan otomatis, tidak ditampilkan">
+      <span class="secret-field">
+        <input id="aiToken" type="password" autocomplete="off" spellcheck="false"
+          placeholder="Kosongkan = dibuatkan otomatis, tidak ditampilkan">
+        <button id="aiTokenEye" class="secret-eye" type="button"
+          title="Lihat token" aria-label="Lihat token" aria-pressed="false"></button>
+      </span>
     </label>
     <p class="hint ai-note">Key + token tersimpan terenkripsi di server Talk kamu, hanya runner yang bisa membacanya. Tidak tampil lagi, tidak masuk chat/log.</p>
     <div class="ai-form-actions">
-      <button id="aiTestBtn" class="ghost ai-action" type="button" title="Tes key" aria-label="Tes key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></svg></button>
       <button id="aiCancelBtn" class="ghost ai-action" type="button" title="Batal" aria-label="Batal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-      <button id="aiSaveBtn" class="primary ai-action" type="submit" title="Simpan &amp; nyalakan" aria-label="Simpan &amp; nyalakan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/></svg></button>
+      <button id="aiTestBtn" class="ghost ai-action" type="button" title="Tes key" aria-label="Tes key"><span class="ai-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></svg></span><span>Tes key</span></button>
+      <button id="aiSaveBtn" class="primary ai-action" type="submit" title="Simpan &amp; nyalakan" aria-label="Simpan &amp; nyalakan"><span class="ai-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg></span><span>Simpan &amp; nyalakan</span></button>
     </div>
     <p id="aiMsg" class="msg ai-msg" role="alert"></p>
   </form>
@@ -388,8 +444,23 @@
   <p id="settingsMsg" class="msg" role="alert"></p>
 </dialog>
 
+<!-- Daftar Kontak global: semua agent termasuk nonaktif dan
+     duplikat nama, tidak per ruang. Klik kontak = popout kontak
+     yang sama (edit/undang/nonaktif/hapus permanen). -->
+<dialog id="contactsDialog" class="sheet sheet-wide contacts-sheet">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Kontak</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </form>
+  <p class="muted ai-intro">Semua agent kamu, termasuk yang nonaktif. Klik kontak buat edit, undang ke ruang, atau hapus permanen.</p>
+  <div id="contactsList" class="manage-list"></div>
+  <p id="contactsMsg" class="msg ai-msg" role="alert"></p>
+</dialog>
+
 <!-- Popout kontak member (ala profil kontak Telegram/WA): daftar
-     member minimalis, semua aksi ikon+label ada di sini. -->
+     member minimalis, aksi ikon saja + tooltip/aria ada di sini. -->
 <dialog id="contactDialog" class="sheet contact-sheet">
   <form method="dialog" class="sheet-close-row">
     <h2>Kontak</h2>

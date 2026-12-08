@@ -625,7 +625,13 @@
   window.addEventListener('scroll', closeLinkMenu, true);
 
   // Shortcut app: Ctrl+1..9 tab, Ctrl+, Pengaturan, Ctrl +/-/0 zoom.
+  // Hanya di webview agent utama (Rust menyuntikkan __bywanAgentWebview);
+  // popup login tidak menangani sinyal shortcut, jadi di sana Ctrl+wheel
+  // dan Ctrl +/- dibiarkan ke perilaku bawaan WebView2, bukan dicegat
+  // lalu hilang.
+  const agentWebview = window.__bywanAgentWebview === true;
   window.addEventListener('keydown', (event) => {
+    if (!agentWebview) return;
     if (!event.ctrlKey || event.altKey || event.metaKey) return;
     const key = event.key;
     if (key === ',' || /^[1-9]$/.test(key) || key === '=' || key === '+'
@@ -635,4 +641,312 @@
       signal(SHORTCUT, { key });
     }
   }, true);
+
+  // --- Zoom Ctrl+scroll / pinch + pill persen + toolbar PDF ------------
+  // Langkah zoom dikirim sebagai float ke Rust (zoom_active, clamp
+  // 0.25-5, persisten per agent); Rust membalas lewat eval
+  // window.__bywanZoomSet(next) sesudah set_zoom, itu yang mengupdate
+  // persen (angka otoritatif, bukan tebakan halaman) dan memunculkan
+  // pill persen: di halaman web biasa pill muncul tiap zoom berubah
+  // (Ctrl +/-/0, Ctrl+wheel, pinch) lalu fade sesudah ~2,5 detik; di
+  // PDF toolbar lengkapnya tetap kelihatan. Klik persen = reset 100%.
+  //
+  // BATAS PDF VIEWER INTERNAL WebView2: PDF dibuka viewer bawaan
+  // WebView2 (halaman internal, bukan dokumen halaman biasa). Script
+  // suntikan (AddScriptToExecuteOnDocumentCreated) umumnya TIDAK jalan
+  // di viewer itu, jadi toolbar DOM/pan/Ctrl+wheel di bawah hanya
+  // bekerja di dokumen yang benar-benar menjalankan init.js (mis. PDF
+  // yang dirender sebagai dokumen HTML/embed oleh situs, atau halaman
+  // biasa untuk Ctrl+wheel). Di viewer internal, zoom/pan adalah milik
+  // viewer-nya sendiri dan tidak bisa dijangkau DOM dari sini; yang
+  // tetap berlaku dari app adalah set_zoom per webview (Ctrl +/-/0
+  // bila sinyalnya sampai, dan zoom persisten yang diterapkan Rust
+  // saat webview dibuat). Ini harus dibuktikan di laptop Windows,
+  // render lokal tidak membuktikannya.
+  if (agentWebview) {
+    const ZOOM_MIN = 0.25;
+    const ZOOM_MAX = 5;
+    let knownZoom = 1;
+    let toolbar = null;
+    let percentBtn = null;
+    let zoomButtons = []; // minus/plus/fit, hanya tampil di PDF
+    let pendingStep = 0;
+    let flushTimer = null;
+    let pillTimer = null;
+    let pillHideTimer = null;
+    let suppressPillOnce = false; // balasan zoom-sync awal, bukan perubahan
+    let pdfMode = null;
+
+    const clampZoom = (z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+    const renderPercent = () => {
+      if (percentBtn) percentBtn.textContent = Math.round(knownZoom * 100) + '%';
+      // Kursor grab hanya saat PDF ter-zoom (pan drag aktif).
+      try {
+        document.documentElement.style.cursor =
+          (pdfMode && knownZoom > 1.01) ? 'grab' : '';
+      } catch (e) { /* diam */ }
+    };
+    // Pill persen: PDF = toolbar tetap; web = muncul, fade 2,5 dtk.
+    const showZoomPill = () => {
+      if (!toolbar) return;
+      if (pillTimer) { clearTimeout(pillTimer); pillTimer = null; }
+      if (pillHideTimer) { clearTimeout(pillHideTimer); pillHideTimer = null; }
+      toolbar.style.display = 'flex';
+      // Paksa reflow supaya transisi opacity jalan dari keadaan fade.
+      void toolbar.offsetWidth;
+      toolbar.style.opacity = '1';
+      toolbar.style.pointerEvents = 'auto';
+      if (!pdfMode) {
+        pillTimer = setTimeout(() => {
+          pillTimer = null;
+          toolbar.style.opacity = '0';
+          toolbar.style.pointerEvents = 'none';
+          pillHideTimer = setTimeout(() => {
+            pillHideTimer = null;
+            if (!pdfMode) toolbar.style.display = 'none';
+          }, 320);
+        }, 2500);
+      }
+    };
+    // Dipanggil Rust via eval sesudah SETIAP zoom_active (keyboard,
+    // wheel, pinch, toolbar, reset): persen otoritatif + pill muncul.
+    window.__bywanZoomSet = (z) => {
+      const value = Number(z);
+      if (Number.isFinite(value) && value > 0) {
+        knownZoom = clampZoom(value);
+        renderPercent();
+        if (suppressPillOnce) suppressPillOnce = false;
+        else showZoomPill();
+      }
+    };
+
+    // Sinyal judul diantrikan 40ms/sinyal: wheel/pinch menghasilkan
+    // puluhan event, jadi langkah diakumulasi dan dikirim satu sinyal
+    // per ~60ms, bukan satu sinyal per event (antrean banjir/dibuang).
+    const flushZoom = () => {
+      flushTimer = null;
+      if (!pendingStep) return;
+      const step = Math.max(-0.6, Math.min(0.6, pendingStep));
+      pendingStep = 0;
+      signal(SHORTCUT, { key: 'zoom', step: Math.round(step * 1000) / 1000 });
+    };
+    const queueZoomStep = (step) => {
+      if (!Number.isFinite(step) || step === 0) return;
+      pendingStep += step;
+      // Optimistis: persen langsung bergerak, Rust mengoreksi via eval.
+      knownZoom = clampZoom(knownZoom + step);
+      renderPercent();
+      showZoomPill();
+      if (!flushTimer) flushTimer = setTimeout(flushZoom, 60);
+    };
+    const resetZoom = () => {
+      pendingStep = 0;
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      knownZoom = 1;
+      renderPercent();
+      showZoomPill();
+      signal(SHORTCUT, { key: 'zoom-reset' });
+    };
+
+    // Ctrl+wheel: satu notch mouse (deltaY ~100-120px) = langkah
+    // ~0.10-0.12, setara Ctrl+. Pinch trackpad di Windows/Chromium
+    // datang sebagai wheel ctrlKey ber-delta kecil, jadi tercakup di
+    // sini dan terakumulasi halus oleh queueZoomStep.
+    window.addEventListener('wheel', (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      let px = event.deltaY;
+      if (event.deltaMode === 1) px *= 40; // baris -> px
+      else if (event.deltaMode === 2) px *= window.innerHeight || 800; // halaman
+      queueZoomStep(-px * 0.001);
+    }, { capture: true, passive: false });
+
+    // Gesture pinch (Safari/WebKit; Chromium Windows memakai jalur
+    // ctrl+wheel di atas, handler ini diam kalau event-nya tidak ada).
+    let gestureScale = 0;
+    window.addEventListener('gesturestart', (event) => {
+      event.preventDefault();
+      gestureScale = event.scale || 1;
+    }, { passive: false });
+    window.addEventListener('gesturechange', (event) => {
+      event.preventDefault();
+      const scale = event.scale || 1;
+      if (gestureScale > 0) queueZoomStep(knownZoom * (scale / gestureScale - 1));
+      gestureScale = scale;
+    }, { passive: false });
+    window.addEventListener('gestureend', (event) => {
+      event.preventDefault();
+      gestureScale = 0;
+      if (flushTimer) { clearTimeout(flushTimer); flushZoom(); }
+    }, { passive: false });
+
+    // Toolbar melayang bawah-tengah, hanya dokumen PDF: URL .pdf
+    // (pathname, query/hash tidak mengganggu) atau contentType PDF
+    // (PDF tanpa ekstensi). Ikon universal minus/plus/fit tanpa label
+    // terlihat; title + aria-label yang menjelaskan. Fit = reset 100%
+    // (Ctrl+0): lebar halaman PDF tidak diketahui dari sini, jadi
+    // fit-width sejati tidak diklaim.
+    const isPdfDocument = () => {
+      try {
+        return /\.pdf$/i.test(location.pathname || '')
+          || document.contentType === 'application/pdf';
+      } catch (e) { return false; }
+    };
+    const ICONS = {
+      minus: '<path d="M5 12h14"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/>'
+        + '<path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+    };
+    const buildToolbar = () => {
+      const style = document.createElement('style');
+      style.textContent = [
+        '.bywan-pdf-zoom{position:fixed;left:50%;bottom:18px;'
+          + 'transform:translateX(-50%);z-index:2147483647;display:flex;'
+          + 'align-items:center;gap:2px;padding:6px;border-radius:14px;'
+          + 'opacity:0;transition:opacity .3s ease;'
+          + 'font:14px system-ui,sans-serif;user-select:none;'
+          + 'background:rgba(255,255,255,.94);color:#111;'
+          + 'border:1px solid #d8d8d8;box-shadow:0 10px 28px rgba(0,0,0,.28)}',
+        '.bywan-pdf-zoom button{appearance:none;border:0;background:none;'
+          + 'color:inherit;width:36px;height:36px;border-radius:8px;'
+          + 'display:flex;align-items:center;justify-content:center;'
+          + 'cursor:pointer;font:inherit;padding:0}',
+        '.bywan-pdf-zoom button:hover{background:#e10600;color:#fff}',
+        '.bywan-pdf-zoom button:focus-visible{outline:2px solid #e10600;'
+          + 'outline-offset:1px}',
+        '.bywan-pdf-zoom svg{width:18px;height:18px;fill:none;'
+          + 'stroke:currentColor;stroke-width:2;stroke-linecap:round;'
+          + 'stroke-linejoin:round}',
+        '.bywan-pdf-zoom .bywan-pdf-pct{width:auto;min-width:56px;'
+          + 'font-variant-numeric:tabular-nums}',
+        '@media (prefers-color-scheme:dark){'
+          + '.bywan-pdf-zoom{background:rgba(17,17,17,.92);color:#f5f5f5;'
+          + 'border-color:#333}}',
+      ].join('');
+      const bar = document.createElement('div');
+      bar.className = 'bywan-pdf-zoom';
+      bar.setAttribute('role', 'toolbar');
+      bar.setAttribute('aria-label', 'Zoom PDF');
+      const makeBtn = (icon, label, action) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" '
+          + 'focusable="false">' + ICONS[icon] + '</svg>';
+        btn.addEventListener('click', action);
+        return btn;
+      };
+      percentBtn = document.createElement('button');
+      percentBtn.type = 'button';
+      percentBtn.className = 'bywan-pdf-pct';
+      percentBtn.title = 'Klik: reset 100% (Ctrl+0)';
+      percentBtn.setAttribute('aria-label', 'Zoom, klik untuk reset 100% (Ctrl+0)');
+      percentBtn.addEventListener('click', resetZoom);
+      zoomButtons = [
+        makeBtn('minus', 'Perkecil (Ctrl+-)', () => queueZoomStep(-0.1)),
+        makeBtn('plus', 'Perbesar (Ctrl++)', () => queueZoomStep(0.1)),
+        makeBtn('fit', 'Pas / reset 100% (Ctrl+0)', resetZoom),
+      ];
+      bar.append(zoomButtons[0], percentBtn, zoomButtons[1], zoomButtons[2]);
+      document.documentElement.append(style, bar);
+      toolbar = bar;
+      renderPercent();
+      // Minta zoom persisten saat ini ke Rust; balasannya eval
+      // __bywanZoomSet, persen awal tidak menebak 100%. Balasan sync
+      // ini tidak memunculkan pill (bukan perubahan zoom).
+      suppressPillOnce = true;
+      signal(SHORTCUT, { key: 'zoom-sync' });
+    };
+    const syncToolbar = () => {
+      try {
+        if (!toolbar) buildToolbar();
+        const pdf = isPdfDocument();
+        if (pdf !== pdfMode) {
+          pdfMode = pdf;
+          zoomButtons.forEach((btn) => { btn.style.display = pdf ? 'flex' : 'none'; });
+          if (pdf) {
+            showZoomPill(); // toolbar PDF tetap, tanpa fade
+          } else if (!pillTimer) {
+            toolbar.style.display = 'none';
+            toolbar.style.opacity = '0';
+            toolbar.style.pointerEvents = 'none';
+          }
+        }
+        renderPercent();
+      } catch (e) { /* diam */ }
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', syncToolbar);
+    } else {
+      syncToolbar();
+    }
+    // Navigasi SPA mengganti URL tanpa muat ulang dokumen.
+    window.addEventListener('popstate', syncToolbar);
+    window.addEventListener('hashchange', syncToolbar);
+    setInterval(syncToolbar, 1000);
+
+    // Pan drag saat ter-zoom: seret dokumen, scroll mengikuti.
+    // Kontainer scroll dicari dari target (ancestor yang bisa scroll),
+    // jatuh ke scrollingElement dokumen. Viewer PDF internal WebView2
+    // tidak punya kontainer di DOM halaman ini (dan script ini umumnya
+    // tidak jalan di sana), jadi pan ini hanya untuk dokumen PDF yang
+    // dirender sebagai HTML/embed; di viewer internal pan milik viewer.
+    let pan = null;
+    const scrollContainerOf = (node) => {
+      let el = node && node.nodeType === 1 ? node : null;
+      while (el && el !== document.body) {
+        try {
+          const cs = getComputedStyle(el);
+          if (/(auto|scroll)/.test(cs.overflowX + cs.overflowY)
+              && (el.scrollWidth > el.clientWidth
+                || el.scrollHeight > el.clientHeight)) return el;
+        } catch (e) { /* diam */ }
+        el = el.parentElement;
+      }
+      return document.scrollingElement || document.documentElement;
+    };
+    document.addEventListener('pointerdown', (event) => {
+      if (!pdfMode || !toolbar) return;
+      if (toolbar.contains(event.target)) return;
+      const middle = event.button === 1;
+      if (!middle && (event.button !== 0 || knownZoom <= 1.01)) return;
+      if (event.target.closest
+          && event.target.closest('a,button,input,textarea,select,[contenteditable]')) return;
+      pan = {
+        id: event.pointerId, x: event.clientX, y: event.clientY,
+        active: middle, scroller: scrollContainerOf(event.target),
+      };
+      if (middle) event.preventDefault();
+    }, true);
+    document.addEventListener('pointermove', (event) => {
+      if (!pan || event.pointerId !== pan.id) return;
+      const dx = event.clientX - pan.x;
+      const dy = event.clientY - pan.y;
+      if (!pan.active && Math.hypot(dx, dy) < 4) return; // klik biasa tetap klik
+      if (!pan.active) {
+        pan.active = true;
+        try { document.documentElement.style.cursor = 'grabbing'; } catch (e) { /* diam */ }
+      }
+      event.preventDefault();
+      if (pan.scroller) {
+        pan.scroller.scrollLeft -= dx;
+        pan.scroller.scrollTop -= dy;
+      } else {
+        window.scrollBy(-dx, -dy);
+      }
+      pan.x = event.clientX;
+      pan.y = event.clientY;
+    }, true);
+    const endPan = (event) => {
+      if (pan && event.pointerId === pan.id) {
+        pan = null;
+        renderPercent(); // kursor kembali grab/kosong
+      }
+    };
+    document.addEventListener('pointerup', endPan, true);
+    document.addEventListener('pointercancel', endPan, true);
+  }
 })();

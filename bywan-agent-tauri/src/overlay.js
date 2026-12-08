@@ -343,7 +343,7 @@ function renderThemes(state) {
     if (active) {
       const check = document.createElement('span');
       check.innerHTML = window.bywanIcon('check', 'theme-check');
-      check.style.color = theme.swatch.text;
+      check.firstChild.style.color = theme.swatch.text;
       swatch.append(check.firstChild);
     }
     const label = document.createElement('span');

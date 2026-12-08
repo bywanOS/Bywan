@@ -75,7 +75,9 @@ function applyTheme() {
         : Math.pow((v + 0.055) / 1.055, 2.4); });
     return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
   };
-  const aLum = relLum(accent);
+  // On-accent dihitung dari aksen yang digelapkan gradien (x0.92),
+  // bukan aksen polos: Unggu polos cuma 4.08 buat teks di tombol.
+  const aLum = relLum(accent) * 0.82;
   root.setProperty("--on-accent",
     (aLum + 0.05) / 0.05 > 1.05 / (aLum + 0.05) ? "#1a1a1a" : "#ffffff");
   const bLum = relLum(bg);
@@ -83,7 +85,7 @@ function applyTheme() {
     / (Math.min(aLum, bLum) + 0.05);
   root.setProperty("--accent-ink", aCr >= 3 ? accent
     : `color-mix(in srgb, ${accent} 50%, ${text})`);
-  // Nebula dicampur latar tema seperti native nebulaFrom/To.
+  // Nebula satu palet: diturunkan dari bg+accent tema, bukan ungu/teal tetap.
   const bn2 = parseInt(bg.slice(1), 16);
   const br = bn2 >> 16 & 255, bgc = bn2 >> 8 & 255, bb = bn2 & 255;
   const blum = 0.299 * br + 0.587 * bgc + 0.114 * bb;
@@ -92,8 +94,13 @@ function applyTheme() {
     const ch = (a, b) => Math.round(a + (b - a) * mix);
     return `rgb(${ch(br, tr)},${ch(bgc, tg)},${ch(bb, tb)})`;
   };
-  root.setProperty("--nebula-from", blend(0x3b, 0x1d, 0x6e));
-  root.setProperty("--nebula-to", blend(0x0b, 0x4f, 0x4a));
+  // Terang = pastel tipis, gelap = pekat. Campuran sama di tema
+  // terang bikin Nebula Putih/Merah jadi pink jenuh sekujur layar.
+  const light = blum > 128;
+  root.setProperty("--nebula-from",
+    `color-mix(in srgb, ${bg} ${light ? 93 : 82}%, ${accent})`);
+  root.setProperty("--nebula-to",
+    `color-mix(in srgb, ${surface} ${light ? 95 : 88}%, ${accent})`);
   const n = parseInt(bg.slice(1), 16);
   const lum = (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255)
     + 0.0722 * (n & 255)) / 255;
@@ -348,6 +355,7 @@ const ACTION_ICONS = {
   // Lucide user-minus (set yang sama dengan key-round di atas).
   kick: '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h4"/><path d="M16 11h6"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
+  invite: '<path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M19 16v6"/><path d="M22 19h-6"/>',
 };
 function iconBtn(icon, label, cls) {
   const b = el("button", "action-icon-btn" + (cls ? " " + cls : ""));
@@ -393,7 +401,7 @@ const BRAND_AVATARS = {
   dexter: "claude", claude: "claude", claudecode: "claude",
   crosswalk: "crosswalk",
   whatsapp: "whatsapp", wa: "whatsapp",
-  grok: "grok",
+  grok: "grok", groq: "groq", openrouter: "openrouter",
   perplexity: "perplexity",
   wanna: "muse", allfaa: "muse", muse: "muse",
 };
@@ -863,23 +871,29 @@ function subscribe() {
 // (Mr Wan 2026-12-08 19:58): avatar, nama, status ringkas, chevron.
 // TANPA ikon aksi di baris — Edit/Token/Nonaktifkan/Kick/Hapus semua
 // pindah ke popout kontak yang terbuka saat baris diklik.
-function memberSub(m) {
+function memberSub(m, withDivision = true) {
   const presence = presenceOf(m);
+  const div = withDivision ? " · Divisi " + m.division : "";
   if (m.kind === "human") return "Pemilik ruang";
-  if (!m.is_active) return "nonaktif · Divisi " + m.division;
+  if (!m.is_active) return "nonaktif" + div;
   if (m.invite_status === "invited") return "diundang · menunggu diterima";
-  if (presence !== "offline") return STATUS_LABEL[presence] + " · Divisi " + m.division;
-  return "terakhir " + relTime(m.last_seen_at) + " · Divisi " + m.division;
+  if (presence !== "offline") return STATUS_LABEL[presence] + div;
+  return "terakhir " + relTime(m.last_seen_at) + div;
 }
-function memberRow(m) {
+function memberRow(m, opts = {}) {
   const row = el("button", "member member-row" + (m.is_active ? "" : " inactive"));
   row.type = "button";
   row.setAttribute("aria-label", m.name);
   const avatar = avatarFor(m.name, "avatar", m.avatar_url, m.kind);
   avatar.append(el("span", "dot " + presenceOf(m)));
   const main = el("div", "member-main");
-  main.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
-  const sub = el("small", "member-meta", memberSub(m));
+  const nameEl = el("b", null, m.name + (m.kind === "human" ? " · kamu" : ""));
+  if (m.duplicate_name) {
+    nameEl.append(el("span", "contact-badge", "duplikat nama"));
+  }
+  main.append(nameEl);
+  const sub = el("small", "member-meta",
+    memberSub(m, opts.withDivision !== false));
   sub.title = sub.textContent;
   main.append(sub);
   const chev = el("span", "member-chevron");
@@ -891,13 +905,17 @@ function memberRow(m) {
   return row;
 }
 
-// Aksi berlabel ikon+teks di popout kontak.
+// Aksi popout kontak ikon saja (Mr Wan 2026-12-09, RP-57): ikon
+// universal (pensil/kunci/user-plus/power/user-minus/trash) tanpa
+// label terlihat; label lengkap tetap di title + aria-label
+// (diterjemahkan theme-boot). Konfirmasi berisiko tetap berlabel.
 function contactAction(icon, label, cls) {
   const b = el("button", "contact-action" + (cls ? " " + cls : ""));
   b.type = "button";
+  b.title = label;
+  b.setAttribute("aria-label", label);
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
     + ACTION_ICONS[icon] + "</svg>";
-  b.append(el("span", null, label));
   return b;
 }
 function contactMsg(t) {
@@ -921,8 +939,12 @@ function contactConfirm(text, sureLabel, onSure) {
   sure.focus();
 }
 async function contactRooms(m) {
-  // Ruang-ruang member ini: baris members bernama sama di ruang
-  // milik pemilik (token agent global, satu nama = satu agent).
+  // Kontak global membawa daftar ruangnya sendiri (per identitas
+  // token dari talk_contacts) — itu yang paling jujur buat
+  // duplikat nama. Tanpa itu: baris members bernama sama.
+  if (Array.isArray(m.rooms) && m.rooms.length) {
+    return m.rooms.map((r) => ({ name: r.name, status: r.invite_status }));
+  }
   if (PREVIEW) {
     return rooms.map((r) => ({
       name: r.name,
@@ -960,6 +982,9 @@ function renderContact(m) {
     m.name + (m.kind === "human" ? " · kamu" : "")));
   head.append(el("small", "contact-div",
     m.kind === "human" ? "Pemilik ruang" : "Divisi " + m.division));
+  if (m.duplicate_name) {
+    head.append(el("span", "contact-badge", "duplikat nama"));
+  }
   if (m.role && m.kind !== "human") {
     const r = el("p", "member-role contact-role", m.role);
     r.title = m.role;
@@ -1003,6 +1028,7 @@ function renderContact(m) {
     edit.onclick = () => { closeContact(); openEditAgent(m); };
     const rotate = contactAction("key", "Token baru");
     rotate.title = "Token baru — putar token agent ini, token lama langsung mati";
+    rotate.setAttribute("aria-label", rotate.title);
     if (PREVIEW) rotate.disabled = true;
     rotate.onclick = () => contactConfirm(
       "Token lama " + m.name + " langsung mati. Token baru tampil sekali.",
@@ -1011,26 +1037,37 @@ function renderContact(m) {
         if (ok) closeContact();
       });
     const toggle = contactAction("power",
-      m.is_active ? "Nonaktifkan" : "Aktifkan lagi");
+      m.is_active ? "Nonaktifkan" : "Aktifkan lagi",
+      m.is_active ? "is-on" : "");
+    toggle.setAttribute("aria-pressed", String(!!m.is_active));
     toggle.onclick = async () => {
       toggle.disabled = true;
       const ok = await setAgentActive(m, !m.is_active, contactMsg);
       if (!ok) toggle.disabled = false;
       // Sukses: refreshAfterManage menggambar ulang popout ini.
     };
-    const kick = contactAction("kick", "Keluarkan dari ruang ini", "danger");
-    kick.onclick = () => contactConfirm(
-      "Keluarkan " + m.name + " dari ruang ini? Ruang lain aman, bisa diundang lagi.",
-      "Keluarkan", async () => {
-        if (await kickMember(m, contactMsg)) closeContact();
-      });
+    const invite = contactAction("invite", "Undang ke ruang");
+    invite.onclick = () => renderContactInvite(m);
     const del = contactAction("trash", "Hapus permanen", "danger");
     del.onclick = () => contactConfirm(
       "Token " + m.name + " mati selamanya. Pesan lama tetap ada.",
       "Yakin, hapus permanen", async () => {
         if (await deleteAgent(m, contactMsg)) closeContact();
       });
-    actions.append(edit, rotate, toggle, kick, del);
+    actions.append(edit, rotate, invite, toggle);
+    // Kick hanya kalau kontak ini memang anggota ruang aktif;
+    // kontak global di luar ruang tidak punya yang dikeluarkan.
+    const here = members.find((x) => x.id === m.id);
+    if (here && here.invite_status !== "kicked") {
+      const kick = contactAction("kick", "Keluarkan dari ruang ini", "danger");
+      kick.onclick = () => contactConfirm(
+        "Keluarkan " + m.name + " dari ruang ini? Ruang lain aman, bisa diundang lagi.",
+        "Keluarkan", async () => {
+          if (await kickMember(m, contactMsg)) closeContact();
+        });
+      actions.append(kick);
+    }
+    actions.append(del);
   }
   body.append(actions);
   const msg = el("p", "msg");
@@ -1043,6 +1080,185 @@ $("contactDialog").addEventListener("click", (e) => {
   if (e.target === $("contactDialog")) closeContact();
 });
 $("contactDialog").addEventListener("close", () => { contactMemberId = null; });
+
+// ---------------------------------------------------------------- kontak global
+// Daftar Kontak (Mr Wan 2026-12-08 23:39): SEMUA agent termasuk
+// nonaktif dan duplikat nama token beda, satu tempat, tidak per
+// ruang. talk_global_agents memilih satu kanonis per nama, jadi
+// duplikat nonaktif tidak pernah kelihatan di sana — kontak per
+// identitas token lewat talk_contacts (patch-contacts.sql).
+// Patch belum jalan: jatuh ke tabel members semua ruang pemilik,
+// digrup nama+divisi (duplikat beda divisi tetap kelihatan dan
+// bisa dihapus sendiri; identitas persis terjamin sesudah patch).
+let contacts = [];
+let contactsExact = false;
+function contactsMsg(t, ok = false) {
+  const n = $("contactsMsg");
+  if (!n) return;
+  n.textContent = t || ""; n.classList.toggle("ok", ok);
+}
+async function loadContacts() {
+  if (PREVIEW) { renderContacts(); return; }
+  const { data, error } = await supabase.rpc("talk_contacts");
+  if (!error && Array.isArray(data)) {
+    contacts = data; contactsExact = true;
+    contactsMsg("");
+    renderContacts();
+    return;
+  }
+  contactsExact = false;
+  const roomIds = rooms.map((r) => r.id);
+  const { data: rows, error: qErr } = await supabase.from("members")
+    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url,invite_status")
+    .in("room_id", roomIds).eq("kind", "agent");
+  if (qErr) {
+    contacts = [];
+    renderContacts();
+    contactsMsg("Gagal memuat kontak: " + qErr.message);
+    return;
+  }
+  const byKey = new Map();
+  for (const m of rows || []) {
+    const key = m.name.trim().toLowerCase() + "|" + m.division;
+    let c = byKey.get(key);
+    if (!c) { c = { ...m, rooms: [] }; byKey.set(key, c); }
+    const rName = (rooms.find((r) => r.id === m.room_id) || {}).name || "";
+    c.rooms.push({ room_id: m.room_id, name: rName,
+      invite_status: m.invite_status || "active" });
+    // Wakil grup: yang aktif / terakhir terlihat menang.
+    if ((m.is_active && !c.is_active) ||
+        (m.last_seen_at || "") > (c.last_seen_at || "")) {
+      Object.assign(c, m, { rooms: c.rooms });
+    }
+  }
+  contacts = [...byKey.values()];
+  const nameCount = {};
+  for (const c of contacts) {
+    const k = c.name.trim().toLowerCase();
+    nameCount[k] = (nameCount[k] || 0) + 1;
+  }
+  for (const c of contacts) {
+    c.duplicate_name = nameCount[c.name.trim().toLowerCase()] > 1;
+  }
+  contacts.sort((a, b) => (b.is_active - a.is_active) ||
+    a.division.localeCompare(b.division) || a.name.localeCompare(b.name));
+  contactsMsg("Daftar dari tabel members. Jalankan patch-contacts.sql " +
+    "sekali di SQL Editor supaya identitas kontak persis per token.", true);
+  renderContacts();
+}
+function renderContacts() {
+  const wrap = $("contactsList");
+  if (!wrap) return;
+  wrap.replaceChildren();
+  if (!contacts.length) {
+    wrap.append(el("p", "muted",
+      "Belum ada agent. Tambah agent pertama lewat tombol di kiri."));
+    return;
+  }
+  const sorted = [...contacts].sort((a, b) =>
+    a.division.localeCompare(b.division) ||
+    (b.is_active - a.is_active) || a.name.localeCompare(b.name));
+  let lastDivision = null;
+  for (const c of sorted) {
+    if (c.division !== lastDivision) {
+      lastDivision = c.division;
+      wrap.append(el("div", "division-label", "Divisi " + c.division));
+    }
+    wrap.append(memberRow(c, { withDivision: false }));
+  }
+}
+async function openContacts() {
+  contactsMsg("");
+  $("contactsList").replaceChildren(el("p", "muted", "Memuat kontak…"));
+  $("contactsDialog").showModal();
+  await loadContacts();
+}
+$("contactsOpenBtn").onclick = openContacts;
+
+// Undang kontak ini ke ruang pilihan (identitas token persis).
+async function inviteContact(m, targetRoom) {
+  if (PREVIEW) {
+    m.rooms = m.rooms || [];
+    const ex = m.rooms.find((r) => r.room_id === targetRoom.id);
+    if (ex) ex.invite_status = "invited";
+    else m.rooms.push({ room_id: targetRoom.id, name: targetRoom.name,
+      invite_status: "invited" });
+    if (targetRoom.id === room.id &&
+        !members.some((x) => x.id === m.id)) {
+      members.push({ ...m, invite_status: "invited" });
+      renderMembers(); renderTargets(); renderRoomMeta();
+    }
+    systemNotice(m.name + " diundang ke ruang ini.");
+    return true;
+  }
+  let res = await supabase.rpc("talk_invite_contact", {
+    p_room_id: targetRoom.id, p_member_id: m.id,
+  });
+  if (res.error && /talk_invite_contact|PGRST202|42883|Could not find/i
+      .test(res.error.message || "")) {
+    if (m.duplicate_name) {
+      contactMsg("Undang duplikat nama butuh patch-contacts.sql " +
+        "supaya identitasnya tidak ketukar. Jalankan sekali di " +
+        "SQL Editor, lalu coba lagi.");
+      return false;
+    }
+    res = await supabase.rpc("talk_invite_agent", {
+      p_room_id: targetRoom.id, p_name: m.name,
+    });
+  }
+  if (res.error) { contactMsg(mgmtError(res.error)); return false; }
+  if (targetRoom.id === room.id) {
+    systemNotice(m.name + " diundang ke ruang ini.");
+    await loadMembers();
+  }
+  await loadContacts();
+  return true;
+}
+// Pemilih ruang di popout kontak: satu baris per ruang, status
+// jujur (sudah di ruang / diundang / tombol Undang berlabel —
+// ikon user-plus ambigu tanpa kata, RP-57).
+function renderContactInvite(m) {
+  const body = $("contactBody");
+  body.querySelector(".contact-invite")?.remove();
+  const box = el("div", "contact-invite");
+  box.append(el("span", "field-label", "Undang ke ruang"));
+  if (!m.is_active) {
+    box.append(el("p", "muted",
+      "Kontak nonaktif tidak bisa diundang. Aktifkan lagi dulu."));
+  }
+  const statusOf = (r) => {
+    const hit = (m.rooms || []).find((x) => x.room_id === r.id);
+    if (hit) return hit.invite_status;
+    const here = members.find((x) => x.id === m.id);
+    return r.id === room.id && here ? (here.invite_status || "active") : null;
+  };
+  for (const r of rooms) {
+    const row = el("div", "contact-invite-row");
+    row.append(el("b", null, r.name));
+    const st = statusOf(r);
+    if (st === "active" || st === "invited") {
+      row.append(el("span",
+        "status-pill " + (st === "active" ? "online" : "waiting"),
+        st === "active" ? "sudah di ruang ini"
+          : "menunggu diterima"));
+    } else {
+      const btn = el("button", "primary small", "Undang");
+      btn.type = "button";
+      btn.disabled = !m.is_active;
+      btn.onclick = async () => {
+        btn.disabled = true; btn.textContent = "Mengundang…";
+        const ok = await inviteContact(m, r);
+        if (ok) renderContact(m);
+        else { btn.disabled = false; btn.textContent = "Undang"; }
+      };
+      row.append(btn);
+    }
+    box.append(row);
+  }
+  body.append(box);
+  box.scrollIntoView({ block: "nearest" });
+}
+
 
 // ---------------------------------------------------------------- monitor
 function renderMembers() {
@@ -1059,7 +1275,7 @@ function renderMembers() {
       lastDivision = m.division;
       wrap.append(el("div", "division-label", "Divisi " + m.division));
     }
-    wrap.append(memberRow(m));
+    wrap.append(memberRow(m, { withDivision: false }));
   }
 }
 
@@ -1213,8 +1429,10 @@ async function refreshAfterManage() {
   // Popout kontak terbuka: gambar ulang dari data segar (status
   // Nonaktifkan/Aktifkan langsung benar), atau tutup bila member
   // sudah tidak ada (hapus/kick).
+  if ($("contactsDialog").open) await loadContacts();
   if (contactMemberId) {
-    const m = members.find((x) => x.id === contactMemberId);
+    const m = members.find((x) => x.id === contactMemberId)
+      || contacts.find((x) => x.id === contactMemberId);
     if (m && m.invite_status !== "kicked") renderContact(m);
     else closeContact();
   }
@@ -1225,6 +1443,8 @@ async function setAgentActive(m, active, onMsg) {
   say("");
   if (PREVIEW) {
     m.is_active = active; if (!active) m.status = "offline";
+    const c = contacts.find((x) => x.id === m.id);
+    if (c && c !== m) { c.is_active = active; if (!active) c.status = "offline"; }
     systemNotice(m.name + (active ? " aktif lagi." : " dinonaktifkan."));
     await refreshAfterManage(); return true;
   }
@@ -1264,6 +1484,7 @@ async function deleteAgent(m, onMsg) {
   say("");
   if (PREVIEW) {
     members = members.filter((x) => x.id !== m.id);
+    contacts = contacts.filter((x) => x.id !== m.id);
     systemNotice(m.name + " dihapus permanen.");
     await refreshAfterManage(); return true;
   }
@@ -1372,7 +1593,7 @@ $("saveAgentBtn").onclick = async () => {
     x.name.toLowerCase() === name.toLowerCase());
   if (dup) { $("editAgentMsg").textContent = "Nama itu sudah dipakai anggota lain di ruang ini."; return; }
   const btn = $("saveAgentBtn");
-  btn.disabled = true; setAiButton(btn, "loader", "Menyimpan…");
+  btn.disabled = true; setAiButton(btn, "loader", "Menyimpan…", true);
   try {
     if (PREVIEW) {
       Object.assign(editingMember, { name, division: editDivision, role });
@@ -1458,6 +1679,21 @@ async function openInviteDialog() {
   const wrap = $("inviteList");
   wrap.replaceChildren(el("p", "muted", "Memuat agent…"));
   $("inviteDialog").showModal();
+  if (PREVIEW) {
+    await loadContacts();
+    const data = contacts.map((c) => ({
+      name: c.name, division: c.division, role: c.role,
+      avatar_url: c.avatar_url, is_active: c.is_active,
+      room_status: (() => {
+        const hit = (c.rooms || []).find((r) => r.room_id === room.id);
+        if (hit) return hit.invite_status;
+        return c.duplicate_name && !c.is_active
+          ? "duplicate_inactive" : "none";
+      })(),
+    }));
+    renderInviteList(data);
+    return;
+  }
   const { data, error } = await supabase.rpc("talk_global_agents",
     { p_room_id: room.id });
   if (error) {
@@ -1466,6 +1702,10 @@ async function openInviteDialog() {
       "patch-global-agents.sql sekali di SQL Editor, lalu coba lagi."));
     return;
   }
+  renderInviteList(data);
+}
+function renderInviteList(data) {
+  const wrap = $("inviteList");
   if (!data.length) {
     wrap.replaceChildren(el("p", "muted",
       "Belum ada agent. Buat agent baru, kode undangannya tampil sekali."));
@@ -1482,7 +1722,7 @@ async function openInviteDialog() {
     if (a.room_status === "active") {
       row.append(el("span", "status-pill online", "sudah di ruang ini"));
     } else if (a.room_status === "invited") {
-      row.append(el("span", "status-pill waiting", "diundang · menunggu diterima"));
+      row.append(el("span", "status-pill waiting", "menunggu diterima"));
     } else if (a.room_status === "duplicate_active") {
       // Nama sama token beda masih aktif di ruang ini: jangan timpa.
       row.append(el("span", "status-pill offline",
@@ -1491,14 +1731,21 @@ async function openInviteDialog() {
       // duplicate_inactive: baris nama sama nonaktif (token beda)
       // diganti agent asli ini oleh RPC saat diundang.
       const dup = a.room_status === "duplicate_inactive";
+      const acts = el("span", "invite-actions");
       if (dup) {
-        row.append(el("span", "status-pill waiting",
+        acts.append(el("span", "status-pill waiting",
           "duplikat nonaktif di ruang ini"));
       }
       const btn = el("button", "primary small", "Undang");
       btn.type = "button";
       btn.onclick = async () => {
         btn.disabled = true; btn.textContent = "Mengundang…";
+        if (PREVIEW) {
+          systemNotice(a.name + " diundang ke ruang ini.");
+          a.room_status = "invited";
+          renderInviteList(data);
+          return;
+        }
         const { data: inv, error: invErr } = await supabase.rpc(
           "talk_invite_agent", { p_room_id: room.id, p_name: a.name });
         if (invErr) {
@@ -1519,7 +1766,8 @@ async function openInviteDialog() {
         await loadMembers();
         openInviteDialogRefresh();
       };
-      row.append(btn);
+      acts.append(btn);
+      row.append(acts);
     }
     return row;
   }));
@@ -1648,8 +1896,8 @@ const AI_PROVIDERS = {
   gemini: {
     label: "Gemini", name: "Gemini", division: "Konten",
     role: "VO + generator gambar",
-    models: { text: "gemini-2.5-flash", voice: "gemini-2.5-flash-preview-tts",
-      image: "gemini-2.5-flash-image" },
+    models: { text: "gemini-3.5-flash-lite", voice: "gemini-3.8-flash-tts",
+      image: "gemini-3.1-flash-image" },
     caps: ["teks", "VO", "gambar"],
     note: "Teks, VO, dan gambar. Key dari Google AI Studio; beda akun/proyek = kuota pisah.",
   },
@@ -1682,6 +1930,40 @@ const AI_PROVIDERS = {
     baseUrl: "", note: "Endpoint chat/completions apa pun yang OpenAI-compatible.",
   },
 };
+
+// Daftar model dropdown (Mr Wan 2026-12-08 23:02: "nggk ada
+// dropdown modelnya"). Nama diverifikasi dari dokumentasi/
+// katalog provider 2026-12-08, bukan karangan; yang tidak ada
+// di daftar tetap bisa lewat opsi Custom / nilai tersimpan lama.
+const AI_MODEL_OPTIONS = {
+  gemini: {
+    text: [["gemini-3.5-flash-lite", "Default, cepat hemat"],
+      ["gemini-3.8-flash", "Flash terbaru"],
+      ["gemini-3-flash-preview", "Preview generasi 3"],
+      ["gemini-2.5-flash", "Lama, reroute 3.5 Flash-Lite"],
+      ["gemini-2.5-pro", "Lama, reroute 3.8 Flash"]],
+    voice: [["gemini-3.8-flash-tts", "Default, VO terbaru"],
+      ["gemini-3.1-flash-tts-preview", "Preview"],
+      ["gemini-2.5-flash-preview-tts", "Lama, mati 18 Des 2026"]],
+    image: [["gemini-3.1-flash-image", "Nano Banana 2, default"],
+      ["gemini-3-pro-image", "Nano Banana Pro"],
+      ["gemini-2.5-flash-image", "Nano Banana lama"]],
+  },
+  openai: { text: [["gpt-5-mini", "Seimbang, hemat"],
+    ["gpt-5", "Flagship"], ["gpt-5-nano", "Paling hemat"]] },
+  claude: { text: [["claude-sonnet-4-5", "Seimbang"],
+    ["claude-sonnet-4-6", "Sonnet lebih baru"],
+    ["claude-opus-4-6", "Paling pintar"],
+    ["claude-haiku-4-5", "Cepat, hemat"]] },
+  groq: { text: [["llama-3.3-70b-versatile", "70B, serbaguna"],
+    ["llama-3.1-8b-instant", "8B, paling cepat"]] },
+  openrouter: { text: [["openai/gpt-5-mini", "GPT-5 Mini"],
+    ["openai/gpt-5", "GPT-5"],
+    ["anthropic/claude-sonnet-4.5", "Claude Sonnet 4.5"],
+    ["google/gemini-2.5-flash", "Gemini 2.5 Flash"],
+    ["google/gemini-2.5-pro", "Gemini 2.5 Pro"]] },
+  custom: { text: [] },
+};
 let aiAgents = [];
 let aiEditingId = null;
 let aiBackendReady = true;
@@ -1691,8 +1973,10 @@ let aiBackendReady = true;
 // sama bobot dengan ikon Talk lain) + brand resmi provider.
 // Mr Wan 2026-12-08 21:03: "sudah ku bilang pake ikonnnn";
 // 21:11: ikon universal (trash/play/pause/pencil/plus/X/save/
-// flask) dikenal orang — IKON SAJA, label cuma tooltip+aria.
-// Label terlihat hanya konfirmasi berisiko (hapus permanen).
+// flask BUKAN ikon umum (Mr Wan 23:08 plug-zap "Simpan &
+// nyalakan" tidak dikenal) — aksi ambigu/baru berlabel terlihat:
+// Simpan & nyalakan (power), Tes key (flask), status loading.
+// Yang universal tetap IKON SAJA, label cuma tooltip+aria.
 // 21:18: "kenapa double-doble ikonnya terus layoutnya nggk rapih"
 // — satu makna satu ikon: brand hanya di avatar, status hanya
 // titik+teks, label form teks polos, chip key tanpa ikon kunci,
@@ -1709,7 +1993,6 @@ const AI_ICONS = {
   flask: '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
-  plugZap: '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
   loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   circleCheck: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
@@ -1726,6 +2009,8 @@ const AI_ICONS = {
   zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
   route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
 };
 function aiIcon(name, cls) {
   const span = el("span", "ai-icon" + (cls ? " " + cls : ""));
@@ -1740,15 +2025,41 @@ function setAiButton(btn, icon, label, keepLabel = false) {
   btn.replaceChildren(aiIcon(icon),
     ...(keepLabel ? [el("span", null, label)] : []));
 }
+// Field rahasia: tertutup default, mata universal ikon saja
+// buat lihat/sembunyi. Key textarea dimasker disc, token
+// type=password. Buka/tutup form selalu balik tertutup.
+function setSecretVisible(field, btn, visible, noun) {
+  if (field.tagName === "TEXTAREA") {
+    field.classList.toggle("secret-masked", !visible);
+  } else {
+    field.type = visible ? "text" : "password";
+  }
+  btn.setAttribute("aria-pressed", String(visible));
+  setAiButton(btn, visible ? "eyeOff" : "eye",
+    (visible ? "Sembunyikan " : "Lihat ") + noun);
+}
+function resetAiSecrets() {
+  setSecretVisible($("aiKeys"), $("aiKeysEye"), false, "API key");
+  setSecretVisible($("aiToken"), $("aiTokenEye"), false, "token");
+}
 // Ikon provider: brand resmi kalau ada asetnya, sisanya Lucide.
 const AI_PROVIDER_ICON = {
   gemini: ["brand", "gemini"], openai: ["brand", "chatgpt"],
-  claude: ["brand", "claude"], groq: ["icon", "zap"],
-  openrouter: ["icon", "route"], custom: ["icon", "cpu"],
+  claude: ["brand", "claude"], groq: ["brand", "groq"],
+  openrouter: ["brand", "openrouter"], custom: ["icon", "cpu"],
 };
 function aiAvatar(a) {
   const [kind, name] = AI_PROVIDER_ICON[a.provider] || ["icon", "bot"];
-  if (kind === "brand") return avatarFor(a.name, "manage-avatar", null, "agent");
+  if (kind === "brand") {
+    const tile = el("div", "manage-avatar brand-avatar brand-avatar-" + name);
+    tile.setAttribute("aria-hidden", "true");
+    const img = document.createElement("img");
+    img.className = "brand-img brand-" + name;
+    img.src = "brand-" + name + ".png";
+    img.alt = ""; img.loading = "lazy"; img.draggable = false;
+    tile.append(img);
+    return tile;
+  }
   const tile = el("div", "manage-avatar ai-avatar-icon");
   tile.setAttribute("aria-hidden", "true");
   tile.append(aiIcon(name));
@@ -1825,7 +2136,9 @@ function renderAiList() {
     const meta = [prov !== a.name ? prov : null, a.division,
       a.room_name || "ruang", a.models?.text || null,
       a.status_note || null].filter(Boolean).join(" · ");
-    main.append(el("small", "ai-meta", meta));
+    const metaEl = el("small", "ai-meta", meta);
+    metaEl.title = meta;
+    main.append(metaEl);
     head.append(main);
     const [label, cls] = aiStatusLabel(a);
     const pill = el("span", "ai-status " + cls);
@@ -1857,28 +2170,276 @@ function renderAiList() {
   }
 }
 
-function aiFillProviderDefaults() {
+
+// Dropdown custom (Mr Wan 2026-12-08 22:55: select native
+// "biasa banget, nggk pake ikon-ikon resmi"). Select asli tetap
+// jadi penyimpan nilai (semua kode .value/.onchange utuh), tapi
+// disembunyikan; yang tampil tombol ikon+nama+chevron dan daftar
+// opsi ikon+nama+centang. Keyboard: panah/Home/End/Enter/Esc,
+// klik luar menutup, menu membalik ke atas dekat tepi bawah.
+const DD_ICONS = {
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  penTool: '<path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/>',
+  clapperboard: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  cpu: AI_ICONS.cpu, hash: AI_ICONS.hash, pencil: AI_ICONS.pencil, code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  landmark: '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+};
+function ddLineIcon(name) {
+  const span = el("span", "dd-icon");
+  span.setAttribute("aria-hidden", "true");
+  span.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + (DD_ICONS[name] || DD_ICONS.hash) + "</svg>";
+  return span;
+}
+function ddBrandTile(brand) {
+  const tile = el("span", "dd-brand brand-avatar-" + brand);
+  tile.setAttribute("aria-hidden", "true");
+  const img = document.createElement("img");
+  img.className = "brand-img brand-" + brand;
+  img.src = "brand-" + brand + ".png";
+  img.alt = ""; img.loading = "lazy"; img.draggable = false;
+  tile.append(img);
+  return tile;
+}
+function ddProviderIcon(value) {
+  const [kind, name] = AI_PROVIDER_ICON[value] || ["icon", "cpu"];
+  return kind === "brand" ? ddBrandTile(name) : ddLineIcon(name);
+}
+function ddDivisionIcon(value) {
+  return ddLineIcon({ Umum: "users", Desain: "penTool",
+    Konten: "clapperboard", Riset: "search",
+    Teknis: "wrench" }[value] || "users");
+}
+function ddRoomIcon(label) {
+  const n = String(label || "").toLowerCase();
+  let key = "hash";
+  if (/program|code|koding|dev\b|teknis|software/.test(n)) key = "code";
+  else if (/alfa|history|sejarah|arsip|archive/.test(n)) key = "landmark";
+  else if (/corps|team|tim\b|grup|group|komunitas/.test(n)) key = "users";
+  else if (/desain|design|brand|visual/.test(n)) key = "penTool";
+  else if (/konten|content|media|video|film/.test(n)) key = "clapperboard";
+  return ddLineIcon(key);
+}
+function ddStatusIcon(value) {
+  const dot = el("span", "dd-dot dd-dot-" + value);
+  dot.setAttribute("aria-hidden", "true");
+  return dot;
+}
+function ddCardIcon(value) {
+  return ddLineIcon(value === "content" ? "fileText" : "package");
+}
+const ddOpen = new Set();
+function enhanceDropdown(select, iconFor) {
+  if (!select || select.dataset.dd) return;
+  select.dataset.dd = "1";
+  const wrap = el("span", "dd");
+  select.parentNode.insertBefore(wrap, select);
+  wrap.append(select);
+  select.classList.add("dd-native");
+  select.setAttribute("aria-hidden", "true");
+  select.tabIndex = -1;
+  const btn = el("button", "dd-btn");
+  btn.type = "button";
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  if (select.getAttribute("aria-label"))
+    btn.setAttribute("aria-label", select.getAttribute("aria-label"));
+  const menu = el("span", "dd-menu");
+  menu.setAttribute("role", "listbox");
+  menu.hidden = true;
+  wrap.append(btn, menu);
+  const close = (focusBtn) => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    wrap.classList.remove("open", "up");
+    ddOpen.delete(close);
+    if (focusBtn) btn.focus();
+  };
+  const refresh = () => {
+    const opt = select.options[select.selectedIndex];
+    btn.replaceChildren();
+    if (opt) btn.append(iconFor(opt.value, opt.textContent),
+      el("span", "dd-label", opt.textContent));
+    const chev = ddLineIcon("chevron");
+    chev.classList.add("dd-chev");
+    btn.append(chev);
+    menu.replaceChildren(...[...select.options].map((o) => {
+      const item = el("button", "dd-item"
+        + (o.value === select.value ? " selected" : ""));
+      item.type = "button";
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected",
+        o.value === select.value ? "true" : "false");
+      item.dataset.value = o.value;
+      const text = el("span", "dd-text");
+      text.append(el("span", "dd-label", o.textContent));
+      if (o.dataset.note) text.append(el("span", "dd-note", o.dataset.note));
+      item.append(iconFor(o.value, o.textContent), text);
+      if (o.value === select.value) {
+        const c = ddLineIcon("check");
+        c.classList.add("dd-check");
+        item.append(c);
+      }
+      item.onclick = () => {
+        if (select.value !== o.value) {
+          select.value = o.value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        refresh();
+        close(true);
+      };
+      return item;
+    }));
+  };
+  select._ddRefresh = refresh;
+  const open = () => {
+    for (const c of [...ddOpen]) c(false);
+    refresh();
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    wrap.classList.add("open");
+    const r = btn.getBoundingClientRect();
+    const mh = Math.min(menu.scrollHeight, 320);
+    // Menu in-flow (form AI API) tidak pernah flip ke atas
+    // menumpuk kartu/aksi; sheet yang scroll mengikuti.
+    const inFlow = getComputedStyle(menu).position === "static";
+    wrap.classList.toggle("up", !inFlow
+      && innerHeight - r.bottom < mh + 12 && r.top > mh + 12);
+    if (inFlow) btn.scrollIntoView({ block: "nearest" });
+    ddOpen.add(close);
+    const sel = menu.querySelector(".selected") || menu.firstChild;
+    if (sel) sel.focus();
+  };
+  btn.onclick = () => menu.hidden ? open() : close(true);
+  btn.onkeydown = (e) => {
+    if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+      e.preventDefault(); open();
+    }
+  };
+  menu.onkeydown = (e) => {
+    const items = [...menu.querySelectorAll(".dd-item")];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); close(true); }
+    else if (e.key === "ArrowDown") {
+      e.preventDefault(); items[Math.min(i + 1, items.length - 1)]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault(); items[Math.max(i - 1, 0)]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault(); items[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault(); items[items.length - 1]?.focus();
+    } else if (e.key === "Tab") close(false);
+  };
+  document.addEventListener("pointerdown", (e) => {
+    if (!menu.hidden && !wrap.contains(e.target)) close(false);
+  });
+  refresh();
+}
+function ddRefreshAll() {
+  for (const id of ["aiProvider", "aiDivision", "aiRoom",
+                    "aiModelTextSel", "aiModelVoiceSel", "aiModelImageSel",
+                    "ownStatus", "cardKind"])
+    $(id)?._ddRefresh?.();
+}
+enhanceDropdown($("aiProvider"), ddProviderIcon);
+enhanceDropdown($("aiDivision"), ddDivisionIcon);
+enhanceDropdown($("aiRoom"), (v, label) => ddRoomIcon(label));
+enhanceDropdown($("ownStatus"), ddStatusIcon);
+enhanceDropdown($("cardKind"), ddCardIcon);
+
+
+const AI_MODEL_KINDS = { text: "Text", voice: "Voice", image: "Image" };
+function aiModelSel(kind) { return $("aiModel" + AI_MODEL_KINDS[kind] + "Sel"); }
+function aiModelCustom(kind) {
+  return $("aiModel" + AI_MODEL_KINDS[kind] + "Custom");
+}
+function aiModelValue(kind) {
+  const sel = aiModelSel(kind);
+  return sel.value === "__custom"
+    ? aiModelCustom(kind).value.trim() : sel.value;
+}
+let aiLiveModels = null; // {provider, text, voice, image} dari API key user
+function aiFillModelOptions(kind, keepValue) {
+  const provider = $("aiProvider").value || "gemini";
+  const live = aiLiveModels && aiLiveModels.provider === provider
+    ? aiLiveModels[kind] : null;
+  const list = live && live.length ? live
+    : (AI_MODEL_OPTIONS[provider] || {})[kind] || [];
+  const sel = aiModelSel(kind), custom = aiModelCustom(kind);
+  custom.classList.add("ai-model-custom");
+  sel.replaceChildren(...list.map(([id, note]) => {
+    const o = el("option", null, id); o.value = id; o.dataset.note = note;
+    return o;
+  }));
+  const keep = (keepValue || "").trim();
+  if (keep && !list.some(([id]) => id === keep)) {
+    const o = el("option", null, keep);
+    o.value = keep; o.dataset.note = "Tersimpan";
+    sel.append(o);
+  }
+  const co = el("option", null, "Custom — ketik sendiri");
+  co.value = "__custom"; co.dataset.note = "Nama model apa pun";
+  sel.append(co);
+  if (keep) sel.value = keep;
+  else if (!list.length) sel.value = "__custom";
+  else {
+    const def = (AI_PROVIDERS[provider].models || {})[kind];
+    sel.value = list.some(([id]) => id === def) ? def : list[0][0];
+  }
+  custom.hidden = sel.value !== "__custom";
+  if (sel.value === "__custom" && keep) custom.value = keep;
+  sel._ddRefresh?.();
+}
+function aiSetModel(kind, value) { aiFillModelOptions(kind, value || ""); }
+for (const kind of Object.keys(AI_MODEL_KINDS)) {
+  enhanceDropdown(aiModelSel(kind), (value) =>
+    value === "__custom" ? ddLineIcon("pencil")
+      : ddProviderIcon($("aiProvider").value || "gemini"));
+  aiModelSel(kind).onchange = () => {
+    const custom = aiModelCustom(kind);
+    custom.hidden = aiModelSel(kind).value !== "__custom";
+    if (!custom.hidden) custom.focus();
+  };
+}
+
+function aiFillProviderDefaults(fromUser = false) {
   const p = AI_PROVIDERS[$("aiProvider").value];
   if (!p) return;
+  if (fromUser) aiLiveModels = null; // daftar live milik provider lama
   $("aiProviderNote").textContent = p.note;
   $("aiModelVoiceWrap").hidden = !p.models.voice;
   $("aiModelImageWrap").hidden = !p.models.image;
   $("aiBaseUrlWrap").hidden = $("aiProvider").value !== "custom";
-  if (aiEditingId) return;
-  $("aiName").value = p.name;
-  $("aiDivision").value = DIVISIONS.includes(p.division) ? p.division : "Umum";
-  $("aiRole").value = p.role;
-  $("aiModelText").value = p.models.text || "";
-  $("aiModelVoice").value = p.models.voice || "";
-  $("aiModelImage").value = p.models.image || "";
-  $("aiBaseUrl").value = p.baseUrl || "";
+  if (aiEditingId && !fromUser) {
+    // Edit: daftar mengikuti provider, nilai tersimpan dipertahankan.
+    aiSetModel("text", aiModelValue("text"));
+    aiSetModel("voice", aiModelValue("voice"));
+    aiSetModel("image", aiModelValue("image"));
+    return;
+  }
+  if (!aiEditingId) {
+    $("aiName").value = p.name;
+    $("aiDivision").value = DIVISIONS.includes(p.division) ? p.division : "Umum";
+    $("aiRole").value = p.role;
+    $("aiBaseUrl").value = p.baseUrl || "";
+  }
+  aiSetModel("text", p.models.text || "");
+  aiSetModel("voice", p.models.voice || "");
+  aiSetModel("image", p.models.image || "");
 }
 
 function openAiForm(a = null) {
   aiEditingId = a ? a.id : null;
   $("aiFormTitleText").textContent = a ? "Edit " + a.name : "Tambah AI";
-  setAiButton($("aiSaveBtn"), a ? "save" : "plugZap",
-    a ? "Simpan" : "Simpan & nyalakan");
+  setAiButton($("aiSaveBtn"), a ? "save" : "power",
+    a ? "Simpan" : "Simpan & nyalakan", true);
   $("aiProvider").replaceChildren(...Object.entries(AI_PROVIDERS)
     .map(([key, p]) => {
       const o = el("option", null, p.label); o.value = key; return o;
@@ -1890,8 +2451,10 @@ function openAiForm(a = null) {
     const o = el("option", null, r.name); o.value = r.id; return o;
   }));
   if (room) $("aiRoom").value = room.id;
+  ddRefreshAll();
   $("aiKeys").value = "";
   $("aiToken").value = "";
+  resetAiSecrets();
   aiMsg("");
   const existing = $("aiExistingKeys");
   existing.replaceChildren();
@@ -1901,9 +2464,9 @@ function openAiForm(a = null) {
     $("aiDivision").value = DIVISIONS.includes(a.division) ? a.division : "Umum";
     $("aiRole").value = a.role || "";
     if (a.room_id) $("aiRoom").value = a.room_id;
-    $("aiModelText").value = a.models?.text || "";
-    $("aiModelVoice").value = a.models?.voice || "";
-    $("aiModelImage").value = a.models?.image || "";
+    aiSetModel("text", a.models?.text || "");
+    aiSetModel("voice", a.models?.voice || "");
+    aiSetModel("image", a.models?.image || "");
     $("aiBaseUrl").value = a.base_url || "";
     $("aiKeys").placeholder =
       "Kosongkan = key lama tetap. Isi = ganti semua key.";
@@ -1911,6 +2474,7 @@ function openAiForm(a = null) {
       "Kosongkan = token tersimpan tetap dipakai.";
     for (const k of a.keys || []) existing.append(aiKeyChip(k));
     aiFillProviderDefaults();
+    ddRefreshAll();
     // aiFillProviderDefaults tidak menimpa saat edit, tapi visibilitas
     // field model/base URL tetap perlu disesuaikan provider-nya.
   } else {
@@ -1919,6 +2483,7 @@ function openAiForm(a = null) {
     $("aiToken").placeholder =
       "Kosongkan = dibuatkan otomatis, tidak ditampilkan";
     aiFillProviderDefaults();
+    ddRefreshAll();
   }
   $("aiForm").hidden = false;
   $("aiAddOpenBtn").hidden = true;
@@ -1928,6 +2493,7 @@ function closeAiForm() {
   $("aiForm").hidden = true;
   $("aiAddOpenBtn").hidden = false;
   $("aiKeys").value = ""; $("aiToken").value = "";
+  resetAiSecrets();
   aiEditingId = null;
 }
 
@@ -1967,24 +2533,63 @@ async function aiDeleteKey(a, k) {
   loadAiAgents();
 }
 
-// Tes key langsung dari perangkat ini (key tidak disimpan di sini).
-// CORS provider bisa menolak; itu bukan bukti key salah, runner yang
-// jadi penentu status aslinya.
+// Tes key + muat daftar model yang tersedia buat key itu
+// (Mr Wan 2026-12-08 23:03: "model sesuai yang tersedia dengan
+// API key-nya"). Key hanya dipakai di header fetch ini, tidak
+// disimpan/log. Gagal/CORS = daftar bawaan tetap dipakai.
+function aiClassifyLiveModels(provider, data) {
+  const out = { text: [], voice: [], image: [] };
+  const push = (kind, id, note) => {
+    if (id && !out[kind].some(([x]) => x === id))
+      out[kind].push([id, note || "Dari API key kamu"]);
+  };
+  if (provider === "gemini") {
+    for (const m of data.models || []) {
+      const id = String(m.name || "").replace(/^models\//, "");
+      const methods = m.supportedGenerationMethods || [];
+      const note = m.displayName && m.displayName !== id
+        ? m.displayName : "Dari API key kamu";
+      if (/tts/.test(id)) push("voice", id, note);
+      else if (/image|imagen/.test(id)) push("image", id, note);
+      else if (methods.includes("generateContent")
+          && !/embedding|aqa|live|native-audio|computer-use/.test(id))
+        push("text", id, note);
+    }
+  } else {
+    for (const m of data.data || []) {
+      const id = m.id;
+      if (!id) continue;
+      const note = m.display_name || m.name || "Dari API key kamu";
+      const outs = m.architecture?.output_modalities || [];
+      if (provider === "gemini" && outs.includes("image"))
+        push("image", id, note);
+      else if (!/whisper|tts|embedding|moderation|dall-e|image/.test(id))
+        push("text", id, note);
+    }
+  }
+  // Default bawaan di depan kalau tersedia buat key ini.
+  for (const kind of Object.keys(out)) {
+    const def = (AI_PROVIDERS[provider].models || {})[kind];
+    out[kind].sort((a, b) => (b[0] === def) - (a[0] === def));
+    out[kind] = out[kind].slice(0, 200);
+  }
+  return out;
+}
 async function aiTestKey() {
   const provider = $("aiProvider").value;
   const key = $("aiKeys").value.split(/[\n,]/).map((s) => s.trim())
     .filter(Boolean)[0];
   if (!key) { aiMsg("Isi API key dulu buat dites."); return; }
   const btn = $("aiTestBtn");
-  btn.disabled = true; setAiButton(btn, "loader", "Mengetes…");
+  btn.disabled = true; setAiButton(btn, "loader", "Mengetes…", true);
   try {
     let res;
     if (provider === "gemini") {
       res = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models",
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
         { headers: { "x-goog-api-key": key } });
     } else if (provider === "claude") {
-      res = await fetch("https://api.anthropic.com/v1/models", {
+      res = await fetch("https://api.anthropic.com/v1/models?limit=100", {
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01",
           "anthropic-dangerous-direct-browser-access": "true" },
       });
@@ -1995,7 +2600,24 @@ async function aiTestKey() {
       res = await fetch(base + "/models",
         { headers: { Authorization: "Bearer " + key } });
     }
-    if (res.ok) aiMsg("Key diterima provider. Simpan buat menyalakan.", true);
+    if (res.ok) {
+      let loaded = 0;
+      try {
+        const grouped = aiClassifyLiveModels(provider, await res.json());
+        loaded = grouped.text.length + grouped.voice.length
+          + grouped.image.length;
+        if (loaded) {
+          const keep = { text: aiModelValue("text"),
+            voice: aiModelValue("voice"), image: aiModelValue("image") };
+          aiLiveModels = { provider, ...grouped };
+          for (const kind of Object.keys(AI_MODEL_KINDS))
+            aiSetModel(kind, keep[kind]);
+        }
+      } catch (e) { /* daftar bawaan tetap */ }
+      aiMsg(loaded
+        ? "Key diterima, " + loaded + " model dimuat dari API key kamu."
+        : "Key diterima provider. Simpan buat menyalakan.", true);
+    }
     else if (res.status === 401 || res.status === 403)
       aiMsg("Key ditolak provider (" + res.status + "). Cek lagi key-nya.");
     else if (res.status === 429)
@@ -2003,9 +2625,9 @@ async function aiTestKey() {
     else aiMsg("Provider menjawab " + res.status + ". Runner tetap bisa mencobanya.");
   } catch (e) {
     aiMsg("Tes dari perangkat ini tidak tembus (jaringan/CORS). " +
-      "Simpan saja, status asli dari runner.");
+      "Daftar model bawaan tetap dipakai, status asli dari runner.");
   } finally {
-    btn.disabled = false; setAiButton(btn, "flask", "Tes key");
+    btn.disabled = false; setAiButton(btn, "flask", "Tes key", true);
   }
 }
 
@@ -2027,7 +2649,7 @@ async function aiSave(e) {
     return;
   }
   const btn = $("aiSaveBtn");
-  btn.disabled = true; setAiButton(btn, "loader", "Menyimpan…");
+  btn.disabled = true; setAiButton(btn, "loader", "Menyimpan…", true);
   try {
     if (!aiEditingId && !token) {
       // Profil baru: token dibuat dan langsung diteruskan ke backend
@@ -2045,11 +2667,11 @@ async function aiSave(e) {
       }
       token = data[0].token;
     }
-    const models = { text: $("aiModelText").value.trim() };
+    const models = { text: aiModelValue("text") };
     if (!$("aiModelVoiceWrap").hidden)
-      models.voice = $("aiModelVoice").value.trim();
+      models.voice = aiModelValue("voice");
     if (!$("aiModelImageWrap").hidden)
-      models.image = $("aiModelImage").value.trim();
+      models.image = aiModelValue("image");
     const { error } = await supabase.rpc("talk_ai_save", {
       p_id: aiEditingId, p_provider: provider, p_name: name,
       p_division: $("aiDivision").value,
@@ -2069,8 +2691,8 @@ async function aiSave(e) {
     aiMsg("Gagal simpan: " + err.message);
   } finally {
     btn.disabled = false;
-    setAiButton(btn, aiEditingId ? "save" : "plugZap",
-      aiEditingId ? "Simpan" : "Simpan & nyalakan");
+    setAiButton(btn, aiEditingId ? "save" : "power",
+      aiEditingId ? "Simpan" : "Simpan & nyalakan", true);
   }
 }
 
@@ -2081,7 +2703,13 @@ $("aiApiOpenBtn").onclick = () => {
 };
 $("aiAddOpenBtn").onclick = () => openAiForm();
 $("aiCancelBtn").onclick = closeAiForm;
-$("aiProvider").onchange = aiFillProviderDefaults;
+$("aiKeysEye").onclick = () => setSecretVisible($("aiKeys"),
+  $("aiKeysEye"), $("aiKeys").classList.contains("secret-masked"),
+  "API key");
+$("aiTokenEye").onclick = () => setSecretVisible($("aiToken"),
+  $("aiTokenEye"), $("aiToken").type === "password", "token");
+resetAiSecrets();
+$("aiProvider").onchange = () => { aiFillProviderDefaults(true); ddRefreshAll(); };
 $("aiTestBtn").onclick = aiTestKey;
 $("aiForm").onsubmit = aiSave;
 
@@ -2131,21 +2759,49 @@ function threadCount(m) {
   return messages.filter((x) => x.thread_id === m.id ||
     (!x.thread_id && x.reply_to === m.id)).length;
 }
+// Kepala balasan ala Muse (Mr Wan 2026-12-09): label kecil
+// "Kamu membalas X" (pengirim lain: "X membalas Y") + quote pill
+// redup isi pesan asal, DI ATAS bubble — bukan di dalamnya.
+// Data reply_to yang sudah ada, backend tidak berubah. Nama di
+// .reply-head-name + isi quote .reply-quote tidak diterjemahkan;
+// kata "Kamu membalas"/"membalas" diterjemahkan theme-boot.
+function replyHead(m, byId) {
+  if (!m.reply_to) return null;
+  const head = el("div", "reply-head");
+  const label = el("div", "reply-head-label");
+  label.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + '<polyline points="9 14 4 9 9 4"/>'
+    + '<path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
+  const orig = byId.get(m.reply_to);
+  const mine = m.sender_name === cfg.displayName;
+  if (!orig) {
+    label.append(el("span", null, "Membalas pesan sebelumnya"));
+    head.append(label);
+    return head;
+  }
+  if (mine) {
+    label.append(document.createTextNode("Kamu membalas "));
+  } else {
+    label.append(el("span", "reply-head-name", m.sender_name),
+      el("span", null, " membalas "));
+  }
+  label.append(el("b", "reply-head-name", orig.sender_name));
+  head.append(label);
+  const q = el("button", "reply-quote",
+    (orig.body || "(lampiran)").slice(0, 140));
+  q.type = "button"; q.title = "Lihat pesan asli";
+  q.setAttribute("aria-label", "Lihat pesan asli");
+  q.onclick = () => {
+    const t = document.querySelector(`[data-msg-id="${orig.id}"]`);
+    if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" });
+      t.classList.add("flash"); setTimeout(() => t.classList.remove("flash"), 1600); }
+  };
+  head.append(q);
+  return head;
+}
 function messageBubble(m, byId) {
   const bubble = el("div", "bubble");
   bubble.dataset.msgId = m.id;
-  if (m.reply_to && byId.has(m.reply_to)) {
-    const orig = byId.get(m.reply_to);
-    const q = el("button", "reply-quote",
-      orig.sender_name + ": " + (orig.body || "(lampiran)").slice(0, 140));
-    q.type = "button"; q.title = "Lihat pesan asli";
-    q.onclick = () => {
-      const t = document.querySelector(`[data-msg-id="${orig.id}"]`);
-      if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" });
-        t.classList.add("flash"); setTimeout(() => t.classList.remove("flash"), 1600); }
-    };
-    bubble.append(q);
-  }
   if (m.body && m.body !== "(lampiran)") bubble.append(el("div", null, m.body));
   renderAttachments(m, bubble);
   if (m.card && (m.card.title || m.card.url)) {
@@ -2206,6 +2862,8 @@ function renderTimeline(scrollBottom = false) {
         el("span", null, clock(m.created_at)));
       col.append(meta);
     }
+    const head = replyHead(m, byId);
+    if (head) col.append(head);
     const bubble = messageBubble(m, byId);
     col.append(bubble);
     const actions = el("div", "msg-actions");
@@ -2290,6 +2948,8 @@ function renderThread() {
   const rootBox = el("div", "thread-root");
   rootBox.append(el("b", null, root.sender_name),
     el("span", "muted", " " + clock(root.created_at)));
+  const rootHead = replyHead(root, byId);
+  if (rootHead) rootBox.append(rootHead);
   rootBox.append(messageBubble(root, byId));
   wrap.append(rootBox);
   const comments = messages.filter((x) => x.thread_id === root.id ||
@@ -2304,7 +2964,12 @@ function renderThread() {
     const col = el("div", "msg-col");
     const meta = el("div", "msg-meta");
     meta.append(el("b", null, c.sender_name), el("span", null, clock(c.created_at)));
-    col.append(meta, messageBubble(c, byId));
+    col.append(meta);
+    if (c.reply_to !== root.id) {
+      const cHead = replyHead(c, byId);
+      if (cHead) col.append(cHead);
+    }
+    col.append(messageBubble(c, byId));
     row.append(col);
     wrap.append(row);
   }
@@ -2327,7 +2992,7 @@ $("threadInput").onkeydown = (e) => {
     e.preventDefault(); $("threadSendBtn").click();
   }
 };
-$("threadAttachBtn").onclick = () => $("threadFileInput").click();
+// Tombol plus thread di-wire di bagian lampiran (wireAttachMenu).
 $("threadFileInput").onchange = (e) => {
   addFiles(e.target.files, true); e.target.value = "";
 };
@@ -2365,7 +3030,41 @@ function renderPending() {
   draw("pendingFiles", pendingFiles, false);
   draw("threadPendingFiles", threadPendingFiles, true);
 }
-$("attachBtn").onclick = () => $("fileInput").click();
+// Plus composer (Mr Wan 2026-12-09, ganti clip): klik membuka
+// menu lampir Gambar/File, dua-duanya jalur upload yang sama;
+// accept input disetel sebelum picker dibuka.
+function closeAttachMenus() {
+  for (const id of ["attachMenu", "threadAttachMenu"]) {
+    const menu = $(id);
+    if (menu) menu.hidden = true;
+  }
+  for (const id of ["attachBtn", "threadAttachBtn"]) {
+    const btn = $(id);
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+}
+function wireAttachMenu(btnId, menuId, imageId, fileId, inputId) {
+  const btn = $(btnId), menu = $(menuId), input = $(inputId);
+  if (!btn || !menu || !input) return;
+  btn.onclick = () => {
+    const open = menu.hidden;
+    closeAttachMenus();
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  };
+  const pick = (accept) => () => {
+    closeAttachMenus();
+    if (accept) input.setAttribute("accept", accept);
+    else input.removeAttribute("accept");
+    input.click();
+  };
+  $(imageId).onclick = pick("image/*");
+  $(fileId).onclick = pick("");
+}
+wireAttachMenu("attachBtn", "attachMenu",
+  "attachImageBtn", "attachFileBtn", "fileInput");
+wireAttachMenu("threadAttachBtn", "threadAttachMenu",
+  "threadAttachImageBtn", "threadAttachFileBtn", "threadFileInput");
 $("fileInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
 $("composerInput").addEventListener("paste", (e) => {
   const files = [...(e.clipboardData?.files || [])];
@@ -2449,9 +3148,10 @@ $("targetBtn").onclick = () => {
 };
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".target-wrap")) closeTargetMenu();
+  if (!e.target.closest(".attach-wrap")) closeAttachMenus();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { closeTargetMenu(); hideSelPopup(); }
+  if (e.key === "Escape") { closeTargetMenu(); closeAttachMenus(); hideSelPopup(); }
 });
 
 // Seleksi teks di bubble -> popup Balas/Komentar melayang di atas
@@ -2661,12 +3361,26 @@ function startPreview(mode) {
     { id: "m4", name: "GPT Wan", kind: "agent", division: "Teknis", role: "Palu Gada", status: "offline", status_note: "", last_seen_at: null, is_active: true, invite_status: "invited" },
     { id: "m5", name: "Agent Lama", kind: "agent", division: "Umum", role: "Sudah tidak dipakai", status: "offline", status_note: "", last_seen_at: iso(5000), is_active: false },
   ];
+  contacts = members.filter((m) => m.kind === "agent").map((m) => ({
+    ...m,
+    duplicate_name: m.name === "Wanna",
+    rooms: rooms.map((r) => ({ room_id: r.id, name: r.name,
+      invite_status: r.id === room.id
+        ? (m.invite_status || "active") : "active" })),
+  }));
+  // Duplikat nama token beda, nonaktif, cuma ada di ruang lain:
+  // tidak muncul di monitor ruang ini, wajib kelihatan di Kontak.
+  contacts.push({ id: "m6", name: "Wanna", kind: "agent",
+    division: "Umum", role: "", status: "offline", status_note: "",
+    last_seen_at: null, is_active: false, duplicate_name: true,
+    rooms: [{ room_id: "r2", name: "Konten", invite_status: "active" }] });
   messages = mode === "empty" ? [] : [
     { id: 1, sender_name: "Mr Wan", target_type: "all", kind: "human", body: "Halo semua, hari ini fokusnya Bywan Talk dulu ya.", created_at: iso(32) },
     { id: 2, sender: "Wanna", target: "semua", division: "Desain", task_id: null, kind: "agent", body: "Siap, UI-nya lagi gw rombak. Onboarding 3 langkah, composer bersih.", created_at: iso(30) },
     { id: 3, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "agent", body: "Preview desktop sama mobile gw kirim habis ini.", created_at: iso(29) },
     { id: 4, sender_name: "ALLFAA", target_type: "division", target_division: "Konten", kind: "agent", body: "Skill carousel versi baru sudah naik.", card: { kind: "skill", title: "Skill Carousel", version: "v1.2", description: "Template carousel showcase satu brand.", url: "https://bywan.my.id" }, created_at: iso(12) },
     { id: 5, sender_name: "Mr Wan", target_type: "member", target_name: "Wanna", kind: "human", body: "Gas, yang penting jelas dan satset.", reply_to: 3, created_at: iso(4) },
+    { id: 9, sender_name: "Wanna", target_type: "member", target_name: "Mr Wan", kind: "agent", body: "Siap, composer plus sama quote balasan sudah rapi.", reply_to: 5, created_at: iso(3) },
     { id: 6, sender_name: "ALLFAA", target_type: "all", kind: "agent", body: "Komentar di thread contoh.", reply_to: 1, thread_id: 1, created_at: iso(3) },
     { id: 7, sender: "Sistem", kind: "system", body: "GPT Wan diundang ke ruang ini.", created_at: iso(2) },
     { id: 8, sender: "Sistem", kind: "system", body: "ALLFAA dikeluarkan dari ruang ini.", created_at: iso(1) },
@@ -2675,7 +3389,7 @@ function startPreview(mode) {
   aiAgents = [
     { id: "ai1", provider: "gemini", name: "Gemini", division: "Konten",
       role: "VO + generator gambar", room_id: "r1", room_name: "Ruang Agent",
-      models: { text: "gemini-2.5-flash" }, enabled: true,
+      models: { text: "gemini-3.5-flash-lite" }, enabled: true,
       status: "online", status_note: "", last_seen_at: iso(0),
       keys: [{ id: "k1", hint: "7f3a", status: "ok" },
              { id: "k2", hint: "b21c", status: "quota" }] },
@@ -2690,9 +3404,30 @@ function startPreview(mode) {
   renderRoomList();
   $("roomTitle").textContent = room.name;
   renderMembers(); renderTargets(); renderRoomMeta(); renderTimeline(true);
-  if (mode === "aiapi" || mode === "aiapiform") {
+  if (mode === "aiapi" || mode === "aiapiform" || mode === "aiapidropdown" || mode === "aiapimodel") {
     $("aiDialog").showModal(); renderAiList();
-    if (mode === "aiapiform") openAiForm();
+    if (mode === "aiapiform" || mode === "aiapidropdown"
+        || mode === "aiapimodel") openAiForm();
+    if (mode === "aiapimodel") {
+      aiLiveModels = { provider: "gemini",
+        text: [["gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"],
+          ["gemini-3.8-flash", "Gemini 3.8 Flash"],
+          ["gemini-3-flash-preview", "Gemini 3 Flash Preview"],
+          ["gemini-2.5-flash", "Gemini 2.5 Flash"]],
+        voice: [["gemini-3.8-flash-tts", "Gemini 3.8 Flash TTS"]],
+        image: [["gemini-3.1-flash-image", "Nano Banana 2"]] };
+      aiSetModel("text", "gemini-3.5-flash-lite");
+      aiSetModel("voice", "gemini-3.8-flash-tts");
+      aiSetModel("image", "gemini-3.1-flash-image");
+      const b = document.querySelector("#aiModelTextSel")
+        ?.closest(".dd")?.querySelector(".dd-btn");
+      if (b) { b.scrollIntoView({ block: "center" }); b.click(); }
+    }
+    if (mode === "aiapidropdown") {
+      const b = document.querySelector("#aiProvider")
+        ?.closest(".dd")?.querySelector(".dd-btn");
+      if (b) b.click();
+    }
   }
 }
 
