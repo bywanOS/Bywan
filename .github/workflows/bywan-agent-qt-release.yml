@@ -1,7 +1,7 @@
 name: Bywan Agent Qt Release
 
-# Sekali pakai untuk 1.0.10: ambil installer dari artifact CI run #21
-# (commit 7a58127) dan jadikan asset release qt-v1.0.10, supaya file
+# Sekali pakai untuk 1.0.11: ambil installer dari artifact CI run #22
+# (commit 4512372) dan jadikan asset release qt-v1.0.11, supaya file
 # exe yang dirilis persis file yang lolos cek ikon, bukan build ulang.
 on:
   workflow_dispatch:
@@ -14,25 +14,25 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifact CI run 21
+      - name: Download artifact CI run 22
         uses: actions/download-artifact@v4
         with:
           name: bywan-agent-qt-windows
-          run-id: 48054999955
+          run-id: 48073111884
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact
 
-      - name: Verifikasi installer + buat release qt-v1.0.10
+      - name: Verifikasi installer + buat release qt-v1.0.11
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.10.exe' | head -n 1)"
+          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.11.exe' | head -n 1)"
           test -n "$EXE"
           echo "installer: $EXE"
           ls -l "$EXE"
-          echo "17c9238dbf5acffe9eb9b41f085f1e43f3ea9a35ad49244cff2eace8a0dd232a  $EXE" | sha256sum -c -
-          gh release create qt-v1.0.10 "$EXE" \
+          echo "5a82a6beda286b3466aa0333b94292af93a5ad3b97b17b8070dccbd476be3200  $EXE" | sha256sum -c -
+          gh release create qt-v1.0.11 "$EXE" \
             --repo bywanOS/Bywan \
-            --title "Bywan Agent Qt 1.0.10" \
-            --notes "Ikon dan tema APK dibenerin, kartu member rata, kick per ruang, tab Unduhan, tahan hapus dan seret urutan agent."
+            --title "Bywan Agent Qt 1.0.11" \
+            --notes "Sudut rounded rapi, Talk lebih bersih, kontak member, halaman Panduan, WhatsApp dan tahan-seret agent di laptop."
