@@ -1063,3 +1063,8 @@ html[data-style="glass"] .popout:hover {
 .popout-close:hover { color: var(--text); background: var(--row-hover); }
 body.popout-window { position: relative; }
 .popout { padding-right: 40px; }
+
+/* Toggle bahasa ID/EN di Pengaturan. */
+.lang-toggle{display:inline-flex;border:1px solid var(--border,rgba(128,128,128,.4));overflow:hidden}
+.lang-btn{border:0;background:transparent;color:inherit;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
+.lang-btn.active{background:var(--accent);color:var(--on-accent,#fff)}

@@ -49,6 +49,7 @@
     closeAgent: (id) => invoke('close_agent', { id }),
     setTheme: (index) => invoke('set_theme', { index }),
     setThemeStyle: (index) => invoke('set_theme_style', { index }),
+    setLanguage: (language) => invoke('set_language', { language }),
     setTalkConfig: (url, anonKey, clearAnonKey) => invoke('set_talk_config',
       { url, anonKey: anonKey || null, clearAnonKey: clearAnonKey === true }),
     onPopout: (callback) => listen('popout', callback),

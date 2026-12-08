@@ -372,8 +372,8 @@ private:
                      !key.isEmpty() && !key.contains(' ') &&
                      !key.startsWith("sb_secret_") && !key.contains("service_role");
         if (!valid)
-            return QString("bywan://app/talk/index.html#themeStyle=%1&theme=%2").arg(style).arg(color);
-        QJsonObject payload{{"url", url}, {"anonKey", key}, {"themeStyle", style}, {"theme", color}};
+            return QString("bywan://app/talk/index.html#themeStyle=%1&theme=%2&lang=%3").arg(style).arg(color).arg(state_["language"].toString("id")=="en"?"en":"id");
+        QJsonObject payload{{"url", url}, {"anonKey", key}, {"themeStyle", style}, {"theme", color}, {"lang", state_["language"].toString("id")=="en"?"en":"id"}};
         QString b64 = QJsonDocument(payload).toJson(QJsonDocument::Compact).toBase64(
             QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
         return "bywan://app/talk/index.html#bywan-talk-config=" + b64;
@@ -695,6 +695,7 @@ private:
                 {"notificationsEnabled", state_["notifications"].toBool(true)},
                 {"memorySaverEnabled", state_["memory_saver"].toBool(true)},
                 {"openLinksExternal", state_["open_links_external"].toBool(false)},
+                {"language", state_["language"].toString("id")=="en"?"en":"id"},
                 {"theme", qBound(0, state_["theme"].toInt(), 9)},
                 {"themeStyle", qBound(0, state_["theme_style"].toInt(), 4)},
                 {"themeStyles", styles},
@@ -800,6 +801,10 @@ private:
         if (cmd == "close_agent") { closeView(args["id"].toString()); ok(); return; }
         if (cmd == "set_theme" || cmd == "set_theme_style") {
             state_[cmd == "set_theme" ? "theme" : "theme_style"] = args["index"].toInt(); layoutShell();
+            saveState(); pushState(); reloadTalkTheme(); ok(); return;
+        }
+        if (cmd == "set_language") {
+            state_["language"] = args["language"].toString()=="en" ? "en" : "id";
             saveState(); pushState(); reloadTalkTheme(); ok(); return;
         }
         if (cmd == "set_talk_config") {

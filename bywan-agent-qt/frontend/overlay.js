@@ -85,6 +85,122 @@ const THEME_SHORT = ['Bywan', 'Putih', 'Kertas', 'Samudra', 'Hutan',
 const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android', 'nebula'];
 const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Android Modern', 'Nebula'];
 
+
+// Bahasa ID/EN: kamus teks UI shell. Pilihan tersimpan di proses
+// utama (state.language) dan diteruskan ke Talk lewat fragment;
+// tanpa bridge (preview) jatuh ke localStorage.
+const I18N = {
+  'Pilih ruang kerja':'Pick a workspace','Tambah agent':'Add agent',
+  'Kembali':'Back','Maju':'Forward','Muat ulang':'Reload',
+  'Pengaturan':'Settings','Tambah akun':'Add account',
+  'Sesi login terpisah untuk tiap agent':'Separate login session per agent',
+  'Jenis':'Type','Avatar':'Avatar','Pilih gambar':'Choose image',
+  'Hapus avatar manual':'Remove manual avatar',
+  'Tampil di daftar, pop-out, dan tombol melayang':'Shown in the list, pop-out, and floating button',
+  'saat agent ini aktif. Tanpa avatar, ikon merek yang tampil.':'while this agent is active. Without an avatar, the brand icon shows.',
+  'Nama agent':'Agent name','Contoh: Muse kedua':'Example: Second Muse',
+  'Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.':'Log in once in its new tab. Sessions never mix between agents.',
+  'Batal':'Cancel','Hapus agent ini':'Delete this agent',
+  'Hapus agent ini dari daftar?':'Delete this agent from the list?',
+  'Hapus juga data sesi/login agent ini':'Also delete this agent\'s session/login data',
+  'Tanpa centang, sesi tetap tersimpan.':'Unchecked, the session is kept.',
+  'Batal hapus':'Keep agent','Ya, hapus':'Yes, delete',
+  'Pengaturan dan tentang':'Settings and about','Tutup Pengaturan':'Close Settings',
+  'Tutup':'Close','Gaya tema':'Theme style','Warna tema':'Theme color',
+  'Bahasa':'Language','Bahasa aplikasi + Talk':'App + Talk language',
+  'Project URL + anon key Supabase. Jangan pakai service_role.':'Supabase Project URL + anon key. Never use service_role.',
+  'Simpan Talk':'Save Talk','Buka tab Talk':'Open Talk tab','Hapus key':'Remove key',
+  'Notifikasi':'Notifications','Notifikasi agent':'Agent notifications',
+  'Pop-out + notifikasi Windows.':'Pop-out + Windows notifications.',
+  'Memori':'Memory','Hemat memori':'Memory saver',
+  'Agent lain ditutup sesudah 90 detik.':'Other agents close after 90 seconds.',
+  'Buka link di browser eksternal':'Open links in external browser',
+  'Situs lain dibuka di Chrome. Login tetap di app.':'Other sites open in Chrome. Login stays in the app.',
+  'Update aplikasi':'App update','Periksa':'Check','Update sekarang':'Update now',
+  'Tentang':'About','Versi app':'App version','Folder sesi':'Session folder',
+  'Server update':'Update server',
+  'Login Google bisa ditolak. Pakai email/kode.':'Google login may be rejected. Use email/code.',
+  'Daftar agent':'Agent list','Putih':'White','Kertas':'Paper',
+  'Samudra':'Ocean','Hutan':'Forest','Unggu':'Purple','Kuning':'Yellow',
+  'Abu':'Grey','Sistem':'System','Edit agent':'Edit agent','Simpan':'Save',
+  'Tambah':'Add','Ganti nama agent ini':'Rename this agent',
+  'Nama dan URL agent custom ini':'Name and URL of this custom agent',
+  'Hanya nama tampil dan avatar yang berubah. URL dan sesi login agent ini tetap.':'Only the display name and avatar change. URL and login session stay.',
+  'Ganti nama atau URL tidak mengganti sesi login agent ini. URL baru langsung dimuat di tabnya.':'Renaming or changing the URL keeps the login session. The new URL loads in its tab right away.',
+  'Avatar manual, menimpa avatar otomatis dari halaman agent.':'Manual avatar, overrides the auto-detected one.',
+  'Avatar otomatis dari halaman agent. Unggah gambar untuk menimpanya.':'Auto avatar from the agent page. Upload an image to override it.',
+  'Avatar terdeteksi otomatis dari halaman agent sesudah login, atau unggah gambar sendiri.':'Avatar is auto-detected after login, or upload your own image.',
+  'Gambar avatar tidak terbaca. Coba file gambar lain.':'Avatar image could not be read. Try another image file.',
+  'Agent tidak bisa disimpan.':'Agent could not be saved.',
+  'Avatar tidak bisa disimpan.':'Avatar could not be saved.',
+  'Agent tidak bisa dihapus.':'Agent could not be deleted.',
+  'Memeriksa update':'Checking for updates','Sudah versi terbaru.':'Already up to date.',
+  'Mengunduh dan memeriksa file update':'Downloading and verifying the update',
+  'Terhubung: config tersimpan, tab Talk memakainya.':'Connected: config saved, the Talk tab uses it.',
+  'Belum lengkap: isi anon/publishable key lalu Simpan Talk.':'Incomplete: enter the anon/publishable key, then Save Talk.',
+  'Tersimpan. Tab Talk dimuat ulang dengan config baru.':'Saved. The Talk tab reloads with the new config.',
+  'Config Talk tidak bisa disimpan.':'Talk config could not be saved.',
+  'Key dihapus dari laptop ini.':'Key removed from this device.',
+  'Key tidak bisa dihapus.':'Key could not be removed.'
+};
+const I18N_REV = {};
+Object.keys(I18N).forEach((k) => { I18N_REV[I18N[k]] = k; });
+let uiLang = 'id';
+try { uiLang = localStorage.getItem('bywan-lang') === 'en' ? 'en' : 'id'; } catch (e) {}
+function trUi(s) {
+  if (!s) return s;
+  const lead = s.match(/^\s*/)[0], tail = s.match(/\s*$/)[0], core = s.trim();
+  const map = uiLang === 'en' ? I18N : I18N_REV;
+  if (map[core]) return lead + map[core] + tail;
+  if (uiLang === 'en') {
+    if (core.startsWith('Buka ')) return lead + 'Open ' + core.slice(5) + tail;
+    if (core.startsWith('Edit agent ')) return lead + core + tail;
+    if (core.startsWith('Warna tema ')) return lead + 'Theme color ' + core.slice(11) + tail;
+    if (core.startsWith('Gaya tema ')) return lead + 'Theme style ' + core.slice(10) + tail;
+    if (core.startsWith('Tekan profil untuk tidurkan '))
+      return lead + 'Press profile to sleep ' + core.slice(28) + tail;
+    if (core.startsWith('Tekan profil untuk bangunkan '))
+      return lead + 'Press profile to wake ' + core.slice(29) + tail;
+    if (core.startsWith('Update v') && core.endsWith(' tersedia.'))
+      return lead + 'Update v' + core.slice(8, -10) + ' available.' + tail;
+    if (core.startsWith('Update ke v')) return lead + 'Update to v' + core.slice(11) + tail;
+    if (core.startsWith('Hapus ') && core.endsWith(' dari daftar?'))
+      return lead + 'Delete ' + core.slice(6, -14) + ' from the list?' + tail;
+  }
+  return s;
+}
+function applyUiLang() {
+  document.documentElement.lang = uiLang;
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    if (n.parentElement && n.parentElement.closest('script,style,.agent-name,.agent-role')) continue;
+    const v = trUi(n.nodeValue);
+    if (v !== n.nodeValue) n.nodeValue = v;
+  }
+  document.querySelectorAll('[placeholder],[title],[aria-label]').forEach((el) => {
+    ['placeholder','title','aria-label'].forEach((a) => {
+      if (el.hasAttribute(a)) el.setAttribute(a, trUi(el.getAttribute(a)));
+    });
+  });
+  document.querySelectorAll('.lang-btn').forEach((b) => {
+    const on = b.dataset.lang === uiLang;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.classList.toggle('active', on);
+  });
+}
+document.querySelectorAll('.lang-btn').forEach((b) => {
+  b.addEventListener('click', async () => {
+    uiLang = b.dataset.lang === 'en' ? 'en' : 'id';
+    try { localStorage.setItem('bywan-lang', uiLang); } catch (e) {}
+    applyUiLang();
+    if (window.bywanAgent.setLanguage) {
+      try { await window.bywanAgent.setLanguage(uiLang); } catch (e) {}
+    }
+    if (currentState) render(currentState);
+  });
+});
+
 function showKind(next) {
   kind = next === 'settings' ? 'settings' : 'agents';
   els.dialog.hidden = kind !== 'agents';
@@ -260,6 +376,7 @@ function renderStyles(state) {
 
 function render(state) {
   currentState = state;
+  if (state.language === 'en' || state.language === 'id') uiLang = state.language;
   window.applyBywanTheme(state);
   renderStyles(state);
   renderThemes(state);
@@ -292,6 +409,7 @@ function render(state) {
     presetsReady = true;
   }
   renderAgentList(state);
+  applyUiLang();
   // Avatar otomatis bisa tiba selagi form edit terbuka (deteksi dari
   // halaman agent): segarkan preview-nya tanpa menyentuh manual.
   if (formOpen && editingId) {
