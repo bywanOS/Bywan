@@ -1,0 +1,72 @@
+name: Temp publish qt-v1.0.6
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build run ID
+        required: true
+        default: '47990607488'
+        type: string
+      build_run_number:
+        description: Build run number
+        required: true
+        default: '16'
+        type: string
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Publish qt-v1.0.6 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          BUILD_RUN_NUMBER: ${{ inputs.build_run_number }}
+        run: |
+          set -euo pipefail
+          rm -rf artifact
+          gh run download "$RUN_ID" -n bywan-agent-qt-windows -D artifact
+          find artifact -type f | sort
+          exe=$(find artifact -name 'BywanAgent-Setup-1.0.6.exe' -print -quit)
+          test -n "$exe"
+          sha=$(sha256sum "$exe" | cut -d' ' -f1)
+          echo "Installer: $exe"
+          echo "SHA256: $sha"
+          printf 'Bywan Agent Qt v1.0.6\n\n- feat: icon - Bywan Agent Qt 1.0.6.\n- Windows installer built by GitHub Actions run #%s.\n- SHA256: %s\n' "$BUILD_RUN_NUMBER" "$sha" > release-notes.md
+          cat release-notes.md
+          if gh release view qt-v1.0.6 >/dev/null 2>&1; then
+            gh release upload qt-v1.0.6 "$exe" --clobber
+            gh release edit qt-v1.0.6 --title 'Bywan Agent Qt v1.0.6' --notes-file release-notes.md --latest
+          else
+            gh release create qt-v1.0.6 "$exe" --target main --title 'Bywan Agent Qt v1.0.6' --notes-file release-notes.md --latest
+          fi
+          gh release view qt-v1.0.6 --json url,tagName,name,isLatest --jq .
+          SHA256="$sha" python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = {
+              "channel": "qt",
+              "version": "1.0.6",
+              "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.6/BywanAgent-Setup-1.0.6.exe",
+              "sha256": os.environ["SHA256"],
+              "notes": "Bywan Agent Qt 1.0.6.",
+          }
+          for path in ["bywan-agent/qt-update.json", "bywan-agent-qt/manifest/qt-update.json"]:
+              Path(path).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+              print(f"updated {path}")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bywan-agent/qt-update.json bywan-agent-qt/manifest/qt-update.json
+          if git diff --cached --quiet; then
+            echo "qt-update.json already up to date"
+            exit 0
+          fi
+          git diff --cached
+          git commit -m "chore(qt): update qt-update.json to 1.0.6"
+          git pull --rebase origin main
+          git push origin HEAD:main
