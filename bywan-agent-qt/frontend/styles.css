@@ -177,7 +177,6 @@ html[data-style="nebula"] .toggle-note,
 html[data-style="nebula"] .note,
 html[data-style="nebula"] .lock-note,
 html[data-style="nebula"] .avatar-note,
-html[data-style="nebula"] #dialog-hint,
 html[data-style="nebula"] .settings-rows dt,
 html[data-style="nebula"] .update-notes { color: rgb(255 255 255 / 0.72); }
 html[data-style="nebula"] .agent-row.active .agent-role {
@@ -501,10 +500,6 @@ html:not([data-style="bywan"]) .dialog-foot { padding: 4px 12px 14px; }
 /* Android: radius besar bukan pill oval untuk tombol nav. */
 html[data-style="android"] .nav-btn { border-radius: 20px; }
 .nav-btn:hover:not(:disabled) { background: var(--row-hover); }
-#dialog-hint {
-  margin-top: 10px; font-size: 11.5px; line-height: 1.55; color: var(--muted);
-}
-
 /* Tombol umum. */
 .ghost {
   min-height: 40px; padding: 0 14px;
@@ -653,10 +648,10 @@ html[data-style="glass"] .preset-chip.active {
    bagian > baris, skala jarak 4/8/12/16/24, pemisah garis bukan
    kartu-kartu identik. Aksen hanya untuk keadaan terpilih (gaya/
    warna aktif, switch menyala) dan aksi utama (Update sekarang). */
-.settings { padding: 0 16px 24px; }
-.settings-head { padding: 16px 0 0; }
+.settings { padding: 0 16px 20px; }
+.settings-head { padding: 16px 0 0; align-items: center; }
 .settings-head .head-tile { color: var(--muted); }
-.settings section { margin-top: 24px; }
+.settings section { margin-top: 20px; }
 .section-head {
   display: flex; align-items: center; gap: 8px;
   font-size: 13px; font-weight: 800; letter-spacing: 0.01em;
@@ -845,13 +840,14 @@ html[data-style="glass"] .preset-chip.active {
 /* Baris pengaturan: ikon redup + teks + kontrol kanan, dipisah
    garis bawah, bukan kartu kotak per baris. */
 .setting-row {
-  display: flex; align-items: center; gap: 12px;
-  margin-top: 4px; padding: 12px 2px;
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center; column-gap: 12px;
+  margin-top: 4px; padding: 12px 2px; min-height: 52px;
   border-bottom: 1px solid var(--border-soft);
 }
-.setting-row .row-icon { color: var(--muted); display: grid; place-items: center; }
-.setting-row .row-icon .icon { width: 20px; height: 20px; }
-.setting-row-text { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 700; }
+.setting-row .row-icon { color: var(--muted); display: grid; place-items: center; width: 20px; height: 20px; }
+.setting-row .row-icon .icon { width: 18px; height: 18px; }
+.setting-row-text { min-width: 0; font-size: 13.5px; font-weight: 700; line-height: 1.35; }
 .setting-row-text .toggle-note {
   display: block; margin-top: 2px; font-size: 12px; font-weight: 400;
   color: var(--muted); line-height: 1.45;
@@ -887,7 +883,8 @@ html[data-style="glass"] .preset-chip.active {
   display: block; margin-top: 2px; font-weight: 400;
   color: var(--muted); line-height: 1.45;
 }
-.update-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.update-actions { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
+.update-actions button { height: 36px; padding: 0 14px; white-space: nowrap; font-size: 13px; }
 .update-status { margin-top: 8px; font-size: 13px; line-height: 1.55; }
 .update-notes {
   margin-top: 8px; padding-top: 8px;

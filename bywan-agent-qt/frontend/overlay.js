@@ -10,7 +10,6 @@ const els = {
   dialog: document.getElementById('agent-dialog'),
   listView: document.getElementById('agent-list-view'),
   agentList: document.getElementById('agent-list'),
-  hint: document.getElementById('dialog-hint'),
   addBtn: document.getElementById('btn-add-agent'),
   formView: document.getElementById('custom-form-view'),
   form: document.getElementById('custom-form'),
@@ -141,8 +140,7 @@ function renderAgentList(state) {
     name.textContent = account.name;
     const role = document.createElement('span');
     role.className = 'agent-role';
-    role.textContent = (account.shortRole || account.role)
-      + (!active && !account.created ? ' · tidur' : '');
+    role.textContent = account.shortRole || account.role;
     text.append(name, role);
 
     const key = document.createElement('span');
@@ -179,7 +177,6 @@ function renderAgentList(state) {
     }
     els.agentList.append(li);
   });
-  if (state.shortcutHint) els.hint.textContent = state.shortcutHint;
 }
 
 function renderThemes(state) {

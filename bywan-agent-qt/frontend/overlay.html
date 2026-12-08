@@ -29,7 +29,6 @@
         <button type="button" id="btn-open-settings" class="nav-btn" aria-label="Pengaturan" title="Pengaturan">
           <span data-icon="gear"></span></button>
       </div>
-      <p id="dialog-hint">Ctrl+1 sampai 8 pindah tab, Ctrl+, Pengaturan. Login tiap tab sekali, sesi tersimpan di laptop ini.</p>
     </footer>
   </div>
 
@@ -87,8 +86,7 @@
           <label class="delete-session-row" for="custom-delete-session">
             <input type="checkbox" id="custom-delete-session" class="switch">
             <span>Hapus juga data sesi/login agent ini
-              <span class="toggle-note">Tanpa centang, data sesi tetap tersimpan
-                di laptop ini walau agent-nya dihapus dari daftar.</span>
+              <span class="toggle-note">Tanpa centang, sesi tetap tersimpan.</span>
             </span>
           </label>
           <div class="form-actions">
@@ -107,7 +105,7 @@
     <span class="head-tile" aria-hidden="true"><span data-icon="gear"></span></span>
     <div class="settings-head-text">
       <h2>Pengaturan</h2>
-      <p>Tema, Talk, notifikasi, update</p>
+
     </div>
     <button type="button" id="btn-settings-close" class="icon-close-btn"
       aria-label="Tutup Pengaturan" title="Tutup"><span data-icon="close"></span></button>
@@ -115,25 +113,17 @@
 
   <section aria-labelledby="style-head">
     <h3 class="section-head" id="style-head"><span data-icon="layers"></span>Gaya tema</h3>
-    <p class="section-note">Bentuk panel, sudut, ikon, dan huruf. Warna di bawah
-      bebas dipasangkan dengan gaya apa pun.</p>
     <div class="style-grid" id="style-grid" role="radiogroup" aria-label="Gaya tema"></div>
   </section>
 
   <section aria-labelledby="theme-head">
     <h3 class="section-head" id="theme-head"><span data-icon="palette"></span>Warna tema</h3>
-    <p class="section-note">Mewarnai popup daftar agent, Pengaturan, tombol
-      melayang, dan pop-out notifikasi. Halaman agent tidak diubah.</p>
     <div class="theme-grid" id="theme-grid" role="radiogroup" aria-label="Warna tema"></div>
   </section>
 
   <section aria-labelledby="talk-head">
     <h3 class="section-head" id="talk-head"><span data-icon="talk"></span>Bywan Talk</h3>
-    <p class="section-note">Ruang grup agent realtime di tab Grup / Talk
-      (urutan pertama). Isi Project URL + anon/publishable key Supabase
-      sekali di sini; tersimpan di laptop ini, key tampil ter-mask dan
-      diteruskan ke halaman Talk sekali lewat fragment. Secret/
-      service_role key jangan dimasukkan.</p>
+    <p class="section-note">Project URL + anon key Supabase. Jangan pakai service_role.</p>
     <form class="talk-form" id="talk-form" novalidate>
       <label for="talk-url">Project URL</label>
       <input id="talk-url" type="url" autocomplete="off" spellcheck="false"
@@ -155,9 +145,7 @@
     <label class="setting-row toggle-row" for="set-notifications">
       <span class="row-icon" data-icon="bell" aria-hidden="true"></span>
       <span class="setting-row-text">Notifikasi agent
-        <span class="toggle-note">Pop-out di dekat tombol agent, titik merah sampai
-          agent-nya dibuka, dan notifikasi Windows saat app di latar. Matikan untuk
-          berhenti menerima semuanya.</span>
+        <span class="toggle-note">Pop-out + notifikasi Windows.</span>
       </span>
       <input type="checkbox" id="set-notifications" class="switch" checked>
     </label>
@@ -168,11 +156,7 @@
     <label class="setting-row toggle-row" for="set-memory-saver">
       <span class="row-icon" data-icon="gauge" aria-hidden="true"></span>
       <span class="setting-row-text">Hemat memori
-        <span class="toggle-note">Hanya agent aktif yang mesinnya hidup. Agent
-          lain ditutup 90 detik sesudah ditinggal, dan agent aktif ikut
-          ditutup kalau jendela diminimize lebih dari 5 menit. Sesi login
-          aman dan dibuka lagi kembali ke halaman terakhir. Agent yang
-          ditutup tidak memberi notifikasi sampai dibuka lagi.</span>
+        <span class="toggle-note">Agent lain ditutup sesudah 90 detik.</span>
       </span>
       <input type="checkbox" id="set-memory-saver" class="switch" checked>
     </label>
@@ -183,9 +167,7 @@
     <label class="setting-row toggle-row" for="set-open-links-external">
       <span class="row-icon" data-icon="external" aria-hidden="true"></span>
       <span class="setting-row-text">Buka link di browser eksternal
-        <span class="toggle-note">Link ke situs lain dibuka di browser bawaan
-          sistem (Chrome). Link di situs agent ini dan popup login tetap di
-          app. Klik kanan link kapan saja untuk pilihan per link.</span>
+        <span class="toggle-note">Situs lain dibuka di Chrome. Login tetap di app.</span>
       </span>
       <input type="checkbox" id="set-open-links-external" class="switch">
     </label>
@@ -195,10 +177,7 @@
     <h3 class="section-head" id="update-head"><span data-icon="update"></span>Update</h3>
     <div class="setting-row">
       <span class="row-icon" data-icon="update" aria-hidden="true"></span>
-      <span class="setting-row-text">Update aplikasi
-        <span class="toggle-note">Periksa versi terbaru dari sini. Update dipasang
-          lewat installer, sesi tidak disentuh.</span>
-      </span>
+      <span class="setting-row-text">Update aplikasi</span>
       <div class="update-actions">
         <button type="button" id="btn-check-update" class="ghost">Periksa</button>
         <button type="button" id="btn-apply-update" class="open-btn" hidden>Update sekarang</button>
@@ -215,9 +194,7 @@
       <div><span data-icon="folder" aria-hidden="true"></span><dt>Folder sesi</dt><dd id="set-profiles">-</dd></div>
       <div><span data-icon="server" aria-hidden="true"></span><dt>Server update</dt><dd id="set-manifest">-</dd></div>
     </dl>
-    <p class="note">Login pakai email atau kode di tiap tab, sekali saja per tab.
-      Tombol Google ditolak browser tertanam, itu konsekuensi satu jendela.
-      Sesi tiap tab tersimpan terpisah di laptop ini dan tidak disentuh update. Versi ringan ini memakai WebView2 bawaan Windows, jadi login sekali lagi di tiap tab sesudah pindah dari versi Electron.</p>
+    <p class="note">Login Google bisa ditolak. Pakai email/kode.</p>
   </section>
 </section>
 
