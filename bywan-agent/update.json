@@ -2,8 +2,8 @@
   "version": "4.8.8",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
   "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
-  "notes": "AI API di Talk: tambah Gemini dan AI lain, banyak key auto-fallback, online 24 jam. Popout tablet lebih ramping, ikon tanpa label",
-  "apk_version": "2.13.19",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.19/BywanAgent-2.13.19.apk",
-  "apk_sha256": "682b622fa7b7f3ac9d1f1d505fe7fd13d4348a14265c6d4ee7611216536b4636"
+  "notes": "Talk composer plus dan balasan rapi, kontak ikon, dropdown model dari API key, zoom PDF dengan persen, audit tema semua app",
+  "apk_version": "2.13.20",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.20/BywanAgent-2.13.20.apk",
+  "apk_sha256": "c28fa19f0c1b723ba80d4850dc6fc62ddb74a8bee078b6199e30e318e305ac87"
 }
