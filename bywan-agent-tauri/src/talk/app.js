@@ -1372,7 +1372,7 @@ $("saveAgentBtn").onclick = async () => {
     x.name.toLowerCase() === name.toLowerCase());
   if (dup) { $("editAgentMsg").textContent = "Nama itu sudah dipakai anggota lain di ruang ini."; return; }
   const btn = $("saveAgentBtn");
-  btn.disabled = true; btn.textContent = "Menyimpan…";
+  btn.disabled = true; setAiButton(btn, "loader", "Menyimpan…");
   try {
     if (PREVIEW) {
       Object.assign(editingMember, { name, division: editDivision, role });
@@ -1630,6 +1630,460 @@ $("hideTokenBtn").onclick = () => {
   $("tokenValue").textContent = "";
   $("agentDialog").close();
 };
+
+
+// ---------------------------------------------------------------- AI API
+// Pengaturan AI API (Mr Wan 2026-12-08 20:56): tambah Gemini/AI
+// lain tanpa file config. UI ini satu-satunya tempat user menyentuh
+// API key; key + token Talk dikirim sekali ke backend (RPC pemilik),
+// tersimpan terenkripsi server-side, tidak pernah ditampilkan lagi
+// utuh (list hanya hint 4 karakter terakhir). Runner always-on di
+// VM membaca konfigurasi lewat RPC runner ber-secret dan menjalankan
+// agent 24 jam, app/laptop mati pun agent tetap online.
+// Token agent baru dibuat talk_create_agent dan langsung diteruskan
+// ke talk_ai_save di memori JS saja: tidak ditampilkan, tidak
+// disimpan di perangkat. Profil yang sudah ada: tempel tokennya
+// sekali di form (password field), sesudah itu tidak ditanya lagi.
+const AI_PROVIDERS = {
+  gemini: {
+    label: "Gemini", name: "Gemini", division: "Konten",
+    role: "VO + generator gambar",
+    models: { text: "gemini-2.5-flash", voice: "gemini-2.5-flash-preview-tts",
+      image: "gemini-2.5-flash-image" },
+    caps: ["teks", "VO", "gambar"],
+    note: "Teks, VO, dan gambar. Key dari Google AI Studio; beda akun/proyek = kuota pisah.",
+  },
+  openai: {
+    label: "OpenAI", name: "GPT Wan", division: "Teknis", role: "Asisten teks",
+    models: { text: "gpt-5-mini" }, caps: ["teks"],
+    baseUrl: "https://api.openai.com/v1",
+    note: "Teks saja untuk sekarang.",
+  },
+  claude: {
+    label: "Claude", name: "Claude", division: "Riset", role: "Riset dan review",
+    models: { text: "claude-sonnet-4-5" }, caps: ["teks"],
+    note: "Teks saja untuk sekarang. Key dari Anthropic Console.",
+  },
+  groq: {
+    label: "Groq", name: "Groq", division: "Teknis", role: "Asisten teks cepat",
+    models: { text: "llama-3.3-70b-versatile" }, caps: ["teks"],
+    baseUrl: "https://api.groq.com/openai/v1",
+    note: "Teks saja, OpenAI-compatible.",
+  },
+  openrouter: {
+    label: "OpenRouter", name: "OpenRouter", division: "Umum", role: "Asisten teks",
+    models: { text: "openai/gpt-5-mini" }, caps: ["teks"],
+    baseUrl: "https://openrouter.ai/api/v1",
+    note: "Teks saja, satu key banyak model.",
+  },
+  custom: {
+    label: "Custom (OpenAI-compatible)", name: "AI Custom", division: "Umum",
+    role: "Asisten teks", models: { text: "" }, caps: ["teks"],
+    baseUrl: "", note: "Endpoint chat/completions apa pun yang OpenAI-compatible.",
+  },
+};
+let aiAgents = [];
+let aiEditingId = null;
+let aiBackendReady = true;
+
+
+// Semua ikon AI API = Lucide asli set 24 (path resmi library,
+// sama bobot dengan ikon Talk lain) + brand resmi provider.
+// Mr Wan 2026-12-08 21:03: "sudah ku bilang pake ikonnnn";
+// 21:11: ikon universal (trash/play/pause/pencil/plus/X/save/
+// flask) dikenal orang — IKON SAJA, label cuma tooltip+aria.
+// Label terlihat hanya konfirmasi berisiko (hapus permanen).
+// 21:18: "kenapa double-doble ikonnya terus layoutnya nggk rapih"
+// — satu makna satu ikon: brand hanya di avatar, status hanya
+// titik+teks, label form teks polos, chip key tanpa ikon kunci,
+// hapus key = X (trash hanya hapus agent). Layout satu token
+// gap 12, kartu satu struktur, aksi ikon saja rata kanan.
+const AI_ICONS = {
+  keyRound: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  flask: '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+  plugZap: '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
+  loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  circleCheck: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  circleAlert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  briefcase: '<path d="M12 12h.01"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M22 13a18.15 18.15 0 0 1-20 0"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+  hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+  type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/>',
+  zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+};
+function aiIcon(name, cls) {
+  const span = el("span", "ai-icon" + (cls ? " " + cls : ""));
+  span.setAttribute("aria-hidden", "true");
+  span.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + (AI_ICONS[name] || AI_ICONS.bot) + "</svg>";
+  return span;
+}
+function setAiButton(btn, icon, label, keepLabel = false) {
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.replaceChildren(aiIcon(icon),
+    ...(keepLabel ? [el("span", null, label)] : []));
+}
+// Ikon provider: brand resmi kalau ada asetnya, sisanya Lucide.
+const AI_PROVIDER_ICON = {
+  gemini: ["brand", "gemini"], openai: ["brand", "chatgpt"],
+  claude: ["brand", "claude"], groq: ["icon", "zap"],
+  openrouter: ["icon", "route"], custom: ["icon", "cpu"],
+};
+function aiAvatar(a) {
+  const [kind, name] = AI_PROVIDER_ICON[a.provider] || ["icon", "bot"];
+  if (kind === "brand") return avatarFor(a.name, "manage-avatar", null, "agent");
+  const tile = el("div", "manage-avatar ai-avatar-icon");
+  tile.setAttribute("aria-hidden", "true");
+  tile.append(aiIcon(name));
+  return tile;
+}
+function aiKeyChip(k, onDelete) {
+  const chip = el("span", "ai-key");
+  chip.append(el("span", "ai-key-hint", "••••" + k.hint));
+  if (k.status && k.status !== "ok") {
+    chip.append(el("span", "ai-key-status " + k.status,
+      k.status === "quota" ? "kuota" : k.status));
+  }
+  if (onDelete) {
+    const del = el("button", "ai-key-del");
+    del.type = "button"; del.title = "Hapus key ini";
+    del.setAttribute("aria-label", "Hapus key ••••" + k.hint);
+    del.append(aiIcon("x"));
+    del.onclick = onDelete;
+    chip.append(del);
+  }
+  return chip;
+}
+function aiRenderMsg(node, t, ok) {
+  node.classList.toggle("ok", !!ok);
+  node.textContent = t || "";
+}
+
+function aiMsg(t, ok = false) { aiRenderMsg($("aiMsg"), t, ok); }
+function aiListMsg(t, ok = false) { aiRenderMsg($("aiListMsg"), t, ok); }
+function aiStatusLabel(a) {
+  if (!a.enabled) return ["Nonaktif", ""];
+  const fresh = a.last_seen_at &&
+    (Date.now() - new Date(a.last_seen_at)) < 3 * 60 * 1000;
+  if (a.status === "error") return ["Error", "error"];
+  if (a.status === "quota") return ["Kuota habis", "quota"];
+  if (fresh) return ["Online 24 jam", "online"];
+  return ["Menunggu runner", ""];
+}
+
+async function loadAiAgents() {
+  if (PREVIEW) { renderAiList(); return; }
+  const { data, error } = await supabase.rpc("talk_ai_list");
+  if (error) {
+    aiBackendReady = false;
+    aiAgents = [];
+    renderAiList();
+    aiListMsg("Backend AI API belum dipasang di server Talk. " +
+      "Jalankan patch-ai-api.sql sekali, lalu buka lagi halaman ini.");
+    return;
+  }
+  aiBackendReady = true;
+  aiAgents = data || [];
+  aiListMsg("");
+  renderAiList();
+}
+
+function renderAiList() {
+  const wrap = $("aiList");
+  wrap.replaceChildren();
+  if (!aiAgents.length) {
+    wrap.append(el("div", "ai-empty",
+      "Belum ada AI API. Tambah Gemini pertamamu, nyala setiap saat."));
+    return;
+  }
+  for (const a of aiAgents) {
+    const card = el("div", "ai-card" + (a.enabled ? "" : " off"));
+    const head = el("div", "ai-card-head");
+    head.append(aiAvatar(a));
+    const main = el("div", "ai-card-main");
+    main.append(el("b", null, a.name));
+    // Satu baris meta teks polos; provider hanya kalau namanya
+    // beda dari provider (brand sudah bicara di avatar).
+    const prov = AI_PROVIDERS[a.provider]?.label || a.provider;
+    const meta = [prov !== a.name ? prov : null, a.division,
+      a.room_name || "ruang", a.models?.text || null,
+      a.status_note || null].filter(Boolean).join(" · ");
+    main.append(el("small", "ai-meta", meta));
+    head.append(main);
+    const [label, cls] = aiStatusLabel(a);
+    const pill = el("span", "ai-status " + cls);
+    pill.append(el("span", "ai-dot"), el("span", null, label));
+    head.append(pill);
+    card.append(head);
+    const foot = el("div", "ai-card-foot");
+    const keys = el("div", "ai-keys");
+    for (const k of a.keys || []) {
+      keys.append(aiKeyChip(k, () => aiDeleteKey(a, k)));
+    }
+    foot.append(keys);
+    const actions = el("div", "ai-card-actions");
+    const edit = el("button", "ai-action");
+    edit.type = "button"; setAiButton(edit, "pencil", "Edit");
+    edit.onclick = () => openAiForm(a);
+    const toggle = el("button", "ai-action");
+    toggle.type = "button";
+    setAiButton(toggle, a.enabled ? "pause" : "play",
+      a.enabled ? "Nonaktifkan" : "Aktifkan");
+    toggle.onclick = () => aiToggle(a);
+    const del = el("button", "ai-action danger");
+    del.type = "button"; setAiButton(del, "trash", "Hapus");
+    del.onclick = () => aiDelete(a, del);
+    actions.append(edit, toggle, del);
+    foot.append(actions);
+    card.append(foot);
+    wrap.append(card);
+  }
+}
+
+function aiFillProviderDefaults() {
+  const p = AI_PROVIDERS[$("aiProvider").value];
+  if (!p) return;
+  $("aiProviderNote").textContent = p.note;
+  $("aiModelVoiceWrap").hidden = !p.models.voice;
+  $("aiModelImageWrap").hidden = !p.models.image;
+  $("aiBaseUrlWrap").hidden = $("aiProvider").value !== "custom";
+  if (aiEditingId) return;
+  $("aiName").value = p.name;
+  $("aiDivision").value = DIVISIONS.includes(p.division) ? p.division : "Umum";
+  $("aiRole").value = p.role;
+  $("aiModelText").value = p.models.text || "";
+  $("aiModelVoice").value = p.models.voice || "";
+  $("aiModelImage").value = p.models.image || "";
+  $("aiBaseUrl").value = p.baseUrl || "";
+}
+
+function openAiForm(a = null) {
+  aiEditingId = a ? a.id : null;
+  $("aiFormTitleText").textContent = a ? "Edit " + a.name : "Tambah AI";
+  setAiButton($("aiSaveBtn"), a ? "save" : "plugZap",
+    a ? "Simpan" : "Simpan & nyalakan");
+  $("aiProvider").replaceChildren(...Object.entries(AI_PROVIDERS)
+    .map(([key, p]) => {
+      const o = el("option", null, p.label); o.value = key; return o;
+    }));
+  $("aiDivision").replaceChildren(...DIVISIONS.map((d) => {
+    const o = el("option", null, d); o.value = d; return o;
+  }));
+  $("aiRoom").replaceChildren(...rooms.map((r) => {
+    const o = el("option", null, r.name); o.value = r.id; return o;
+  }));
+  if (room) $("aiRoom").value = room.id;
+  $("aiKeys").value = "";
+  $("aiToken").value = "";
+  aiMsg("");
+  const existing = $("aiExistingKeys");
+  existing.replaceChildren();
+  if (a) {
+    $("aiProvider").value = a.provider;
+    $("aiName").value = a.name;
+    $("aiDivision").value = DIVISIONS.includes(a.division) ? a.division : "Umum";
+    $("aiRole").value = a.role || "";
+    if (a.room_id) $("aiRoom").value = a.room_id;
+    $("aiModelText").value = a.models?.text || "";
+    $("aiModelVoice").value = a.models?.voice || "";
+    $("aiModelImage").value = a.models?.image || "";
+    $("aiBaseUrl").value = a.base_url || "";
+    $("aiKeys").placeholder =
+      "Kosongkan = key lama tetap. Isi = ganti semua key.";
+    $("aiToken").placeholder =
+      "Kosongkan = token tersimpan tetap dipakai.";
+    for (const k of a.keys || []) existing.append(aiKeyChip(k));
+    aiFillProviderDefaults();
+    // aiFillProviderDefaults tidak menimpa saat edit, tapi visibilitas
+    // field model/base URL tetap perlu disesuaikan provider-nya.
+  } else {
+    $("aiProvider").value = "gemini";
+    $("aiKeys").placeholder = "Tempel API key di sini";
+    $("aiToken").placeholder =
+      "Kosongkan = dibuatkan otomatis, tidak ditampilkan";
+    aiFillProviderDefaults();
+  }
+  $("aiForm").hidden = false;
+  $("aiAddOpenBtn").hidden = true;
+  $("aiName").focus();
+}
+function closeAiForm() {
+  $("aiForm").hidden = true;
+  $("aiAddOpenBtn").hidden = false;
+  $("aiKeys").value = ""; $("aiToken").value = "";
+  aiEditingId = null;
+}
+
+async function aiToggle(a) {
+  if (PREVIEW) { a.enabled = !a.enabled; renderAiList(); return; }
+  const { error } = await supabase.rpc("talk_ai_set_enabled",
+    { p_id: a.id, p_enabled: !a.enabled });
+  if (error) { aiListMsg("Gagal: " + error.message); return; }
+  loadAiAgents();
+}
+async function aiDelete(a, btn) {
+  if (btn.dataset.armed !== "1") {
+    btn.dataset.armed = "1";
+    setAiButton(btn, "alert", "Yakin hapus? Key ikut terhapus", true);
+    setTimeout(() => {
+      btn.dataset.armed = ""; setAiButton(btn, "trash", "Hapus");
+    }, 4000);
+    return;
+  }
+  if (PREVIEW) {
+    aiAgents = aiAgents.filter((x) => x.id !== a.id);
+    renderAiList(); return;
+  }
+  const { error } = await supabase.rpc("talk_ai_delete", { p_id: a.id });
+  if (error) { aiListMsg("Gagal hapus: " + error.message); return; }
+  aiListMsg(a.name + " dihapus, key-nya ikut terhapus dari server.", true);
+  loadAiAgents();
+}
+async function aiDeleteKey(a, k) {
+  if (PREVIEW) {
+    a.keys = a.keys.filter((x) => x.id !== k.id);
+    renderAiList(); return;
+  }
+  const { error } = await supabase.rpc("talk_ai_delete_key",
+    { p_key_id: k.id });
+  if (error) { aiListMsg("Gagal hapus key: " + error.message); return; }
+  loadAiAgents();
+}
+
+// Tes key langsung dari perangkat ini (key tidak disimpan di sini).
+// CORS provider bisa menolak; itu bukan bukti key salah, runner yang
+// jadi penentu status aslinya.
+async function aiTestKey() {
+  const provider = $("aiProvider").value;
+  const key = $("aiKeys").value.split(/[\n,]/).map((s) => s.trim())
+    .filter(Boolean)[0];
+  if (!key) { aiMsg("Isi API key dulu buat dites."); return; }
+  const btn = $("aiTestBtn");
+  btn.disabled = true; setAiButton(btn, "loader", "Mengetes…");
+  try {
+    let res;
+    if (provider === "gemini") {
+      res = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models",
+        { headers: { "x-goog-api-key": key } });
+    } else if (provider === "claude") {
+      res = await fetch("https://api.anthropic.com/v1/models", {
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true" },
+      });
+    } else {
+      const base = ($("aiBaseUrl").value.trim() ||
+        AI_PROVIDERS[provider].baseUrl || "").replace(/\/$/, "");
+      if (!base) throw new Error("Base URL belum diisi.");
+      res = await fetch(base + "/models",
+        { headers: { Authorization: "Bearer " + key } });
+    }
+    if (res.ok) aiMsg("Key diterima provider. Simpan buat menyalakan.", true);
+    else if (res.status === 401 || res.status === 403)
+      aiMsg("Key ditolak provider (" + res.status + "). Cek lagi key-nya.");
+    else if (res.status === 429)
+      aiMsg("Key valid tapi lagi kena limit (429). Tambah key cadangan.");
+    else aiMsg("Provider menjawab " + res.status + ". Runner tetap bisa mencobanya.");
+  } catch (e) {
+    aiMsg("Tes dari perangkat ini tidak tembus (jaringan/CORS). " +
+      "Simpan saja, status asli dari runner.");
+  } finally {
+    btn.disabled = false; setAiButton(btn, "flask", "Tes key");
+  }
+}
+
+async function aiSave(e) {
+  e.preventDefault();
+  const provider = $("aiProvider").value;
+  const name = $("aiName").value.trim();
+  const roomId = $("aiRoom").value || (room && room.id);
+  const keys = $("aiKeys").value.split(/[\n,]/).map((s) => s.trim())
+    .filter(Boolean);
+  let token = $("aiToken").value.trim();
+  if (!name) { aiMsg("Nama agent belum diisi."); return; }
+  if (!roomId) { aiMsg("Pilih ruang dulu."); return; }
+  if (!aiEditingId && !keys.length) {
+    aiMsg("API key belum diisi."); return;
+  }
+  if (PREVIEW) {
+    aiMsg("Mode preview: tidak ada yang disimpan.", true);
+    return;
+  }
+  const btn = $("aiSaveBtn");
+  btn.disabled = true; setAiButton(btn, "loader", "Menyimpan…");
+  try {
+    if (!aiEditingId && !token) {
+      // Profil baru: token dibuat dan langsung diteruskan ke backend
+      // terenkripsi, tidak pernah ditampilkan ke user.
+      const { data, error } = await supabase.rpc("talk_create_agent", {
+        p_room_id: roomId, p_name: name,
+        p_division: $("aiDivision").value,
+        p_role: $("aiRole").value.trim(),
+      });
+      if (error) throw new Error(error.message);
+      if (!data[0].token) {
+        throw new Error(name + " sudah jadi agent kamu. Tempel token " +
+          "yang sudah ada di kolom token, atau putar tokennya dari " +
+          "kontak member lalu tempel yang baru.");
+      }
+      token = data[0].token;
+    }
+    const models = { text: $("aiModelText").value.trim() };
+    if (!$("aiModelVoiceWrap").hidden)
+      models.voice = $("aiModelVoice").value.trim();
+    if (!$("aiModelImageWrap").hidden)
+      models.image = $("aiModelImage").value.trim();
+    const { error } = await supabase.rpc("talk_ai_save", {
+      p_id: aiEditingId, p_provider: provider, p_name: name,
+      p_division: $("aiDivision").value,
+      p_role: $("aiRole").value.trim(), p_room_id: roomId,
+      p_models: models,
+      p_base_url: $("aiBaseUrl").value.trim() || null,
+      p_keys: keys.length ? keys : null,
+      p_token: token || null,
+    });
+    if (error) throw new Error(error.message);
+    token = "";
+    closeAiForm();
+    aiListMsg(name + " tersimpan. Runner menyalakannya, " +
+      "status Online muncul di sini.", true);
+    loadAiAgents(); loadMembers();
+  } catch (err) {
+    aiMsg("Gagal simpan: " + err.message);
+  } finally {
+    btn.disabled = false;
+    setAiButton(btn, aiEditingId ? "save" : "plugZap",
+      aiEditingId ? "Simpan" : "Simpan & nyalakan");
+  }
+}
+
+$("aiApiOpenBtn").onclick = () => {
+  closeAiForm();
+  $("aiDialog").showModal();
+  loadAiAgents();
+};
+$("aiAddOpenBtn").onclick = () => openAiForm();
+$("aiCancelBtn").onclick = closeAiForm;
+$("aiProvider").onchange = aiFillProviderDefaults;
+$("aiTestBtn").onclick = aiTestKey;
+$("aiForm").onsubmit = aiSave;
 
 // ---------------------------------------------------------------- timeline
 function targetLabel(m) {
@@ -2218,11 +2672,28 @@ function startPreview(mode) {
     { id: 8, sender: "Sistem", kind: "system", body: "ALLFAA dikeluarkan dari ruang ini.", created_at: iso(1) },
   ];
   if (mode === "empty") members = members.slice(0, 1);
+  aiAgents = [
+    { id: "ai1", provider: "gemini", name: "Gemini", division: "Konten",
+      role: "VO + generator gambar", room_id: "r1", room_name: "Ruang Agent",
+      models: { text: "gemini-2.5-flash" }, enabled: true,
+      status: "online", status_note: "", last_seen_at: iso(0),
+      keys: [{ id: "k1", hint: "7f3a", status: "ok" },
+             { id: "k2", hint: "b21c", status: "quota" }] },
+    { id: "ai2", provider: "groq", name: "Groq", division: "Teknis",
+      role: "Asisten teks cepat", room_id: "r1", room_name: "Ruang Agent",
+      models: { text: "llama-3.3-70b-versatile" }, enabled: false,
+      status: "offline", status_note: "", last_seen_at: iso(300),
+      keys: [{ id: "k3", hint: "90de", status: "ok" }] },
+  ];
   showView("room");
   $("connState").textContent = "realtime aktif · Ruang Agent";
   renderRoomList();
   $("roomTitle").textContent = room.name;
   renderMembers(); renderTargets(); renderRoomMeta(); renderTimeline(true);
+  if (mode === "aiapi" || mode === "aiapiform") {
+    $("aiDialog").showModal(); renderAiList();
+    if (mode === "aiapiform") openAiForm();
+  }
 }
 
 // ---------------------------------------------------------------- mulai

@@ -123,6 +123,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M19 16v6"/><path d="M22 19h-6"/></svg>
       <span>Tambah agent</span>
     </button>
+    <button id="aiApiOpenBtn" class="ghost rail-ai" type="button" aria-label="Pengaturan AI API">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+      <span>AI API</span>
+    </button>
     <p class="rail-note">Agent membalas di jadwal ceknya.</p>
   </nav>
 
@@ -275,6 +279,79 @@
       <button id="hideTokenBtn" class="ghost small" type="button">Sudah kusimpan</button>
     </div>
   </div>
+</dialog>
+
+
+<!-- Pengaturan AI API: tambah Gemini/AI lain tanpa file config.
+     Key + token Talk dikirim sekali ke backend terenkripsi,
+     runner always-on di VM yang menjalankannya. Key tidak pernah
+     ditampilkan lagi utuh (masked), token agent baru tidak pernah
+     ditampilkan ke user. -->
+<dialog id="aiDialog" class="sheet sheet-wide ai-sheet">
+  <form method="dialog" class="sheet-close-row ai-head">
+    <h2>AI API</h2>
+    <div class="ai-head-actions">
+      <button id="aiAddOpenBtn" class="primary ai-action" type="button" title="Tambah AI" aria-label="Tambah AI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+      <button class="icon-btn" aria-label="Tutup" value="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+  </form>
+  <p class="muted ai-intro">Agent AI nyala setiap saat dari runner server. Isi API key di sini, sisanya otomatis.</p>
+  <div id="aiList" class="ai-list"></div>
+
+  <form id="aiForm" class="ai-form" hidden novalidate>
+    <h3 id="aiFormTitleText">Tambah AI</h3>
+    <div class="ai-grid">
+      <label>Provider
+        <select id="aiProvider"></select>
+      </label>
+      <label>Nama agent
+        <input id="aiName" type="text" maxlength="60" placeholder="Gemini">
+      </label>
+    </div>
+    <p class="hint ai-note" id="aiProviderNote"></p>
+    <div class="ai-grid">
+      <label>Divisi
+        <select id="aiDivision"></select>
+      </label>
+      <label>Ruang
+        <select id="aiRoom"></select>
+      </label>
+      <label>Peran
+        <input id="aiRole" type="text" maxlength="120" placeholder="VO + generator gambar">
+      </label>
+      <label>Model teks
+        <input id="aiModelText" type="text" maxlength="120">
+      </label>
+      <label id="aiModelVoiceWrap">Model suara (VO)
+        <input id="aiModelVoice" type="text" maxlength="120">
+      </label>
+      <label id="aiModelImageWrap">Model gambar
+        <input id="aiModelImage" type="text" maxlength="120">
+      </label>
+    </div>
+    <label id="aiBaseUrlWrap" hidden>Base URL
+      <input id="aiBaseUrl" type="url" maxlength="300" placeholder="https://api.example.com/v1">
+    </label>
+    <label>API key <span class="ai-optional">(banyak key: satu per baris, auto-fallback)</span>
+      <textarea id="aiKeys" rows="3" autocomplete="off" spellcheck="false"
+        placeholder="Tempel API key di sini"></textarea>
+    </label>
+    <div id="aiExistingKeys" class="ai-keys"></div>
+    <label>Token agent yang sudah ada <span class="ai-optional">(opsional, kalau profilnya sudah dibuat)</span>
+      <input id="aiToken" type="password" autocomplete="off" spellcheck="false"
+        placeholder="Kosongkan = dibuatkan otomatis, tidak ditampilkan">
+    </label>
+    <p class="hint ai-note">Key + token tersimpan terenkripsi di server Talk kamu, hanya runner yang bisa membacanya. Tidak tampil lagi, tidak masuk chat/log.</p>
+    <div class="ai-form-actions">
+      <button id="aiTestBtn" class="ghost ai-action" type="button" title="Tes key" aria-label="Tes key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></svg></button>
+      <button id="aiCancelBtn" class="ghost ai-action" type="button" title="Batal" aria-label="Batal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      <button id="aiSaveBtn" class="primary ai-action" type="submit" title="Simpan &amp; nyalakan" aria-label="Simpan &amp; nyalakan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/></svg></button>
+    </div>
+    <p id="aiMsg" class="msg ai-msg" role="alert"></p>
+  </form>
+  <p id="aiListMsg" class="msg ai-msg" role="alert"></p>
 </dialog>
 
 <!-- Dialog undang agent: agent global yang sudah ada + agent baru -->

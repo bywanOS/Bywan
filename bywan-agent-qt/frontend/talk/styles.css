@@ -670,3 +670,112 @@ html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
     border-radius:var(--radius) var(--radius) 0 0;max-height:92dvh}
   html[data-style="bywan"] .contact-sheet{border-radius:0}
 }
+
+/* Pengaturan AI API (Mr Wan 2026-12-08 20:56, ikon 21:03):
+   satu UI di Talk, sama di Qt + APK. SEMUA aksi/field/status
+   ikon Lucide asli + label pendek, satu ukuran ikon per peran
+   (judul 20, label/tombol 17-18, meta/status/key 14-15),
+   gap sama 6-8px, rata di semua breakpoint. Token radius/
+   warna ikut tema, tanpa blur. */
+.rail-ai{display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;margin-top:8px}
+.rail-ai svg{width:20px;height:20px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* AI API taste pass (Mr Wan 2026-12-08 21:18): satu makna satu
+   ikon, gap layout satu token 12, kartu satu struktur
+   (kepala 44 + kaki 44), aksi ikon saja 44 rata kanan,
+   label form teks polos. */
+.ai-sheet{max-height:92dvh;overflow-y:auto}
+.ai-icon{display:inline-grid;place-items:center;flex:0 0 auto;
+  width:18px;height:18px}
+.ai-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ai-head{margin-bottom:4px}
+.ai-head-actions{display:flex;gap:12px;align-items:center}
+.ai-intro{margin:0 0 16px}
+.ai-list{display:grid;gap:12px}
+.ai-card{border:1px solid var(--line);border-radius:var(--radius-s);
+  padding:12px;background:var(--grad-panel);box-shadow:var(--shadow-s)}
+.ai-card.off{opacity:.62}
+.ai-card-head{display:flex;align-items:center;gap:12px;min-height:44px}
+.ai-card-head .manage-avatar{width:44px;height:44px;flex:0 0 44px;
+  border-radius:var(--radius-tile)}
+.ai-avatar-icon{display:grid;place-items:center;
+  background:color-mix(in srgb,var(--surface) 65%,transparent);
+  border:1px solid var(--line);color:var(--accent-ink,var(--accent))}
+.ai-avatar-icon .ai-icon{width:22px;height:22px}
+.ai-card-main{flex:1;min-width:0}
+.ai-card-main b{display:block;font-size:16px;line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-meta{display:block;color:var(--muted);font-size:12.5px;
+  line-height:1.45;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.ai-status{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;font-weight:800;border:1px solid var(--line);
+  border-radius:var(--radius-chip);padding:4px 10px;color:var(--muted);
+  min-height:24px;white-space:nowrap}
+.ai-dot{width:7px;height:7px;border-radius:50%;background:currentColor;
+  flex:0 0 auto}
+.ai-status.online{color:var(--ok);border-color:var(--ok)}
+.ai-status.error{color:var(--err);border-color:var(--err)}
+.ai-status.quota{color:var(--warn);border-color:var(--warn)}
+.ai-card-foot{display:flex;align-items:center;gap:12px;
+  margin-top:12px;min-height:44px}
+.ai-keys{display:flex;flex-wrap:wrap;gap:8px;flex:1;min-width:0}
+.ai-keys:empty{display:none}
+.ai-key{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;
+  color:var(--muted);border:1px solid var(--line);
+  border-radius:var(--radius-chip);padding:0 4px 0 10px;min-height:32px}
+.ai-key-hint{font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.ai-key-status{font-weight:800;font-size:11px}
+.ai-key-status.quota{color:var(--warn)}
+.ai-key-status.error,.ai-key-status.invalid{color:var(--err)}
+.ai-key-del{display:grid;place-items:center;background:none;border:0;
+  color:var(--muted);width:26px;height:26px;padding:0;
+  border-radius:var(--radius-chip);cursor:pointer}
+.ai-key-del .ai-icon{width:13px;height:13px}
+.ai-key-del:hover{color:var(--err)}
+.ai-card-actions,.ai-form-actions{display:flex;gap:12px;
+  align-items:center;flex:0 0 auto}
+button.ai-action{display:inline-grid;place-items:center;width:44px;height:44px;
+  min-height:44px;padding:0;flex:0 0 44px;cursor:pointer}
+.ai-action .ai-icon{width:18px;height:18px}
+.ai-action>svg{width:18px;height:18px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ai-card-actions .ai-action{background:none;border:1px solid var(--line);
+  color:var(--muted);border-radius:var(--radius-btn)}
+.ai-card-actions .ai-action:hover{color:var(--text)}
+.ai-card-actions .ai-action.danger{color:var(--err);
+  border-color:var(--err)}
+/* Konfirmasi berisiko satu-satunya aksi berlabel (RP-57). */
+.ai-card-actions .ai-action:has(>span:not(.ai-icon)),
+.ai-form-actions .ai-action:has(>span:not(.ai-icon)){
+  width:auto;flex:0 0 auto;padding:0 14px;font-size:13px;font-weight:700}
+.ai-empty{border:1px dashed var(--line);border-radius:var(--radius-s);
+  padding:18px 16px;text-align:center;color:var(--muted);font-size:14px}
+.ai-form{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.ai-form h3{font-size:16px;margin:0 0 4px}
+.ai-form label{margin:12px 0 0}
+.ai-form textarea{margin-top:6px}
+.ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.ai-note{margin:8px 0 0}
+.ai-optional{font-weight:400}
+.ai-form .ai-keys{margin-top:8px}
+.ai-form-actions{justify-content:flex-end;margin-top:16px}
+.ai-msg:empty{display:none}
+.ai-msg{margin-top:12px}
+button:disabled .ai-icon{animation:ai-spin 1s linear infinite}
+@keyframes ai-spin{to{transform:rotate(360deg)}}
+@media (max-width:720px){
+  .rail-ai{width:48px;height:48px;margin:0;padding:0;flex:0 0 auto}
+  .rail-ai span{display:none}
+  .ai-sheet{width:100vw;max-width:100vw;margin:auto 0 0;
+    border-radius:var(--radius) var(--radius) 0 0;max-height:94dvh}
+  html[data-style="bywan"] .ai-sheet{border-radius:0}
+  .ai-grid{grid-template-columns:1fr}
+  /* Kaki kartu bertumpuk sama di semua kartu: key di atas,
+     aksi rata kanan di bawah — tinggi kartu tetap rata. */
+  .ai-card-foot{flex-direction:column;align-items:stretch;gap:8px}
+  .ai-card-actions{justify-content:flex-end}
+  .ai-card-actions .ai-action:has(>span:not(.ai-icon)){flex:1 1 auto}
+}
