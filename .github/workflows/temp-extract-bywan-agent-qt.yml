@@ -18,16 +18,27 @@ jobs:
           unzip -tq bywan-agent-qt-source.zip
           unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'bywan-agent-qt/CMakeLists.txt'
           unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'bywan-agent-qt/src/main.cpp'
-          if unzip -Z1 bywan-agent-qt-source.zip | grep -Ev '^bywan-agent-qt(/|$)'; then
-            echo 'Unexpected paths outside bywan-agent-qt/' >&2
+          if unzip -Z1 bywan-agent-qt-source.zip | grep -Ev '^(bywan-agent-qt|src|frontend|\.github|installer|manifest)(/|$)|^(CMakeLists\.txt|README\.md|frontend\.qrc)$'; then
+            echo 'Unexpected paths in zip' >&2
             exit 1
           fi
+          rm -rf /tmp/qtzip /tmp/rootcopy
+          mkdir -p /tmp/qtzip /tmp/rootcopy
+          unzip -q bywan-agent-qt-source.zip -d /tmp/qtzip
+          for p in src frontend .github installer manifest CMakeLists.txt README.md frontend.qrc; do
+            if [ -e "/tmp/qtzip/$p" ]; then
+              cp -a "/tmp/qtzip/$p" /tmp/rootcopy/
+            fi
+          done
+          echo '--- duplicate root copy vs bywan-agent-qt copy ---'
+          diff -r /tmp/qtzip/bywan-agent-qt /tmp/rootcopy
+          echo 'Duplicate copies are identical; using bywan-agent-qt copy only.'
           rm -rf /tmp/nested-github
           if [ -d bywan-agent-qt/.github ]; then
             cp -a bywan-agent-qt/.github /tmp/nested-github
           fi
           rm -rf bywan-agent-qt
-          unzip -o bywan-agent-qt-source.zip -x 'bywan-agent-qt/.github/*'
+          cp -a /tmp/qtzip/bywan-agent-qt bywan-agent-qt
           rm -rf bywan-agent-qt/.github
           if [ -d /tmp/nested-github ]; then
             cp -a /tmp/nested-github bywan-agent-qt/.github
