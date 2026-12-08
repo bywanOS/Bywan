@@ -1,0 +1,75 @@
+name: Temp extract Qt v1.0.6 icon zip
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Extract Qt v1.0.6 icon source zip
+        run: |
+          set -euo pipefail
+          test -f bywan-agent-qt-source.zip
+          rm -rf extract
+          mkdir -p extract
+          unzip -o bywan-agent-qt-source.zip -d extract >/dev/null
+          find extract -maxdepth 3 -type f | sort | head -n 200
+          if [ -d extract/bywan-agent-qt ]; then
+            srcdir=extract/bywan-agent-qt
+          elif [ -f extract/CMakeLists.txt ]; then
+            srcdir=extract
+          else
+            srcdir=$(find extract -maxdepth 3 -name CMakeLists.txt -print -quit | xargs -r dirname)
+          fi
+          test -n "$srcdir"
+          test -f "$srcdir/CMakeLists.txt"
+          echo "Source dir: $srcdir"
+          mkdir -p bywan-agent-qt
+          rsync -a --delete "$srcdir"/ bywan-agent-qt/
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          version = "1.0.6"
+          def sub_file(path, pattern, repl):
+              p = Path(path)
+              if not p.exists():
+                  print(f"skip missing {path}")
+                  return
+              s = p.read_text(encoding="utf-8", errors="ignore")
+              s2 = re.sub(pattern, repl, s, count=1)
+              if s2 != s:
+                  p.write_text(s2, encoding="utf-8")
+                  print(f"updated {path}")
+          sub_file("bywan-agent-qt/src/main.cpp", r'VERSION\s*=\s*"[^"]+"', f'VERSION = "{version}"')
+          sub_file("bywan-agent-qt/CMakeLists.txt", r'(project\([^)]*VERSION\s+)[0-9]+\.[0-9]+\.[0-9]+', rf'\g<1>{version}')
+          sub_file("bywan-agent-qt/src/app_constants.h", r'(APP_VERSION\s*=\s*")[^"]+(")', rf'\g<1>{version}\g<2>')
+          manifest = Path("bywan-agent-qt/manifest/qt-update.json")
+          if manifest.exists():
+              data = json.loads(manifest.read_text(encoding="utf-8"))
+              data["version"] = version
+              manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+              print("updated manifest version")
+          PY
+          grep -RIlE 'BywanAgent-Setup-1\.0\.5|1\.0\.5' bywan-agent-qt/installer bywan-agent-qt/.github .github/workflows/bywan-agent-qt-windows.yml 2>/dev/null | while read -r f; do
+            sed -i 's/1\.0\.5/1.0.6/g' "$f"
+            echo "version path updated: $f"
+          done
+          rm -f bywan-agent-qt-source.zip
+          rm -rf extract
+          grep -RInE '1\.0\.6|APP_VERSION|VERSION' bywan-agent-qt/CMakeLists.txt bywan-agent-qt/src/main.cpp bywan-agent-qt/src/app_constants.h bywan-agent-qt/installer bywan-agent-qt/manifest/qt-update.json .github/workflows/bywan-agent-qt-windows.yml | head -n 100 || true
+          find bywan-agent-qt -type f \( -iname '*icon*' -o -iname '*.ico' -o -iname '*.png' \) | sort | head -n 100
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bywan-agent-qt bywan-agent-qt-source.zip .github/workflows/bywan-agent-qt-windows.yml
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git diff --cached --stat
+          git commit -m "qt: 1.0.6 sync"
+          git pull --rebase origin main
+          git push origin HEAD:main
