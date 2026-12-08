@@ -19,6 +19,7 @@ const els = {
   presetField: document.getElementById('preset-field'),
   presetChips: document.getElementById('preset-chips'),
   name: document.getElementById('custom-name'),
+  noteInput: document.getElementById('custom-note-input'),
   avatarInput: document.getElementById('custom-avatar'),
   avatarPreview: document.getElementById('avatar-preview'),
   avatarRemoveBtn: document.getElementById('btn-avatar-remove'),
@@ -99,6 +100,10 @@ const I18N = {
   'Tampil di daftar, pop-out, dan tombol melayang':'Shown in the list, pop-out, and floating button',
   'saat agent ini aktif. Tanpa avatar, ikon merek yang tampil.':'while this agent is active. Without an avatar, the brand icon shows.',
   'Nama agent':'Agent name','Contoh: Muse kedua':'Example: Second Muse',
+  'Keterangan (opsional)':'Note (optional)','Kosongkan kalau tidak perlu':'Leave empty if not needed',
+  'Hapus':'Remove','Manual':'Manual','Otomatis':'Automatic',
+  'Sesi login tidak berubah.':'Login session stays the same.',
+  'Sesi login terpisah per agent.':'Separate login session per agent.',
   'Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.':'Log in once in its new tab. Sessions never mix between agents.',
   'Batal':'Cancel','Hapus agent ini':'Delete this agent',
   'Hapus agent ini dari daftar?':'Delete this agent from the list?',
@@ -227,7 +232,9 @@ function renderAgentList(state) {
     btn.type = 'button';
     btn.className = 'agent-item' + (active ? ' active' : '');
     if (active) btn.setAttribute('aria-current', 'page');
-    btn.setAttribute('aria-label', 'Buka ' + account.name + ', ' + account.role
+    const noteText = (account.shortRole || account.role || '').trim();
+    btn.setAttribute('aria-label', 'Buka ' + account.name
+      + (noteText ? ', ' + noteText : '')
       + (account.unread ? ', ada notifikasi belum dibaca' : ''));
 
     const tile = document.createElement('span');
@@ -256,10 +263,13 @@ function renderAgentList(state) {
     const name = document.createElement('span');
     name.className = 'agent-name';
     name.textContent = account.name;
-    const role = document.createElement('span');
-    role.className = 'agent-role';
-    role.textContent = account.shortRole || account.role;
-    text.append(name, role);
+    text.append(name);
+    if (noteText) {
+      const role = document.createElement('span');
+      role.className = 'agent-role';
+      role.textContent = noteText;
+      text.append(role);
+    }
 
     const key = document.createElement('span');
     key.className = 'agent-key';
@@ -522,19 +532,12 @@ function openForm(account) {
   els.listView.hidden = true;
   els.formView.hidden = false;
   els.formTitle.textContent = account ? 'Edit agent' : 'Tambah akun';
-  els.formSubtitle.textContent = builtin
-    ? 'Ganti nama agent ini'
-    : account
-      ? 'Nama dan URL agent custom ini'
-      : 'Sesi login terpisah untuk tiap agent';
+  els.formSubtitle.textContent = '';
   els.saveBtn.innerHTML = window.bywanIcon(account ? 'check' : 'plus')
     + '<span>' + (account ? 'Simpan' : 'Tambah') + '</span>';
-  els.note.textContent = builtin
-    ? 'Hanya nama tampil dan avatar yang berubah. URL dan sesi login agent ini tetap.'
-    : account
-      ? 'Ganti nama atau URL tidak mengganti sesi login agent ini. '
-        + 'URL baru langsung dimuat di tabnya.'
-      : 'Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.';
+  els.note.textContent = account
+    ? 'Sesi login tidak berubah.'
+    : 'Sesi login terpisah per agent.';
   // Preset hanya untuk tambah/edit custom; rename bawaan tanpa preset
   // dan URL-nya terkunci.
   els.presetField.hidden = builtin;
@@ -547,6 +550,7 @@ function openForm(account) {
   syncPresetChips();
   const preset = selectedPreset();
   els.name.value = account ? account.name : preset.label;
+  els.noteInput.value = account ? (account.shortRole || account.role || '') : '';
   els.url.value = account ? account.url : preset.url;
   formAvatar = account && account.manualAvatar ? account.manualAvatar : null;
   formAvatarOriginal = formAvatar;
@@ -584,12 +588,8 @@ function renderAvatarPreview(account) {
     els.avatarPreview.innerHTML = window.bywanIcon(iconName);
   }
   els.avatarRemoveBtn.hidden = !formAvatar;
-  els.avatarSource.textContent = formAvatar
-    ? 'Avatar manual, menimpa avatar otomatis dari halaman agent.'
-    : formAutoAvatar
-      ? 'Avatar otomatis dari halaman agent. Unggah gambar untuk menimpanya.'
-      : 'Avatar terdeteksi otomatis dari halaman agent sesudah login,'
-        + ' atau unggah gambar sendiri.';
+  els.avatarSource.textContent = formAvatar ? 'Manual'
+    : formAutoAvatar ? 'Otomatis' : '';
 }
 
 // Kecilkan gambar pilihan jadi avatar persegi maks 256px (potong
@@ -679,12 +679,13 @@ els.preset.addEventListener('change', () => {
 els.form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const input = {
-    name: els.name.value, url: els.url.value, preset: els.preset.value,
+    name: els.name.value, note: els.noteInput.value.trim().slice(0, 40),
+    url: els.url.value, preset: els.preset.value,
   };
   els.saveBtn.disabled = true;
   try {
     const result = editingId && !editingCustom
-      ? await window.bywanAgent.renameAccount(editingId, els.name.value)
+      ? await window.bywanAgent.renameAccount(editingId, els.name.value, input.note)
       : editingId
         ? await window.bywanAgent.updateCustomAccount(editingId, input)
         : await window.bywanAgent.addCustomAccount(input);

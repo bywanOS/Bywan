@@ -37,7 +37,7 @@
       <span class="head-tile accent" aria-hidden="true"><span data-icon="userPlus"></span></span>
       <div class="brand-text">
         <h1 id="custom-form-title">Tambah akun</h1>
-        <p id="custom-form-subtitle">Sesi login terpisah untuk tiap agent</p>
+        <p id="custom-form-subtitle"></p>
       </div>
     </header>
     <form class="custom-form" id="custom-form" novalidate>
@@ -54,11 +54,11 @@
         <span class="avatar-actions">
           <input id="custom-avatar" class="avatar-file" type="file" accept="image/*"
             aria-labelledby="avatar-label">
-          <label class="ghost avatar-pick" for="custom-avatar">Pilih gambar</label>
-          <button type="button" id="btn-avatar-remove" class="ghost" hidden>Hapus avatar manual</button>
+          <span class="avatar-btns">
+            <label class="ghost avatar-pick" for="custom-avatar">Pilih gambar</label>
+            <button type="button" id="btn-avatar-remove" class="ghost" hidden>Hapus</button>
+          </span>
           <span class="avatar-note" id="avatar-source"></span>
-          <span class="avatar-note">Tampil di daftar, pop-out, dan tombol melayang
-            saat agent ini aktif. Tanpa avatar, ikon merek yang tampil.</span>
         </span>
       </div>
 
@@ -66,12 +66,16 @@
       <input id="custom-name" type="text" maxlength="40" autocomplete="off"
         placeholder="Contoh: Muse kedua">
 
+      <label for="custom-note-input">Keterangan (opsional)</label>
+      <input id="custom-note-input" type="text" maxlength="40" autocomplete="off"
+        placeholder="Kosongkan kalau tidak perlu">
+
       <label for="custom-url">URL</label>
       <input id="custom-url" type="url" autocomplete="off" spellcheck="false"
         placeholder="https://contoh.ai">
 
       <p class="form-error" id="custom-error" role="alert" hidden></p>
-      <p class="lock-note"><span data-icon="lock"></span><span id="custom-note">Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.</span></p>
+      <p class="lock-note"><span data-icon="lock"></span><span id="custom-note">Sesi login terpisah per agent.</span></p>
 
       <div class="form-actions">
         <button type="button" id="btn-custom-cancel" class="ghost">Batal</button>
@@ -85,9 +89,7 @@
           <p id="custom-delete-text">Hapus agent ini dari daftar?</p>
           <label class="delete-session-row" for="custom-delete-session">
             <input type="checkbox" id="custom-delete-session" class="switch">
-            <span>Hapus juga data sesi/login agent ini
-              <span class="toggle-note">Tanpa centang, sesi tetap tersimpan.</span>
-            </span>
+            <span>Hapus juga data sesi/login agent ini</span>
           </label>
           <div class="form-actions">
             <button type="button" id="btn-custom-delete-no" class="ghost">Batal hapus</button>

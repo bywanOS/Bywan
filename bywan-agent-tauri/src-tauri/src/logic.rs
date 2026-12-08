@@ -7,7 +7,12 @@ use std::path::{Path, PathBuf};
 
 pub const VERSION: &str = "4.8.8";
 /// Agent tidak aktif lebih lama dari ini ditutup mesinnya (hemat memori).
-pub const MEMORY_SAVER_IDLE_SECS: u64 = 300;
+/// Grace sesudah pindah agent: cukup buat balik cepat tanpa muat
+/// ulang, sesudah itu hanya renderer agent aktif yang hidup.
+pub const MEMORY_SAVER_IDLE_SECS: u64 = 90;
+/// Jendela diminimize: agent aktif pun ditutup sesudah batas ini,
+/// dibuka lagi otomatis saat jendela kembali.
+pub const MEMORY_SAVER_MINIMIZED_SECS: u64 = 300;
 pub const UPDATE_MANIFEST_URL: &str = "https://bywan.my.id/bywan-agent/update.json";
 /// Folder install yang sama dengan installer Electron, dipaksa hook NSIS.
 pub const INSTALL_DIR_SUFFIX: &str = "Programs\\Bywan Agent";
@@ -119,8 +124,8 @@ pub fn talk_account() -> Account {
     account(
         TALK_ID,
         "Grup / Talk",
-        "Ruang grup agent realtime",
-        "Ruang grup",
+        "",
+        "",
         TALK_PAGE_URL,
         "talk",
         "talk",
@@ -135,8 +140,8 @@ pub fn fresh_builtin_accounts() -> Vec<Account> {
         account(
             "muse",
             "Muse",
-            "muse.ai",
-            "muse.ai",
+            "",
+            "",
             "https://muse.ai",
             "muse",
             "muse",
@@ -144,8 +149,8 @@ pub fn fresh_builtin_accounts() -> Vec<Account> {
         account(
             "crosswalk",
             "Crosswalk",
-            "crosswalk.to",
-            "crosswalk.to",
+            "",
+            "",
             "https://crosswalk.to/me",
             "crosswalk",
             "crosswalk",
@@ -164,8 +169,8 @@ pub fn legacy_builtin_accounts() -> Vec<Account> {
         account(
             "wanna",
             "Wanna",
-            "Muse, desain",
-            "Desain",
+            "",
+            "",
             "https://muse.ai",
             "wanna",
             "muse",
@@ -173,8 +178,8 @@ pub fn legacy_builtin_accounts() -> Vec<Account> {
         account(
             "allfaa",
             "ALLFAA",
-            "Muse, konten",
-            "Konten",
+            "",
+            "",
             "https://muse.ai",
             "allfaa",
             "muse",
@@ -182,8 +187,8 @@ pub fn legacy_builtin_accounts() -> Vec<Account> {
         account(
             "claude",
             "Claude",
-            "Riset, penulisan, review",
-            "Riset & review",
+            "",
+            "",
             "https://claude.ai",
             "claude",
             "claude",
@@ -191,8 +196,8 @@ pub fn legacy_builtin_accounts() -> Vec<Account> {
         account(
             "chatgpt",
             "ChatGPT",
-            "Teknis, coding, QA",
-            "Teknis & QA",
+            "",
+            "",
             "https://chatgpt.com",
             "chatgpt",
             "chatgpt",
@@ -200,8 +205,8 @@ pub fn legacy_builtin_accounts() -> Vec<Account> {
         account(
             "crosswalk",
             "Crosswalk",
-            "Ruang bywanbridge",
-            "Bridge tugas",
+            "",
+            "",
             "https://crosswalk.to/me#cw=bywanbridge",
             "crosswalk",
             "crosswalk",
@@ -209,8 +214,8 @@ pub fn legacy_builtin_accounts() -> Vec<Account> {
         account(
             "gemini",
             "Gemini",
-            "Google Gemini, riset & multimodal",
-            "Riset multimodal",
+            "",
+            "",
             "https://gemini.google.com",
             "gemini",
             "gemini",
@@ -218,8 +223,8 @@ pub fn legacy_builtin_accounts() -> Vec<Account> {
         account(
             "whatsapp",
             "WhatsApp",
-            "Chat WhatsApp Web",
-            "Chat",
+            "",
+            "",
             "https://web.whatsapp.com",
             "whatsapp",
             "whatsapp",
@@ -322,6 +327,31 @@ pub fn sanitize_account_names(
         .iter()
         .filter(|(id, _)| valid_ids.contains(id))
         .filter_map(|(id, name)| validate_name(name).ok().map(|clean| (id.clone(), clean)))
+        .collect()
+}
+
+/// Keterangan opsional per agent: kosong = tidak tampil di daftar
+/// (default bersih, tanpa label bawaan). Maks 40 karakter.
+pub fn validate_note(note: &str) -> String {
+    note.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_NAME_LENGTH)
+        .collect()
+}
+
+pub fn sanitize_account_notes(
+    value: &std::collections::HashMap<String, String>,
+    valid_ids: &[String],
+) -> std::collections::HashMap<String, String> {
+    value
+        .iter()
+        .filter(|(id, _)| valid_ids.contains(id))
+        .filter_map(|(id, note)| {
+            let clean = validate_note(note);
+            if clean.is_empty() { None } else { Some((id.clone(), clean)) }
+        })
         .collect()
 }
 
@@ -813,6 +843,9 @@ pub struct CustomRecord {
     /// tanpa field ini ditebak dari host URL saat dibaca.
     #[serde(default)]
     pub service: String,
+    /// Keterangan opsional; state lama tanpa field = kosong.
+    #[serde(default)]
+    pub note: String,
 }
 
 pub const MAX_CUSTOM_ACCOUNTS: usize = 30;
@@ -979,6 +1012,7 @@ pub fn sanitize_custom_accounts(value: &[CustomRecord]) -> Vec<CustomRecord> {
         clean.push(CustomRecord {
             id: record.id.clone(),
             name,
+            note: validate_note(&record.note),
             url: url.clone(),
             service: if service == "custom" {
                 service_for_url(&url)
@@ -997,23 +1031,29 @@ pub fn merge_accounts(
     builtin_ids: &[String],
     legacy: bool,
     names: &std::collections::HashMap<String, String>,
+    notes: &std::collections::HashMap<String, String>,
     custom: &[CustomRecord],
 ) -> Vec<Account> {
     let mut accounts = builtin_accounts_for(builtin_ids, legacy, names);
+    for account in accounts.iter_mut() {
+        let note = notes
+            .get(&account.id)
+            .map(|n| validate_note(n))
+            .unwrap_or_default();
+        account.role = note.clone();
+        account.short_role = note;
+    }
     for record in sanitize_custom_accounts(custom) {
-        let host = url::Url::parse(&record.url)
-            .ok()
-            .and_then(|u| {
-                u.host_str()
-                    .map(|h| h.trim_start_matches("www.").to_string())
-            })
-            .unwrap_or_else(|| record.url.clone());
+        let note = notes
+            .get(&record.id)
+            .map(|n| validate_note(n))
+            .unwrap_or_else(|| validate_note(&record.note));
         accounts.push(Account {
             profile: record.id.clone(),
             id: record.id,
             name: record.name,
-            role: host.clone(),
-            short_role: host,
+            role: note.clone(),
+            short_role: note,
             url: record.url,
             service: record.service,
             custom: true,
@@ -1107,6 +1147,7 @@ pub fn talk_launch_url(
     anon_key: &str,
     theme_style: usize,
     theme: usize,
+    language: &str,
     avatars: &std::collections::HashMap<String, String>,
 ) -> String {
     let style = sanitize_theme_style(theme_style as i64);
@@ -1127,6 +1168,7 @@ pub fn talk_launch_url(
             let payload = serde_json::json!({
                 "url": url, "anonKey": key,
                 "themeStyle": style, "theme": color,
+                "lang": if language == "en" { "en" } else { "id" },
                 "avatars": clean_avatars,
             })
             .to_string();
@@ -1135,7 +1177,7 @@ pub fn talk_launch_url(
                 base64_url_encode(payload.as_bytes())
             )
         }
-        Err(_) => format!("{TALK_PAGE_URL}#themeStyle={style}&theme={color}"),
+        Err(_) => format!("{TALK_PAGE_URL}#themeStyle={style}&theme={color}&lang={}", if language == "en" { "en" } else { "id" }),
     }
 }
 
@@ -1614,30 +1656,33 @@ pub fn popout_bounds(content: Rect, anchor: (i32, i32)) -> Rect {
     }
 }
 
-/// Pilih agent yang mesinnya boleh ditutup hemat memori: bukan aktif,
-/// bukan yang paling baru dipakai sesudah aktif, idle >= batas, dan
-/// tidak sedang mengunduh. `idle_secs` = (id, detik sejak terakhir
-/// dipakai) hanya untuk agent yang webview-nya sedang hidup.
+/// Pilih agent yang mesinnya boleh ditutup hemat memori: SATU
+/// renderer aktif saja. Semua agent tidak aktif idle >= grace
+/// ditutup (tidak ada pengecualian "terakhir dipakai"), kecuali
+/// sedang mengunduh. Sesi login tetap di folder profilnya dan URL
+/// terakhir disimpan shell, jadi dibuka lagi kembali ke halaman
+/// yang sama. `idle_secs` = (id, detik sejak terakhir dipakai)
+/// hanya untuk agent yang webview-nya sedang hidup.
 pub fn memory_saver_candidates(
     active_id: &str,
     idle_secs: &[(String, u64)],
     downloading: &[String],
 ) -> Vec<String> {
-    let recent = idle_secs
-        .iter()
-        .filter(|(id, _)| id != active_id)
-        .min_by_key(|(_, secs)| *secs)
-        .map(|(id, _)| id.clone());
     idle_secs
         .iter()
         .filter(|(id, secs)| {
             id != active_id
-                && Some(id) != recent.as_ref()
                 && *secs >= MEMORY_SAVER_IDLE_SECS
                 && !downloading.contains(id)
         })
         .map(|(id, _)| id.clone())
         .collect()
+}
+
+/// Agent aktif boleh ditutup hanya saat jendela diminimize lama
+/// dan tidak sedang mengunduh; restore jendela membukanya lagi.
+pub fn minimized_unload_due(minimized_secs: u64, downloading: bool) -> bool {
+    minimized_secs >= MEMORY_SAVER_MINIMIZED_SECS && !downloading
 }
 
 #[cfg(test)]
@@ -1676,28 +1721,31 @@ mod tests {
                 name: "A".into(),
                 url: "https://a.ai".into(),
                 service: String::new(),
+                note: String::new(),
             },
             CustomRecord {
                 id: "wanna".into(),
                 name: "B".into(),
                 url: "https://b.ai".into(),
                 service: String::new(),
+                note: String::new(),
             },
             CustomRecord {
                 id: "custom-abc123".into(),
                 name: "C".into(),
                 url: "https://c.ai".into(),
                 service: String::new(),
+                note: String::new(),
             },
         ];
         assert_eq!(sanitize_custom_accounts(&records).len(), 1);
         let names = std::collections::HashMap::new();
         assert_eq!(
-            merge_accounts(&legacy_builtin_ids(), true, &names, &records).len(),
+            merge_accounts(&legacy_builtin_ids(), true, &names, &std::collections::HashMap::new(), &records).len(),
             9
         );
         assert_eq!(
-            merge_accounts(&fresh_builtin_ids(), false, &names, &records).len(),
+            merge_accounts(&fresh_builtin_ids(), false, &names, &std::collections::HashMap::new(), &records).len(),
             4
         );
     }
@@ -1809,7 +1857,7 @@ mod tests {
         let mut names = std::collections::HashMap::new();
         names.insert("wanna".to_string(), "Desainku".to_string());
         names.insert("grup".to_string(), "Ruangku".to_string());
-        let accounts = merge_accounts(&legacy_builtin_ids(), true, &names, &[]);
+        let accounts = merge_accounts(&legacy_builtin_ids(), true, &names, &std::collections::HashMap::new(), &[]);
         assert_eq!(accounts.len(), 8);
         assert_eq!(accounts[0].id, "talk");
         assert_eq!(accounts[1].id, "wanna");
@@ -1818,6 +1866,15 @@ mod tests {
         assert_eq!(wanna.profile, "wanna");
         assert_eq!(wanna.url, "https://muse.ai");
         assert_eq!(wanna.service, "muse");
+        // Default bersih: tanpa keterangan, label bawaan tidak tampil.
+        assert!(accounts.iter().all(|a| a.role.is_empty() && a.short_role.is_empty()));
+        // Keterangan terisi tampil, dikosongkan hilang lagi.
+        let mut notes = std::collections::HashMap::new();
+        notes.insert("wanna".to_string(), "  Desain   brand ".to_string());
+        let noted = merge_accounts(&legacy_builtin_ids(), true, &names, &notes, &[]);
+        assert_eq!(noted.iter().find(|a| a.id == "wanna").unwrap().short_role, "Desain brand");
+        assert_eq!(validate_note(""), "");
+        assert_eq!(validate_note(&"x".repeat(50)).chars().count(), 40);
         // Crosswalk lama tetap ruangnya; yang generik hanya instalasi baru.
         let cw = accounts.iter().find(|a| a.id == "crosswalk").unwrap();
         assert!(cw.url.contains("bywanbridge"));
@@ -1890,22 +1947,22 @@ mod tests {
         assert_eq!(mask_talk_key(""), "");
         // Fragment sekali pakai: key tidak tampil mentah di URL,
         // config belum lengkap -> halaman polos tanpa fragment.
-        let launch = talk_launch_url("https://abc.supabase.co", "sb_publishable_1234567890", 4, 3, &Default::default());
+        let launch = talk_launch_url("https://abc.supabase.co", "sb_publishable_1234567890", 4, 3, "en", &Default::default());
         assert!(launch.starts_with("http://tauri.localhost/talk/index.html#bywan-talk-config="));
         assert!(!launch.contains("sb_publishable"));
         // Config belum lengkap: tema app tetap dikirim lewat fragment.
         assert_eq!(
-            talk_launch_url("", "", 2, 5, &Default::default()),
-            format!("{TALK_PAGE_URL}#themeStyle=2&theme=5")
+            talk_launch_url("", "", 2, 5, "id", &Default::default()),
+            format!("{TALK_PAGE_URL}#themeStyle=2&theme=5&lang=id")
         );
         assert_eq!(
-            talk_launch_url(DEFAULT_TALK_SUPABASE_URL, "", 0, 0, &Default::default()),
-            format!("{TALK_PAGE_URL}#themeStyle=0&theme=0")
+            talk_launch_url(DEFAULT_TALK_SUPABASE_URL, "", 0, 0, "id", &Default::default()),
+            format!("{TALK_PAGE_URL}#themeStyle=0&theme=0&lang=id")
         );
         // Indeks tema di luar rentang disanitasi, bukan diteruskan mentah.
         assert_eq!(
-            talk_launch_url("", "", 99, 99, &Default::default()),
-            format!("{TALK_PAGE_URL}#themeStyle=0&theme=0")
+            talk_launch_url("", "", 99, 99, "id", &Default::default()),
+            format!("{TALK_PAGE_URL}#themeStyle=0&theme=0&lang=id")
         );
         // Riwayat shell tidak mencatat fragment config Talk;
         // fragment agent lain (Crosswalk) tidak disentuh.
@@ -2153,20 +2210,24 @@ mod tests {
     }
 
     #[test]
-    fn memory_saver_keeps_active_recent_and_downloads() {
+    fn memory_saver_one_active_renderer() {
         let idle = vec![
             ("a".to_string(), 9999),
             ("b".to_string(), 600),
             ("c".to_string(), 900),
             ("d".to_string(), 120),
             ("e".to_string(), 800),
+            ("f".to_string(), 30),
         ];
-        // a aktif, d paling baru dipakai, e sedang unduh -> b,c saja.
+        // a aktif; b,c,d semua lewat grace (termasuk yang terakhir
+        // dipakai); e unduh, f masih grace -> b,c,d saja.
         assert_eq!(
             memory_saver_candidates("a", &idle, &["e".to_string()]),
-            vec!["b".to_string(), "c".to_string()]
+            vec!["b".to_string(), "c".to_string(), "d".to_string()]
         );
-        assert!(memory_saver_candidates("a", &idle[..2], &[]).is_empty());
+        assert!(minimized_unload_due(300, false));
+        assert!(!minimized_unload_due(299, false));
+        assert!(!minimized_unload_due(9999, true));
     }
 
     #[test]

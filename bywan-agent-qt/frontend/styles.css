@@ -644,6 +644,8 @@ html[data-style="glass"] .preset-chip.active {
 }
 .avatar-preview .icon { width: 32px; height: 32px; }
 .avatar-actions { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
+.avatar-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.form-actions .ghost { flex: 1; }
 .avatar-pick { cursor: pointer; }
 .avatar-note { font-size: 12px; line-height: 1.45; color: var(--muted); }
 /* Input file asli: tersembunyi visual tapi tetap bisa difokus keyboard. */

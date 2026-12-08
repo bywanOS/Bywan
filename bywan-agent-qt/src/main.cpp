@@ -126,23 +126,23 @@ static Account acc(const char *id, const char *name, const char *role, const cha
     return {id, name, role, shortRole, url, profile, service, false};
 }
 static QList<Account> builtinAccounts(bool legacy) {
-    QList<Account> talk = {acc("talk", "Grup / Talk", "Ruang grup agent realtime", "Ruang grup",
+    QList<Account> talk = {acc("talk", "Grup / Talk", "", "",
                                "bywan://app/talk/index.html", "talk", "talk")};
     if (!legacy) {
-        talk += {acc("muse", "Muse", "muse.ai", "muse.ai", "https://muse.ai", "muse", "muse"),
-                 acc("crosswalk", "Crosswalk", "crosswalk.to", "crosswalk.to",
+        talk += {acc("muse", "Muse", "", "", "https://muse.ai", "muse", "muse"),
+                 acc("crosswalk", "Crosswalk", "", "",
                      "https://crosswalk.to/me", "crosswalk", "crosswalk")};
         return talk;
     }
-    talk += {acc("wanna", "Wanna", "Muse, desain", "Desain", "https://muse.ai", "wanna", "muse"),
-             acc("allfaa", "ALLFAA", "Muse, konten", "Konten", "https://muse.ai", "allfaa", "muse"),
-             acc("claude", "Claude", "Riset, penulisan, review", "Riset & review", "https://claude.ai", "claude", "claude"),
-             acc("chatgpt", "ChatGPT", "Teknis, coding, QA", "Teknis & QA", "https://chatgpt.com", "chatgpt", "chatgpt"),
-             acc("crosswalk", "Crosswalk", "Ruang bywanbridge", "Bridge tugas",
+    talk += {acc("wanna", "Wanna", "", "", "https://muse.ai", "wanna", "muse"),
+             acc("allfaa", "ALLFAA", "", "", "https://muse.ai", "allfaa", "muse"),
+             acc("claude", "Claude", "", "", "https://claude.ai", "claude", "claude"),
+             acc("chatgpt", "ChatGPT", "", "", "https://chatgpt.com", "chatgpt", "chatgpt"),
+             acc("crosswalk", "Crosswalk", "", "",
                  "https://crosswalk.to/me#cw=bywanbridge", "crosswalk", "crosswalk"),
-             acc("gemini", "Gemini", "Google Gemini, riset & multimodal", "Riset multimodal",
+             acc("gemini", "Gemini", "", "",
                  "https://gemini.google.com", "gemini", "gemini"),
-             acc("whatsapp", "WhatsApp", "Chat WhatsApp Web", "Chat", "https://web.whatsapp.com", "whatsapp", "whatsapp")};
+             acc("whatsapp", "WhatsApp", "", "", "https://web.whatsapp.com", "whatsapp", "whatsapp")};
     return talk;
 }
 static QString serviceForUrl(const QString &url) {
@@ -306,6 +306,8 @@ private:
     int downloadSeq_ = 0;
     QString lastNotifyId_;
     QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
+    QWebEngineProfile *shellProfile_ = nullptr; // satu profil untuk semua shell lokal
+    QJsonObject pendingPopout_;                  // payload popout sebelum halamannya siap
     QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr, *autoHideTimer_ = nullptr;
     QJsonObject updateManifest_;
     QNetworkAccessManager net_;
@@ -339,10 +341,15 @@ private:
         QSet<QString> wanted;
         for (auto v : state_["builtin_ids"].toArray()) wanted.insert(v.toString());
         QJsonObject names = state_["account_names"].toObject();
+        // Keterangan opsional per agent (account_notes): default
+        // kosong = daftar bersih tanpa label. Label bawaan lama
+        // tidak lagi ditampilkan; hanya yang diisi pengguna.
+        QJsonObject notes = state_["account_notes"].toObject();
         QList<Account> out;
         for (auto a : builtinAccounts(legacy)) {
             if (!wanted.isEmpty() && !wanted.contains(a.id) && a.id != "talk") continue;
             if (names.contains(a.id)) a.name = names[a.id].toString();
+            a.role = a.shortRole = notes[a.id].toString().trimmed().left(40);
             out.append(a);
         }
         for (auto v : state_["custom_accounts"].toArray()) {
@@ -352,7 +359,9 @@ private:
             a.url = c["url"].toString(); a.profile = a.id;
             a.service = c["service"].toString();
             if (a.service.isEmpty() || a.service == "custom") a.service = serviceForUrl(a.url);
-            a.role = a.shortRole = QUrl(a.url).host();
+            a.role = a.shortRole = notes.contains(a.id)
+                ? notes[a.id].toString().trimmed().left(40)
+                : c["note"].toString().trimmed().left(40);
             a.custom = true;
             if (!a.id.isEmpty()) out.append(a);
         }
@@ -532,11 +541,20 @@ private:
     }
 
     // ----- shell lokal: tombol melayang, overlay, pop-out -----
+    // Satu profil bersama untuk button/overlay/popout: halaman lokal
+    // seasal (bywan://app) bisa berbagi proses renderer, tidak tiga
+    // profil tiga renderer seperti sebelumnya. Console bridge tetap
+    // per-view karena tiap view punya AgentPage sendiri.
+    QWebEngineProfile *shellProfile() {
+        if (!shellProfile_) {
+            shellProfile_ = new QWebEngineProfile("bywan-shell", this);
+            shellProfile_->installUrlSchemeHandler("bywan", new LocalSchemeHandler(shellProfile_));
+        }
+        return shellProfile_;
+    }
     QWebEngineView *makeShellView(const QString &page, bool opaque = false) {
-        auto *profile = new QWebEngineProfile("bywan-shell-" + page, this);
-        profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
         auto *view = new QWebEngineView(this);
-        auto *p = new AgentPage(profile, view);
+        auto *p = new AgentPage(shellProfile(), view);
         enableClipboard(p);
         // Overlay/pop-out opaque: view WebEngine transparan di atas view
         // WebEngine lain (Talk) bocor/flicker saat compositing di Windows.
@@ -554,15 +572,44 @@ private:
         view->load(QUrl("bywan://app/" + page + ".html"));
         return view;
     }
+    // Overlay/popout dibuat malas saat pertama dibuka: renderer-nya
+    // tidak hidup sejak startup kalau belum pernah dipakai.
+    QWebEngineView *ensureOverlay() {
+        if (!overlayView_) {
+            overlayView_ = makeShellView("overlay", true);
+            overlayView_->hide();
+            // Event pertama bisa terkirim sebelum JS siap; ulang sesudah load.
+            connect(overlayView_, &QWebEngineView::loadFinished, this, [this](bool ok) {
+                if (!ok || overlayKind_.isEmpty()) return;
+                emitTo(overlayView_, "overlay-kind", overlayKind_);
+                pushState();
+            });
+            layoutShell();
+        }
+        return overlayView_;
+    }
+    QWebEngineView *ensurePopout() {
+        if (!popoutView_) {
+            popoutView_ = makeShellView("popout", true);
+            popoutView_->hide();
+            connect(popoutView_, &QWebEngineView::loadFinished, this, [this](bool ok) {
+                if (!ok || !popoutView_->isVisible() || pendingPopout_.isEmpty()) return;
+                emitTo(popoutView_, "popout", pendingPopout_);
+                pushState();
+            });
+            layoutShell();
+        }
+        return popoutView_;
+    }
+    void hidePopout() {
+        if (popoutView_) popoutView_->hide();
+        if (popoutTimer_) popoutTimer_->stop();
+    }
     void makeShellViews() {
         buttonView_ = makeShellView("button");
-        overlayView_ = makeShellView("overlay", true);
-        popoutView_ = makeShellView("popout", true);
-        overlayView_->hide();
-        popoutView_->hide();
         popoutTimer_ = new QTimer(this);
         popoutTimer_->setSingleShot(true);
-        connect(popoutTimer_, &QTimer::timeout, popoutView_, &QWidget::hide);
+        connect(popoutTimer_, &QTimer::timeout, this, [this] { hidePopout(); });
         autoHideTimer_ = new QTimer(this); autoHideTimer_->setSingleShot(true);
         connect(autoHideTimer_, &QTimer::timeout, this, [this]{ if(!cursorInShell()) closeOverlay(); });
         qApp->installEventFilter(this);
@@ -585,12 +632,13 @@ private:
     bool cursorInShell() {
         QPoint c=mapFromGlobal(QCursor::pos());
         return buttonView_->geometry().contains(c)
-            || (overlayView_->isVisible() && overlayView_->geometry().contains(c))
-            || (popoutView_->isVisible() && popoutView_->geometry().contains(c));
+            || (overlayView_ && overlayView_->isVisible() && overlayView_->geometry().contains(c))
+            || (popoutView_ && popoutView_->isVisible() && popoutView_->geometry().contains(c));
     }
     bool eventFilter(QObject *o, QEvent *e) override {
-        if (e->type()==QEvent::MouseButtonPress && (!overlayKind_.isEmpty() || popoutView_->isVisible())) {
-            if (!cursorInShell()) { closeOverlay(); popoutView_->hide(); popoutTimer_->stop(); }
+        if (e->type()==QEvent::MouseButtonPress &&
+            (!overlayKind_.isEmpty() || (popoutView_ && popoutView_->isVisible()))) {
+            if (!cursorInShell()) { closeOverlay(); hidePopout(); }
         }
         if (e->type()==QEvent::MouseMove && !overlayKind_.isEmpty()) {
             if (cursorInShell()) autoHideTimer_->stop();
@@ -605,17 +653,22 @@ private:
         bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
         buttonView_->setGeometry(bp.x(), bp.y(), 56, 56);
         buttonView_->raise();
-        int ow = qMin(420, width() - 16), oh = qMin(640, height() - 16);
-        overlayView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - ow - 8)),
-                                  qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
-        overlayView_->raise(); applyPanelMask(overlayView_);
-        popoutView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - 348)),
-                                 qBound(8, bp.y() + 60, qMax(8, height() - 100)), 340, 92);
-        popoutView_->raise(); applyPanelMask(popoutView_);
+        if (overlayView_) {
+            int ow = qMin(420, width() - 16), oh = qMin(640, height() - 16);
+            overlayView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - ow - 8)),
+                                      qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
+            overlayView_->raise(); applyPanelMask(overlayView_);
+        }
+        if (popoutView_) {
+            popoutView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - 348)),
+                                     qBound(8, bp.y() + 60, qMax(8, height() - 100)), 340, 92);
+            popoutView_->raise(); applyPanelMask(popoutView_);
+        }
     }
     void toggleOverlay(const QString &kind) {
         if (overlayKind_ == kind) { closeOverlay(); return; }
-        popoutView_->hide(); popoutTimer_->stop();
+        hidePopout();
+        ensureOverlay();
         overlayKind_ = kind;
         layoutShell();
         overlayView_->show();
@@ -626,7 +679,7 @@ private:
     }
     void closeOverlay() {
         overlayKind_.clear();
-        overlayView_->hide();
+        if (overlayView_) overlayView_->hide();
         pushState();
     }
     void showPopout(const Account &a, const QString &text, const QJsonValue &download) {
@@ -639,6 +692,8 @@ private:
         else if (autoAvatars.contains(a.id))
             payload["avatar"] = autoAvatars[a.id].toObject()["data_url"];
         if (!download.isNull()) payload["download"] = download;
+        pendingPopout_ = payload;
+        ensurePopout();
         layoutShell();
         popoutView_->show();
         popoutView_->raise();
@@ -835,7 +890,7 @@ private:
             saveState(); pushState(); ok(); return;
         }
         if (cmd == "set_open_links_external") { state_["open_links_external"]=args["enabled"].toBool(); saveState(); pushState(); ok(); return; }
-        if (cmd == "dismiss_popout") { QString did=args["downloadId"].toString(); if(!did.isEmpty()) dismissedDownloads_.insert(did); popoutView_->hide(); ok(); return; }
+        if (cmd == "dismiss_popout") { QString did=args["downloadId"].toString(); if(!did.isEmpty()) dismissedDownloads_.insert(did); hidePopout(); ok(); return; }
         if (cmd == "close_agent") { closeView(args["id"].toString()); ok(); return; }
         if (cmd == "set_theme" || cmd == "set_theme_style") {
             state_[cmd == "set_theme" ? "theme" : "theme_style"] = args["index"].toInt(); layoutShell();
@@ -869,6 +924,13 @@ private:
             QJsonObject names = state_["account_names"].toObject();
             names[args["id"].toString()] = name;
             state_["account_names"] = names;
+            if (!args["note"].isNull()) {
+                QJsonObject notes = state_["account_notes"].toObject();
+                QString note = args["note"].toString().trimmed().left(40);
+                if (note.isEmpty()) notes.remove(args["id"].toString());
+                else notes[args["id"].toString()] = note;
+                state_["account_notes"] = notes;
+            }
             saveState(); pushState();
             // Nama baru = kunci autosync foto ke Talk berubah.
             if (views_.contains("talk")) views_["talk"]->load(QUrl(talkLaunchUrl()));
@@ -895,6 +957,7 @@ private:
             }
             QJsonArray customs = state_["custom_accounts"].toArray();
             QString accountId = args["id"].toString();
+            QString note = input["note"].toString().trimmed().left(40);
             if (cmd == "add_custom_account") {
                 if (customs.size() >= 30) {
                     ok(QJsonObject{{"ok", false}, {"error", "Maksimal 30 agent custom."}});
@@ -903,18 +966,25 @@ private:
                 accountId = "custom-" + QString::number(
                     QRandomGenerator::global()->generate64(), 36).left(12);
                 customs.append(QJsonObject{{"id", accountId}, {"name", name}, {"url", url},
+                                           {"note", note},
                                            {"service", input["preset"].toString("custom")}});
             } else {
                 for (int i = 0; i < customs.size(); i++) {
                     QJsonObject c = customs[i].toObject();
                     if (c["id"].toString() == accountId) {
-                        c["name"] = name; c["url"] = url;
+                        c["name"] = name; c["url"] = url; c["note"] = note;
                         c["service"] = input["preset"].toString(c["service"].toString());
                         customs[i] = c;
                     }
                 }
             }
             state_["custom_accounts"] = customs;
+            {
+                QJsonObject notes = state_["account_notes"].toObject();
+                if (note.isEmpty()) notes.remove(accountId);
+                else notes[accountId] = note;
+                state_["account_notes"] = notes;
+            }
             saveState(); pushState();
             if (cmd == "add_custom_account") { switchAccount(accountId); closeOverlay(); }
             ok(QJsonObject{{"ok", true}, {"id", accountId}});
@@ -927,6 +997,11 @@ private:
             for (auto v : customs)
                 if (v.toObject()["id"].toString() != accountId) kept.append(v);
             state_["custom_accounts"] = kept;
+            {
+                QJsonObject notes = state_["account_notes"].toObject();
+                notes.remove(accountId);
+                state_["account_notes"] = notes;
+            }
             if (activeId_ == accountId) switchAccount("talk");
             closeView(accountId);
             if (args["deleteSession"].toBool()) {

@@ -81,6 +81,9 @@ struct Persisted {
     /// tidak berubah, jadi sesi aman.
     #[serde(default)]
     account_names: HashMap<String, String>,
+    /// Keterangan opsional per id agent; kosong = tidak tampil.
+    #[serde(default)]
+    account_notes: HashMap<String, String>,
     /// Avatar custom per id agent: data URL gambar kecil (maks 256px,
     /// dikecilkan UI) hasil unggahan di form edit. State lama tanpa
     /// field ini tetap terbaca (default kosong = ikon merek); rename
@@ -108,7 +111,11 @@ struct Persisted {
     talk_url: String,
     #[serde(default)]
     talk_anon_key: String,
+    /// Bahasa UI app + Talk: "id" (default) atau "en".
+    #[serde(default = "default_language")]
+    language: String,
 }
+fn default_language() -> String { "id".to_string() }
 
 fn default_talk_url() -> String {
     DEFAULT_TALK_SUPABASE_URL.to_string()
@@ -140,11 +147,13 @@ impl Default for Persisted {
             builtin_ids: None,
             legacy_roster: false,
             account_names: HashMap::new(),
+            account_notes: HashMap::new(),
             account_avatars: HashMap::new(),
             account_auto_avatars: HashMap::new(),
             auto_avatar_epoch: 0,
             talk_url: default_talk_url(),
             talk_anon_key: String::new(),
+            language: default_language(),
         }
     }
 }
@@ -206,6 +215,7 @@ struct Inner {
     avatar_fetch_at: HashMap<String, (String, Instant)>,
     /// Terakhir agent dibuka/ditinggalkan, untuk hemat memori.
     last_used: HashMap<String, Instant>,
+    minimized_since: Option<Instant>,
     /// Luminansi latar halaman per agent (0..1000) untuk tint
     /// hitam/putih ikon tombol melayang.
     page_bg_lum: HashMap<String, u32>,
@@ -230,6 +240,7 @@ fn accounts(inner: &Inner) -> Vec<Account> {
         inner.persisted.builtin_ids.as_deref().unwrap_or(&[]),
         inner.persisted.legacy_roster,
         &inner.persisted.account_names,
+        &inner.persisted.account_notes,
         &inner.persisted.custom_accounts,
     )
 }
@@ -289,6 +300,7 @@ fn load_persisted(app: &AppHandle) -> Persisted {
         persisted.builtin_ids.as_deref().unwrap_or(&[]),
         persisted.legacy_roster,
         &persisted.account_names,
+        &persisted.account_notes,
         &persisted.custom_accounts,
     );
     if !roster.iter().any(|a| a.id == persisted.active_id) {
@@ -298,6 +310,7 @@ fn load_persisted(app: &AppHandle) -> Persisted {
             .unwrap_or_else(|| "muse".into());
     }
     let valid: Vec<String> = roster.iter().map(|a| a.id.clone()).collect();
+    persisted.account_notes = sanitize_account_notes(&persisted.account_notes, &valid);
     persisted.account_avatars = sanitize_account_avatars(&persisted.account_avatars, &valid);
     if persisted.auto_avatar_epoch < 1 {
         // Sekali: buang hasil deteksi lama yang bisa salah ambil
@@ -373,6 +386,7 @@ fn public_state(
         "notificationsEnabled": inner.persisted.notifications,
         "memorySaverEnabled": inner.persisted.memory_saver,
         "openLinksExternal": inner.persisted.open_links_external,
+        "language": if inner.persisted.language == "en" { "en" } else { "id" },
         "theme": inner.persisted.theme,
         "themeStyle": inner.persisted.theme_style,
         "themeStyles": THEME_STYLES,
@@ -1436,10 +1450,21 @@ fn ensure_agent_webview_on_main(app: &AppHandle, account: &Account) -> Result<()
             &inner.persisted.talk_anon_key,
             inner.persisted.theme_style,
             inner.persisted.theme,
+            &inner.persisted.language,
             &talk_avatars(&inner),
         )
     } else {
-        account.url.clone()
+        // Renderer pernah di-unload hemat memori: kembali ke URL
+        // terakhir agent ini (riwayat shell), bukan halaman awal.
+        // Sesi login tetap dari folder profil yang sama.
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        inner
+            .history
+            .get(&account.id)
+            .and_then(|(urls, idx)| urls.get(*idx).cloned())
+            .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+            .unwrap_or_else(|| account.url.clone())
     };
     let url: url::Url = launch_url.parse().map_err(|_| "URL agent tidak valid.")?;
 
@@ -1603,7 +1628,8 @@ fn close_agent_webview(app: &AppHandle, id: &str) -> bool {
     let state = app.state::<AppState>();
     let mut inner = lock(&state);
     inner.loading.remove(id);
-    inner.history.remove(id);
+    // history TIDAK dihapus: URL terakhir dipakai memulihkan
+    // halaman saat renderer dibuat lagi sesudah unload.
     #[cfg(windows)]
     inner.environments.remove(id);
     drop(inner);
@@ -1611,8 +1637,10 @@ fn close_agent_webview(app: &AppHandle, id: &str) -> bool {
     true
 }
 
-/// Sapu hemat memori: agent tidak aktif idle >5 menit ditutup, kecuali
-/// yang paling baru dipakai. Unduhan berjalan tidak diganggu.
+/// Sapu hemat memori: satu renderer aktif saja. Agent tidak aktif
+/// idle lewat grace ditutup semua; jendela diminimize lama, agent
+/// aktif pun ditutup dan dibuka lagi saat restore. Unduhan
+/// berjalan tidak diganggu.
 fn memory_saver_sweep(app: &AppHandle) {
     let (enabled, active_id, idle, downloading) = {
         let state = app.state::<AppState>();
@@ -1647,6 +1675,21 @@ fn memory_saver_sweep(app: &AppHandle) {
     }
     for id in memory_saver_candidates(&active_id, &idle, &downloading) {
         close_agent_webview(app, &id);
+    }
+    // Minimized lama: tutup renderer aktif juga (nol renderer
+    // agent). minimized_since dicatat handler window event.
+    let minimized_secs = {
+        let state = app.state::<AppState>();
+        let inner = lock(&state);
+        inner
+            .minimized_since
+            .map(|at| at.elapsed().as_secs())
+            .unwrap_or(0)
+    };
+    if main_minimized(app)
+        && minimized_unload_due(minimized_secs, downloading.contains(&active_id))
+    {
+        close_agent_webview(app, &active_id);
     }
 }
 
@@ -1784,6 +1827,7 @@ async fn add_custom_account(
     let name = input.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("");
     let service = sanitize_service(input.get("preset").and_then(|v| v.as_str()).unwrap_or(""));
+    let note = validate_note(input.get("note").and_then(|v| v.as_str()).unwrap_or(""));
     let (name, url) = match validate_custom_input(name, url) {
         Ok(v) => v,
         Err(error) => return Ok(serde_json::json!({ "ok": false, "error": error })),
@@ -1813,7 +1857,13 @@ async fn add_custom_account(
             name,
             url,
             service,
+            note: note.clone(),
         });
+        if note.is_empty() {
+            inner.persisted.account_notes.remove(&id);
+        } else {
+            inner.persisted.account_notes.insert(id.clone(), note);
+        }
         save_persisted(&app, &inner);
         id
     };
@@ -1856,6 +1906,13 @@ async fn update_custom_account(
         let host_changed = host_of(&record.url) != host_of(&url);
         record.name = name;
         record.url = url.clone();
+        record.note = validate_note(input.get("note").and_then(|v| v.as_str()).unwrap_or(""));
+        if record.note.is_empty() {
+            inner.persisted.account_notes.remove(&id);
+        } else {
+            let note = record.note.clone();
+            inner.persisted.account_notes.insert(id.clone(), note);
+        }
         let service = sanitize_service(input.get("preset").and_then(|v| v.as_str()).unwrap_or(""));
         record.service = if service == "custom" {
             service_for_url(&url)
@@ -1891,6 +1948,7 @@ async fn rename_account(
     app: AppHandle,
     id: String,
     name: String,
+    note: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let name = match validate_name(&name) {
         Ok(v) => v,
@@ -1909,6 +1967,9 @@ async fn rename_account(
                 return Ok(serde_json::json!({ "ok": false, "error": "Agent tidak ditemukan." }));
             };
             record.name = name;
+            if let Some(note) = &note {
+                record.note = validate_note(note);
+            }
         } else if inner
             .persisted
             .builtin_ids
@@ -1919,6 +1980,14 @@ async fn rename_account(
             inner.persisted.account_names.insert(id.clone(), name);
         } else {
             return Ok(serde_json::json!({ "ok": false, "error": "Agent tidak ditemukan." }));
+        }
+        if let Some(note) = &note {
+            let clean = validate_note(note);
+            if clean.is_empty() {
+                inner.persisted.account_notes.remove(&id);
+            } else {
+                inner.persisted.account_notes.insert(id.clone(), clean);
+            }
         }
         save_persisted(&app, &inner);
     }
@@ -2005,6 +2074,7 @@ async fn delete_custom_account(
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
         inner.persisted.custom_accounts.retain(|r| r.id != id);
+        inner.persisted.account_notes.remove(&id);
         inner.persisted.account_avatars.remove(&id);
         inner.persisted.account_auto_avatars.remove(&id);
         inner.persisted.unread.retain(|u| u != &id);
@@ -2231,6 +2301,7 @@ fn reload_talk_webview(app: &AppHandle) {
             &inner.persisted.talk_anon_key,
             inner.persisted.theme_style,
             inner.persisted.theme,
+            &inner.persisted.language,
             &talk_avatars(&inner),
         )
     };
@@ -2272,6 +2343,20 @@ fn set_theme_style(app: AppHandle, index: i64) -> serde_json::Value {
     push_state(&app);
     reload_talk_webview(&app);
     serde_json::json!({ "ok": true, "themeStyle": style })
+}
+
+#[tauri::command]
+fn set_language(app: AppHandle, language: String) -> serde_json::Value {
+    let lang = if language == "en" { "en" } else { "id" }.to_string();
+    {
+        let state = app.state::<AppState>();
+        let mut inner = lock(&state);
+        inner.persisted.language = lang.clone();
+        save_persisted(&inner);
+    }
+    push_state(&app);
+    reload_talk_webview(&app);
+    serde_json::json!({ "ok": true, "language": lang })
 }
 
 /// Simpan config Bywan Talk dari Pengaturan. anon_key kosong/null =
@@ -2327,6 +2412,7 @@ fn set_talk_config(
             &inner.persisted.talk_anon_key,
             inner.persisted.theme_style,
             inner.persisted.theme,
+            &inner.persisted.language,
             &talk_avatars(&inner),
         )
     };
@@ -2702,6 +2788,7 @@ fn main() {
             avatar_chunks: HashMap::new(),
             avatar_fetch_at: HashMap::new(),
             last_used: HashMap::new(),
+            minimized_since: None,
             page_bg_lum: HashMap::new(),
             #[cfg(windows)]
             environments: HashMap::new(),
@@ -2725,6 +2812,7 @@ fn main() {
             close_agent,
             set_theme,
             set_theme_style,
+            set_language,
             set_talk_config,
             open_download,
             dismiss_popout,
@@ -2756,10 +2844,11 @@ fn main() {
                 }
             });
             create_windows(&handle)?;
-            // Hemat memori: periksa tiap menit, tutup mesin agent idle.
+            // Hemat memori: periksa tiap 15 detik, tutup renderer
+            // agent idle (grace 90 detik, satu renderer aktif).
             let sweep_handle = handle.clone();
             std::thread::spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(60));
+                std::thread::sleep(Duration::from_secs(15));
                 let h = sweep_handle.clone();
                 let _ = sweep_handle.run_on_main_thread(move || memory_saver_sweep(&h));
             });
@@ -2782,13 +2871,40 @@ fn main() {
                         position_overlay(&app);
                     }
                     if main_minimized(&app) {
+                        {
+                            let state = app.state::<AppState>();
+                            let mut inner = lock(&state);
+                            if inner.minimized_since.is_none() {
+                                inner.minimized_since = Some(Instant::now());
+                            }
+                        }
                         close_overlay_inner(&app);
                         hide_popout(&app);
                         if let Some(button) = app.get_webview_window("button") {
                             let _ = button.hide();
                         }
-                    } else if let Some(button) = app.get_webview_window("button") {
-                        let _ = button.show();
+                    } else {
+                        {
+                            let state = app.state::<AppState>();
+                            lock(&state).minimized_since = None;
+                        }
+                        // Renderer aktif mungkin di-unload saat
+                        // minimized lama: buat lagi (sesi + URL
+                        // terakhir pulih), tetap satu renderer.
+                        let active = {
+                            let state = app.state::<AppState>();
+                            let inner = lock(&state);
+                            find_account(&inner, &inner.persisted.active_id.clone())
+                        };
+                        if let Some(active) = active {
+                            if app.get_webview(&agent_label(&active.id)).is_none() {
+                                let _ = ensure_agent_webview(&app, &active);
+                                layout_agent_webviews(&app);
+                            }
+                        }
+                        if let Some(button) = app.get_webview_window("button") {
+                            let _ = button.show();
+                        }
                     }
                 }
                 ("main", WindowEvent::Focused(true)) => {

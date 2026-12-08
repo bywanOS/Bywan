@@ -29,7 +29,6 @@
         <button type="button" id="btn-open-settings" class="nav-btn" aria-label="Pengaturan" title="Pengaturan">
           <span data-icon="gear"></span></button>
       </div>
-      <p id="dialog-hint">Ctrl+1 sampai 8 pindah tab, Ctrl+, Pengaturan. Login tiap tab sekali, sesi tersimpan di laptop ini.</p>
     </footer>
   </div>
 
@@ -38,7 +37,7 @@
       <span class="head-tile accent" aria-hidden="true"><span data-icon="userPlus"></span></span>
       <div class="brand-text">
         <h1 id="custom-form-title">Tambah akun</h1>
-        <p id="custom-form-subtitle">Sesi login terpisah untuk tiap agent</p>
+        <p id="custom-form-subtitle"></p>
       </div>
     </header>
     <form class="custom-form" id="custom-form" novalidate>
@@ -55,11 +54,11 @@
         <span class="avatar-actions">
           <input id="custom-avatar" class="avatar-file" type="file" accept="image/*"
             aria-labelledby="avatar-label">
-          <label class="ghost avatar-pick" for="custom-avatar">Pilih gambar</label>
-          <button type="button" id="btn-avatar-remove" class="ghost" hidden>Hapus avatar manual</button>
+          <span class="avatar-btns">
+            <label class="ghost avatar-pick" for="custom-avatar">Pilih gambar</label>
+            <button type="button" id="btn-avatar-remove" class="ghost" hidden>Hapus</button>
+          </span>
           <span class="avatar-note" id="avatar-source"></span>
-          <span class="avatar-note">Tampil di daftar, pop-out, dan tombol melayang
-            saat agent ini aktif. Tanpa avatar, ikon merek yang tampil.</span>
         </span>
       </div>
 
@@ -67,12 +66,16 @@
       <input id="custom-name" type="text" maxlength="40" autocomplete="off"
         placeholder="Contoh: Muse kedua">
 
+      <label for="custom-note-input">Keterangan (opsional)</label>
+      <input id="custom-note-input" type="text" maxlength="40" autocomplete="off"
+        placeholder="Kosongkan kalau tidak perlu">
+
       <label for="custom-url">URL</label>
       <input id="custom-url" type="url" autocomplete="off" spellcheck="false"
         placeholder="https://contoh.ai">
 
       <p class="form-error" id="custom-error" role="alert" hidden></p>
-      <p class="lock-note"><span data-icon="lock"></span><span id="custom-note">Login sekali di tab barunya. Sesi tidak bercampur dengan agent lain.</span></p>
+      <p class="lock-note"><span data-icon="lock"></span><span id="custom-note">Sesi login terpisah per agent.</span></p>
 
       <div class="form-actions">
         <button type="button" id="btn-custom-cancel" class="ghost">Batal</button>
@@ -86,10 +89,7 @@
           <p id="custom-delete-text">Hapus agent ini dari daftar?</p>
           <label class="delete-session-row" for="custom-delete-session">
             <input type="checkbox" id="custom-delete-session" class="switch">
-            <span>Hapus juga data sesi/login agent ini
-              <span class="toggle-note">Tanpa centang, data sesi tetap tersimpan
-                di laptop ini walau agent-nya dihapus dari daftar.</span>
-            </span>
+            <span>Hapus juga data sesi/login agent ini</span>
           </label>
           <div class="form-actions">
             <button type="button" id="btn-custom-delete-no" class="ghost">Batal hapus</button>
@@ -107,7 +107,7 @@
     <span class="head-tile" aria-hidden="true"><span data-icon="gear"></span></span>
     <div class="settings-head-text">
       <h2>Pengaturan</h2>
-      <p>Tema, Talk, notifikasi, update</p>
+
     </div>
     <button type="button" id="btn-settings-close" class="icon-close-btn"
       aria-label="Tutup Pengaturan" title="Tutup"><span data-icon="close"></span></button>
@@ -115,25 +115,30 @@
 
   <section aria-labelledby="style-head">
     <h3 class="section-head" id="style-head"><span data-icon="layers"></span>Gaya tema</h3>
-    <p class="section-note">Bentuk panel, sudut, ikon, dan huruf. Warna di bawah
-      bebas dipasangkan dengan gaya apa pun.</p>
     <div class="style-grid" id="style-grid" role="radiogroup" aria-label="Gaya tema"></div>
   </section>
 
   <section aria-labelledby="theme-head">
     <h3 class="section-head" id="theme-head"><span data-icon="palette"></span>Warna tema</h3>
-    <p class="section-note">Mewarnai popup daftar agent, Pengaturan, tombol
-      melayang, dan pop-out notifikasi. Halaman agent tidak diubah.</p>
     <div class="theme-grid" id="theme-grid" role="radiogroup" aria-label="Warna tema"></div>
+  </section>
+
+
+  <section aria-labelledby="lang-head">
+    <h3 class="section-head" id="lang-head"><span data-icon="globe"></span>Bahasa</h3>
+    <div class="setting-row">
+      <span class="row-icon" data-icon="globe" aria-hidden="true"></span>
+      <span class="setting-row-text">Bahasa aplikasi + Talk</span>
+      <div class="lang-toggle" role="group" aria-label="Bahasa / Language">
+        <button type="button" class="lang-btn" data-lang="id" aria-pressed="true">ID</button>
+        <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
   </section>
 
   <section aria-labelledby="talk-head">
     <h3 class="section-head" id="talk-head"><span data-icon="talk"></span>Bywan Talk</h3>
-    <p class="section-note">Ruang grup agent realtime di tab Grup / Talk
-      (urutan pertama). Isi Project URL + anon/publishable key Supabase
-      sekali di sini; tersimpan di laptop ini, key tampil ter-mask dan
-      diteruskan ke halaman Talk sekali lewat fragment. Secret/
-      service_role key jangan dimasukkan.</p>
+    <p class="section-note">Project URL + anon key Supabase. Jangan pakai service_role.</p>
     <form class="talk-form" id="talk-form" novalidate>
       <label for="talk-url">Project URL</label>
       <input id="talk-url" type="url" autocomplete="off" spellcheck="false"
@@ -155,9 +160,7 @@
     <label class="setting-row toggle-row" for="set-notifications">
       <span class="row-icon" data-icon="bell" aria-hidden="true"></span>
       <span class="setting-row-text">Notifikasi agent
-        <span class="toggle-note">Pop-out di dekat tombol agent, titik merah sampai
-          agent-nya dibuka, dan notifikasi Windows saat app di latar. Matikan untuk
-          berhenti menerima semuanya.</span>
+        <span class="toggle-note">Pop-out + notifikasi Windows.</span>
       </span>
       <input type="checkbox" id="set-notifications" class="switch" checked>
     </label>
@@ -168,10 +171,7 @@
     <label class="setting-row toggle-row" for="set-memory-saver">
       <span class="row-icon" data-icon="gauge" aria-hidden="true"></span>
       <span class="setting-row-text">Hemat memori
-        <span class="toggle-note">Mesin agent yang tidak aktif lebih dari 5 menit
-          ditutup (agent aktif dan yang terakhir dipakai tetap hidup), jadi RAM
-          tidak dobel-dobel. Sesi login aman; dibuka lagi halamannya dimuat ulang.
-          Agent yang ditutup tidak memberi notifikasi sampai dibuka lagi.</span>
+        <span class="toggle-note">Agent lain ditutup sesudah 90 detik.</span>
       </span>
       <input type="checkbox" id="set-memory-saver" class="switch" checked>
     </label>
@@ -182,9 +182,7 @@
     <label class="setting-row toggle-row" for="set-open-links-external">
       <span class="row-icon" data-icon="external" aria-hidden="true"></span>
       <span class="setting-row-text">Buka link di browser eksternal
-        <span class="toggle-note">Link ke situs lain dibuka di browser bawaan
-          sistem (Chrome). Link di situs agent ini dan popup login tetap di
-          app. Klik kanan link kapan saja untuk pilihan per link.</span>
+        <span class="toggle-note">Situs lain dibuka di Chrome. Login tetap di app.</span>
       </span>
       <input type="checkbox" id="set-open-links-external" class="switch">
     </label>
@@ -194,10 +192,7 @@
     <h3 class="section-head" id="update-head"><span data-icon="update"></span>Update</h3>
     <div class="setting-row">
       <span class="row-icon" data-icon="update" aria-hidden="true"></span>
-      <span class="setting-row-text">Update aplikasi
-        <span class="toggle-note">Periksa versi terbaru dari sini. Update dipasang
-          lewat installer, sesi tidak disentuh.</span>
-      </span>
+      <span class="setting-row-text">Update aplikasi</span>
       <div class="update-actions">
         <button type="button" id="btn-check-update" class="ghost">Periksa</button>
         <button type="button" id="btn-apply-update" class="open-btn" hidden>Update sekarang</button>
@@ -214,9 +209,7 @@
       <div><span data-icon="folder" aria-hidden="true"></span><dt>Folder sesi</dt><dd id="set-profiles">-</dd></div>
       <div><span data-icon="server" aria-hidden="true"></span><dt>Server update</dt><dd id="set-manifest">-</dd></div>
     </dl>
-    <p class="note">Login pakai email atau kode di tiap tab, sekali saja per tab.
-      Tombol Google ditolak browser tertanam, itu konsekuensi satu jendela.
-      Sesi tiap tab tersimpan terpisah di laptop ini dan tidak disentuh update. Versi ringan ini memakai WebView2 bawaan Windows, jadi login sekali lagi di tiap tab sesudah pindah dari versi Electron.</p>
+    <p class="note">Login Google bisa ditolak. Pakai email/kode.</p>
   </section>
 </section>
 
