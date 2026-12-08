@@ -63,7 +63,7 @@
 #include <QWebEngineView>
 
 static const char *VERSION = "1.0.0";
-static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/update.json";
+static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
 // ---------- tema (sama persis logic.rs THEMES/THEME_STYLES) ----------
@@ -828,7 +828,7 @@ private:
         if (views_.contains("talk")) views_["talk"]->load(QUrl(talkLaunchUrl()));
     }
 
-    // ----- updater (manifest sama, sha256 wajib cocok) -----
+    // ----- updater Qt (manifest TERPISAH dari Tauri, sha256 wajib cocok) -----
     void checkUpdate(QWebEngineView *view, int id) {
         auto *reply = net_.get(QNetworkRequest(QUrl(MANIFEST_URL)));
         connect(reply, &QNetworkReply::finished, this, [this, view, id, reply] {
@@ -839,6 +839,16 @@ private:
                 return;
             }
             updateManifest_ = QJsonDocument::fromJson(reply->readAll()).object();
+            if (updateManifest_["channel"].toString() != "qt") {
+                updateManifest_ = QJsonObject{};
+                resolve(view, id, true,
+                        QJsonObject{{"ok", true},
+                                    {"status", "latest"},
+                                    {"manifest", QJsonObject{{"version", VERSION},
+                                                             {"channel", "qt"},
+                                                             {"notes", "Belum ada rilis Qt baru."}}}});
+                return;
+            }
             QString latest = updateManifest_["version"].toString();
             bool available = !latest.isEmpty() && latest != VERSION &&
                              QVersionNumber::fromString(latest) >
@@ -850,6 +860,11 @@ private:
         });
     }
     void applyUpdate(QWebEngineView *view, int id) {
+        if (updateManifest_["channel"].toString() != "qt") {
+            resolve(view, id, true,
+                    QJsonObject{{"ok", false}, {"error", "Belum ada update Qt."}});
+            return;
+        }
         QString url = updateManifest_["installer_url"].toString();
         QString sha = updateManifest_["sha256"].toString().toLower();
         if (url.isEmpty() || sha.isEmpty()) {
