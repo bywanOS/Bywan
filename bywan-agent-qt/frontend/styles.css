@@ -387,6 +387,7 @@ body.overlay-window .settings {
 #agent-list-view .agent-list {
   flex: 1; min-height: 0; overflow-y: auto;
   overscroll-behavior: contain;
+  padding: 12px 12px 16px;
 }
 
 /* Daftar agent: tile ikon 44px, nama/peran, badge nomor kanan. */
@@ -396,10 +397,11 @@ body.overlay-window .settings {
   padding: var(--list-pad);
   border-top: 1px solid var(--border-soft);
 }
-html[data-style="bywan"] .agent-list { border-top: 0; padding-top: 0; }
+html[data-style="bywan"] .agent-list { border-top: 0; padding: 8px 12px 16px; gap: 6px; }
 .agent-row {
   position: relative;
-  display: flex; align-items: stretch;
+  display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px;
+  align-items: stretch; min-height: 68px; flex: none;
   background: var(--row-bg);
   border: 1px solid var(--row-border);
   border-radius: var(--radius-item);
@@ -421,9 +423,9 @@ html[data-style="android"] .agent-row.active::before {
   background: var(--accent); border-radius: 999px;
 }
 .agent-item {
-  flex: 1; min-width: 0; min-height: 64px;
+  min-width: 0; min-height: 68px;
   display: flex; align-items: center; gap: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   background: transparent; border: 0; border-radius: var(--radius-item);
   color: var(--text); text-align: left;
 }
@@ -492,8 +494,8 @@ html:not([data-style="bywan"]) .agent-edit { border-left-color: var(--row-border
 .agent-row.active .agent-dot { background: var(--accent); }
 
 /* Kaki daftar: navigasi ikon saja (label di aria-label/title), lalu hint. */
-.dialog-foot { padding: 4px 16px 14px; }
-html:not([data-style="bywan"]) .dialog-foot { padding: 4px 12px 14px; }
+.dialog-foot { flex: none; padding: 12px; border-top: 1px solid var(--border-soft); }
+html:not([data-style="bywan"]) .dialog-foot { padding: 12px; }
 .dialog-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .nav-btn {
   min-height: 48px; padding: 6px 4px;

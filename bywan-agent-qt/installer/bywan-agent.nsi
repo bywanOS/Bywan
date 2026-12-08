@@ -9,7 +9,7 @@
 Unicode True
 RequestExecutionLevel user
 Name "Bywan Agent"
-OutFile "BywanAgent-Setup-1.0.3.exe"
+OutFile "BywanAgent-Setup-1.0.4.exe"
 InstallDir "$LOCALAPPDATA\Programs\Bywan Agent"
 SetCompressor /SOLID lzma
 
@@ -36,7 +36,7 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
     "UninstallString" "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
-    "DisplayVersion" "1.0.3"
+    "DisplayVersion" "1.0.4"
   ; Mode diam (updater): buka app lagi sendiri.
   ${If} ${Silent}
     Exec '"$INSTDIR\Bywan Agent.exe"'

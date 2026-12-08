@@ -63,7 +63,7 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 
-static const char *VERSION = "1.0.3";
+static const char *VERSION = "1.0.4";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
