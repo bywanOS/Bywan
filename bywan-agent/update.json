@@ -2,8 +2,8 @@
   "version": "4.8.8",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
   "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
-  "notes": "Popout dan Talk disamakan responsif, ikon brand agent dibenerin",
-  "apk_version": "2.13.16",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.16/BywanAgent-2.13.16.apk",
-  "apk_sha256": "2cccdd60d252cdc8a438db6cd8d9a12d1ec96e007b078bee4f6c8edefed438c1"
+  "notes": "Ikon dan tema APK dibenerin, kartu member rata, kick per ruang, tab Unduhan, tahan hapus dan seret urutan agent",
+  "apk_version": "2.13.17",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.17/BywanAgent-2.13.17.apk",
+  "apk_sha256": "7db77efbd405b4d5385a4e0e26efbc3f58affeb2be361d5372ebe16ce42cc862"
 }
