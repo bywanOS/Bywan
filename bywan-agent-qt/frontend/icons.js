@@ -103,7 +103,7 @@
   function icon(name, className) {
     const asset = BRAND_ASSETS[name];
     if (asset) {
-      return '<img class="icon brand-icon brand-img'
+      return '<img class="icon brand-icon brand-img brand-' + name
         + (className ? ' ' + className : '') + '" src="' + asset
         + '" alt="" aria-hidden="true" draggable="false">';
     }
