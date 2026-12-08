@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract Qt v1.0.3 zip as clean sync and remove temp upload
+      - name: Extract Qt v1.0.4 zip as clean sync and remove temp upload
         run: |
           set -euo pipefail
           unzip -l bywan-agent-qt-source.zip
@@ -46,5 +46,5 @@ jobs:
             echo 'No extracted changes to commit.'
             exit 0
           fi
-          git commit -m 'qt 1.0.3 sync'
+          git commit -m 'qt 1.0.4 sync'
           git push
