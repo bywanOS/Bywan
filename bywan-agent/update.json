@@ -2,8 +2,8 @@
   "version": "4.8.8",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
   "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
-  "notes": "Talk composer plus dan balasan rapi, kontak ikon, dropdown model dari API key, zoom PDF dengan persen, audit tema semua app",
-  "apk_version": "2.13.20",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.20/BywanAgent-2.13.20.apk",
-  "apk_sha256": "c28fa19f0c1b723ba80d4850dc6fc62ddb74a8bee078b6199e30e318e305ac87"
+  "notes": "Fix klik baris agent, sudut rounded beneran, ikon B ikut warna latar",
+  "apk_version": "2.13.21",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.21/BywanAgent-2.13.21.apk",
+  "apk_sha256": "532c4e3040b0003f15b16a9a1eaa5cebfb5c9fee9442c5e7936960c7255a4b89"
 }
