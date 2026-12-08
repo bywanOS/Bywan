@@ -1,0 +1,78 @@
+name: Temp extract Qt v1.0.5
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract Qt v1.0.5 final zip into bywan-agent-qt
+        run: |
+          set -euo pipefail
+          test -f bywan-agent-qt-source.zip
+          rm -rf /tmp/qt-src
+          mkdir -p /tmp/qt-src
+          unzip -q bywan-agent-qt-source.zip -d /tmp/qt-src
+          echo "Zip contents:"
+          find /tmp/qt-src -type f | sort
+          python3 - <<'PY'
+          import os, sys
+          root = '/tmp/qt-src'
+          bad = []
+          for dp, dn, fn in os.walk(root):
+              for f in fn:
+                  p = os.path.relpath(os.path.join(dp, f), root)
+                  if p.startswith('.git/') or '..' in p.split('/'):
+                      bad.append(p)
+          if bad:
+              print('Unsafe paths in zip:', bad)
+              sys.exit(1)
+          print('Zip paths OK')
+          PY
+          if [ -f /tmp/qt-src/src/main.cpp ]; then
+            SRC=/tmp/qt-src
+          elif [ -f /tmp/qt-src/bywan-agent-qt/src/main.cpp ]; then
+            SRC=/tmp/qt-src/bywan-agent-qt
+          else
+            echo "src/main.cpp not found in zip"
+            exit 1
+          fi
+          echo "Using source copy: $SRC"
+          echo "Version markers in zip:"
+          grep -RInE '1\.[0-9]+\.[0-9]+' "$SRC/src/main.cpp" "$SRC/installer" "$SRC/manifest" "$SRC/CMakeLists.txt" 2>/dev/null || true
+          rm -rf bywan-agent-qt
+          mkdir -p bywan-agent-qt
+          cp -a "$SRC/." bywan-agent-qt/
+          rm -rf bywan-agent-qt/bywan-agent-qt bywan-agent-qt/.git
+          sed -i -E 's/(VERSION = ")[0-9]+\.[0-9]+\.[0-9]+(")/\11.0.5\2/' bywan-agent-qt/src/main.cpp
+          grep -RIlE 'Bywan-?Agent-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe' bywan-agent-qt/installer bywan-agent-qt/.github 2>/dev/null | while read -r f; do
+            sed -i -E 's/Bywan-?Agent-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe/BywanAgent-Setup-1.0.5.exe/g' "$f"
+            echo "Updated installer path in $f"
+          done || true
+          python3 - <<'PY'
+          import json, os
+          for p in ['bywan-agent-qt/manifest/qt-update.json', 'bywan-agent-qt/qt-update.json']:
+              if os.path.exists(p):
+                  with open(p) as fh:
+                      d = json.load(fh)
+                  d['version'] = '1.0.5'
+                  with open(p, 'w') as fh:
+                      json.dump(d, fh, indent=2)
+                      fh.write('\n')
+                  print('Source manifest:', p, d)
+          PY
+          rm -f bywan-agent-qt-source.zip
+          echo "Version markers after sync:"
+          grep -RInE '1\.[0-9]+\.[0-9]+' bywan-agent-qt/src/main.cpp bywan-agent-qt/installer bywan-agent-qt/manifest 2>/dev/null || true
+          echo "Language files:"
+          find bywan-agent-qt -type f | grep -iE 'lang|translat|locale|i18n|\.qm$|\.ts$' || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- bywan-agent-qt bywan-agent-qt-source.zip
+          git status --short
+          git diff --cached --stat
+          git commit -m "qt 1.0.5 sync"
+          git pull --rebase origin main
+          git push origin HEAD:main
