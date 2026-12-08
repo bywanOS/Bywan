@@ -54,17 +54,17 @@ jobs:
               manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
               print("updated manifest version")
           PY
-          grep -RIlE 'BywanAgent-Setup-1\.0\.5|1\.0\.5' bywan-agent-qt/installer bywan-agent-qt/.github .github/workflows/bywan-agent-qt-windows.yml 2>/dev/null | while read -r f; do
+          grep -RIlE 'BywanAgent-Setup-1\.0\.5|1\.0\.5' bywan-agent-qt/installer bywan-agent-qt/.github 2>/dev/null | while read -r f; do
             sed -i 's/1\.0\.5/1.0.6/g' "$f"
             echo "version path updated: $f"
           done
           rm -f bywan-agent-qt-source.zip
           rm -rf extract
-          grep -RInE '1\.0\.6|APP_VERSION|VERSION' bywan-agent-qt/CMakeLists.txt bywan-agent-qt/src/main.cpp bywan-agent-qt/src/app_constants.h bywan-agent-qt/installer bywan-agent-qt/manifest/qt-update.json .github/workflows/bywan-agent-qt-windows.yml | head -n 100 || true
+          grep -RInE '1\.0\.6|APP_VERSION|VERSION' bywan-agent-qt/CMakeLists.txt bywan-agent-qt/src/main.cpp bywan-agent-qt/src/app_constants.h bywan-agent-qt/installer bywan-agent-qt/manifest/qt-update.json | head -n 100 || true
           find bywan-agent-qt -type f \( -iname '*icon*' -o -iname '*.ico' -o -iname '*.png' \) | sort | head -n 100
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add bywan-agent-qt bywan-agent-qt-source.zip .github/workflows/bywan-agent-qt-windows.yml
+          git add bywan-agent-qt bywan-agent-qt-source.zip
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
