@@ -79,7 +79,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.8";
+static const char *VERSION = "1.0.9";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -153,6 +153,15 @@ static QString serviceForUrl(const QString &url) {
         {"crosswalk.to", "crosswalk"}, {"perplexity.ai", "perplexity"}, {"grok.com", "grok"}};
     for (auto &p : map) if (host.contains(p.first)) return p.second;
     return "custom";
+}
+// Agent berbrand (bawaan/preset Claude/ChatGPT/Crosswalk/Gemini/
+// WhatsApp/Perplexity/Grok/Talk) selalu ikon brand-nya; avatar
+// otomatis warisan state Tauri tidak boleh menimpanya (ChatGPT
+// pernah tampil logo mirip HeyGen, Gemini wordmark penuh).
+// Pengecualian hanya avatar manual. Otomatis tetap untuk Muse
+// dan agent kustom tanpa brand (service custom).
+static bool autoAvatarAllowed(const Account &a) {
+    return a.service == "muse" || a.service == "custom";
 }
 
 // ---------- penyaji file frontend lokal (bywan://app/...) ----------
@@ -328,6 +337,20 @@ private:
         bool ok = false;
         for (auto &a : roster) ok |= (a.id == activeId_);
         if (!ok && !roster.isEmpty()) activeId_ = roster.first().id;
+        // Bersihkan auto-avatar lama agent berbrand dari state
+        // warisan supaya ikon langsung benar sesudah update.
+        QJsonObject autoAvatars = state_["account_auto_avatars"].toObject();
+        bool pruned = false;
+        for (auto &a : roster) {
+            if (!autoAvatarAllowed(a) && autoAvatars.contains(a.id)) {
+                autoAvatars.remove(a.id);
+                pruned = true;
+            }
+        }
+        if (pruned) {
+            state_["account_auto_avatars"] = autoAvatars;
+            saveState();
+        }
     }
     void saveState() {
         state_["active_id"] = activeId_;
@@ -412,7 +435,7 @@ private:
             QString data;
             if (manualAvatars.contains(a.id))
                 data = manualAvatars[a.id].toString();
-            else if (autoAvatars.contains(a.id))
+            else if (autoAvatarAllowed(a) && autoAvatars.contains(a.id))
                 data = autoAvatars[a.id].toObject()["data_url"].toString();
             // Batas sama Android: data URL > ~400 KB tidak dikirim
             // lewat fragment (Talk menerima maks 2 MB, fragment URL
@@ -689,7 +712,7 @@ private:
         QJsonObject avatars = state_["account_avatars"].toObject();
         QJsonObject autoAvatars = state_["account_auto_avatars"].toObject();
         if (avatars.contains(a.id)) payload["avatar"] = avatars[a.id];
-        else if (autoAvatars.contains(a.id))
+        else if (autoAvatarAllowed(a) && autoAvatars.contains(a.id))
             payload["avatar"] = autoAvatars[a.id].toObject()["data_url"];
         if (!download.isNull()) payload["download"] = download;
         pendingPopout_ = payload;
@@ -754,7 +777,7 @@ private:
                           {"custom", a.custom}, {"created", views_.contains(a.id)},
                           {"unread", unread.contains(a.id)}};
             o["manualAvatar"] = avatars.contains(a.id) ? QJsonValue(avatars[a.id]) : QJsonValue(QJsonValue::Null);
-            o["autoAvatar"] = autoAvatars.contains(a.id)
+            o["autoAvatar"] = autoAvatarAllowed(a) && autoAvatars.contains(a.id)
                                   ? QJsonValue(autoAvatars[a.id].toObject()["data_url"]) : QJsonValue(QJsonValue::Null);
             o["avatar"] = avatars.contains(a.id) ? avatars[a.id] : o["autoAvatar"];
             accountsJson.append(o);

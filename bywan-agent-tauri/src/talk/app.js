@@ -38,7 +38,7 @@ const THEME_COLORS = [
   ["Hutan hijau", "#0e2417", "#43a047", "#ffffff", "#a5c4ae", "#173a26", "#ffffff"],
   ["Unggu", "#1e1033", "#9c4dff", "#ffffff", "#c3aee0", "#2c1a4a", "#ffffff"],
   ["Pink", "#2b0f1e", "#ff5c9e", "#ffffff", "#e0aec4", "#3d1830", "#2b0f1e"],
-  ["Kuning", "#fff8e1", "#f9a825", "#2b2118", "#8a7a5a", "#fff0c2", "#2b2118"],
+  ["Kuning", "#fff8e1", "#f9a825", "#2b2118", "#6e5f45", "#fff0c2", "#1a1a1a"],
   ["Abu", "#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111"],
   ["Ikuti sistem", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
 ];
@@ -64,7 +64,23 @@ function applyTheme() {
   root.setProperty("--bg", bg); root.setProperty("--accent", accent);
   root.setProperty("--text", text); root.setProperty("--muted", muted);
   root.setProperty("--surface", surface);
-  root.setProperty("--on-accent", onAccent);
+  // on-accent sama native onAccent(): luminansi aksen >165
+  // teks gelap, selain itu putih (kolom tabel tidak dipakai).
+  const an = parseInt(accent.slice(1), 16);
+  const alum = 0.299 * (an >> 16 & 255) + 0.587 * (an >> 8 & 255)
+    + 0.114 * (an & 255);
+  root.setProperty("--on-accent", alum > 165 ? "#1a1a1a" : "#ffffff");
+  // Nebula dicampur latar tema seperti native nebulaFrom/To.
+  const bn2 = parseInt(bg.slice(1), 16);
+  const br = bn2 >> 16 & 255, bgc = bn2 >> 8 & 255, bb = bn2 & 255;
+  const blum = 0.299 * br + 0.587 * bgc + 0.114 * bb;
+  const mix = blum > 128 ? 0.38 : 0.72;
+  const blend = (tr, tg, tb) => {
+    const ch = (a, b) => Math.round(a + (b - a) * mix);
+    return `rgb(${ch(br, tr)},${ch(bgc, tg)},${ch(bb, tb)})`;
+  };
+  root.setProperty("--nebula-from", blend(0x3b, 0x1d, 0x6e));
+  root.setProperty("--nebula-to", blend(0x0b, 0x4f, 0x4a));
   const n = parseInt(bg.slice(1), 16);
   const lum = (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255)
     + 0.0722 * (n & 255)) / 255;

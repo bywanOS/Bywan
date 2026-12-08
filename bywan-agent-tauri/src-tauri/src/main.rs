@@ -318,7 +318,7 @@ fn load_persisted(app: &AppHandle) -> Persisted {
         persisted.account_auto_avatars.clear();
         persisted.auto_avatar_epoch = 1;
     }
-    persisted.account_auto_avatars = sanitize_auto_avatars(&persisted.account_auto_avatars, &valid);
+    persisted.account_auto_avatars = sanitize_auto_avatars(&persisted.account_auto_avatars, &roster);
     persisted.unread = sanitize_unread(&persisted.unread, &valid);
     // Config Talk tersimpan dibersihkan: URL tidak valid kembali ke
     // prefill, key kotor (spasi/secret) dibuang, tidak pernah dipakai.
@@ -417,13 +417,18 @@ fn public_state(
             "avatar": effective_avatar(
                 inner.persisted.account_avatars.get(&a.id),
                 inner.persisted.account_auto_avatars.get(&a.id),
+                auto_avatar_allowed(a),
             ),
             "manualAvatar": inner.persisted.account_avatars.get(&a.id),
-            "autoAvatar": inner
-                .persisted
-                .account_auto_avatars
-                .get(&a.id)
-                .map(|r| &r.data_url),
+            "autoAvatar": if auto_avatar_allowed(a) {
+                inner
+                    .persisted
+                    .account_auto_avatars
+                    .get(&a.id)
+                    .map(|r| &r.data_url)
+            } else {
+                None
+            },
             "created": created.contains(&a.id),
             "unread": inner.persisted.unread.contains(&a.id),
         })).collect::<Vec<_>>(),
@@ -582,6 +587,7 @@ fn show_popout(
         effective_avatar(
             inner.persisted.account_avatars.get(&account.id),
             inner.persisted.account_auto_avatars.get(&account.id),
+            auto_avatar_allowed(account),
         )
     };
     let payload = serde_json::json!({
@@ -793,8 +799,9 @@ fn store_auto_avatar(
     let changed = {
         let state = app.state::<AppState>();
         let mut inner = lock(&state);
-        if find_account(&inner, account_id).is_none() {
-            return;
+        match find_account(&inner, account_id) {
+            Some(account) if auto_avatar_allowed(&account) => {}
+            _ => return,
         }
         if let Some(hash) = expected_fetch_hash {
             let current = inner
@@ -898,6 +905,9 @@ fn handle_avatar_signal(app: &AppHandle, account_id: &str, title: &str) {
             None => return,
         }
     };
+    if !auto_avatar_allowed(&account) {
+        return;
+    }
     // Navigasi ke situs lain tidak boleh mengganti avatar agent ini.
     let on_account_host = app
         .get_webview(&agent_label(account_id))
@@ -2286,6 +2296,7 @@ fn talk_avatars(inner: &Inner) -> std::collections::HashMap<String, String> {
             effective_avatar(
                 inner.persisted.account_avatars.get(&a.id),
                 inner.persisted.account_auto_avatars.get(&a.id),
+                auto_avatar_allowed(a),
             )
             .map(|data| (a.name.clone(), data.clone()))
         })

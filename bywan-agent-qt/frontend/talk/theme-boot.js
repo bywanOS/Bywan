@@ -14,7 +14,7 @@
     ["#0e2417", "#43a047", "#ffffff", "#a5c4ae", "#173a26", "#ffffff"],
     ["#1e1033", "#9c4dff", "#ffffff", "#c3aee0", "#2c1a4a", "#ffffff"],
     ["#2b0f1e", "#ff5c9e", "#ffffff", "#e0aec4", "#3d1830", "#2b0f1e"],
-    ["#fff8e1", "#f9a825", "#2b2118", "#8a7a5a", "#fff0c2", "#2b2118"],
+    ["#fff8e1", "#f9a825", "#2b2118", "#6e5f45", "#fff0c2", "#1a1a1a"],
     ["#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111"],
     ["#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
   ];
@@ -44,7 +44,25 @@
   var root = document.documentElement.style;
   root.setProperty("--bg", c[0]); root.setProperty("--accent", c[1]);
   root.setProperty("--text", c[2]); root.setProperty("--muted", c[3]);
-  root.setProperty("--surface", c[4]); root.setProperty("--on-accent", c[5]);
+  root.setProperty("--surface", c[4]);
+  // on-accent sama native onAccent(): luminansi aksen >165
+  // teks gelap, selain itu putih. Tabel c[5] tidak dipakai lagi.
+  var an = parseInt(c[1].slice(1), 16);
+  var alum = 0.299 * (an >> 16 & 255) + 0.587 * (an >> 8 & 255)
+    + 0.114 * (an & 255);
+  root.setProperty("--on-accent", alum > 165 ? "#1a1a1a" : "#ffffff");
+  // Nebula dicampur latar tema seperti native nebulaFrom/To:
+  // blend(bg, ungu/teal, 0.72 gelap / 0.38 terang).
+  var bn = parseInt(c[0].slice(1), 16);
+  var br = bn >> 16 & 255, bgc = bn >> 8 & 255, bb = bn & 255;
+  var blum = 0.299 * br + 0.587 * bgc + 0.114 * bb;
+  var mix = blum > 128 ? 0.38 : 0.72;
+  function blend(tr, tg, tb2) {
+    function ch(a, b) { return Math.round(a + (b - a) * mix); }
+    return "rgb(" + ch(br, tr) + "," + ch(bgc, tg) + "," + ch(bb, tb2) + ")";
+  }
+  root.setProperty("--nebula-from", blend(0x3b, 0x1d, 0x6e));
+  root.setProperty("--nebula-to", blend(0x0b, 0x4f, 0x4a));
 })();
 
 // Bahasa Talk ID/EN: dari fragment app (#lang=en / config lang),

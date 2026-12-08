@@ -453,11 +453,15 @@ pub fn sanitize_avatar_source(value: &str) -> String {
 /// State lama tanpa field ini menghasilkan map kosong.
 pub fn sanitize_auto_avatars(
     value: &std::collections::HashMap<String, AutoAvatarRecord>,
-    valid_ids: &[String],
+    roster: &[Account],
 ) -> std::collections::HashMap<String, AutoAvatarRecord> {
     value
         .iter()
-        .filter(|(id, _)| valid_ids.contains(id))
+        .filter(|(id, _)| {
+            roster
+                .iter()
+                .any(|a| &a.id == *id && auto_avatar_allowed(a))
+        })
         .filter_map(|(id, record)| {
             let data_url = validate_avatar_data_url(&record.data_url).ok()?;
             let hash = record.hash.trim();
@@ -479,14 +483,31 @@ pub fn sanitize_auto_avatars(
         .collect()
 }
 
-/// Avatar yang tampil: unggahan manual selalu menimpa hasil deteksi
-/// otomatis; tanpa manual, otomatis yang tampil; tanpa keduanya
-/// None (ikon merek / ikon tombol bawaan).
+/// Agent berbrand (bawaan/preset Claude/ChatGPT/Crosswalk/Gemini/
+/// WhatsApp/Perplexity/Grok/Talk) selalu ikon brand-nya; avatar
+/// otomatis dari halaman tidak boleh menimpanya (ChatGPT pernah
+/// tampil logo mirip HeyGen, Gemini wordmark penuh). Pengecualian
+/// hanya avatar manual. Otomatis tetap untuk Muse dan agent
+/// kustom tanpa brand (service custom).
+pub fn auto_avatar_allowed(account: &Account) -> bool {
+    account.service == "muse" || account.service == "custom"
+}
+
+/// Avatar yang tampil: unggahan manual selalu menimpa; otomatis
+/// hanya untuk agent yang diizinkan (auto_avatar_allowed); tanpa
+/// keduanya None (ikon merek / ikon tombol bawaan).
 pub fn effective_avatar(
     manual: Option<&String>,
     auto: Option<&AutoAvatarRecord>,
+    auto_allowed: bool,
 ) -> Option<String> {
-    manual.cloned().or_else(|| auto.map(|r| r.data_url.clone()))
+    manual.cloned().or_else(|| {
+        if auto_allowed {
+            auto.map(|r| r.data_url.clone())
+        } else {
+            None
+        }
+    })
 }
 
 /// FNV-1a 64-bit sebagai hex 16 digit. Harus sama persis dengan
@@ -2049,14 +2070,30 @@ mod tests {
         // Manual menimpa otomatis; hapus manual -> otomatis tampil;
         // tanpa keduanya -> None (ikon merek).
         assert_eq!(
-            effective_avatar(Some(&manual), Some(&auto)).as_deref(),
+            effective_avatar(Some(&manual), Some(&auto), true).as_deref(),
             Some(manual.as_str())
         );
         assert_eq!(
-            effective_avatar(None, Some(&auto)).as_deref(),
+            effective_avatar(None, Some(&auto), true).as_deref(),
             Some(auto.data_url.as_str())
         );
-        assert_eq!(effective_avatar(None, None), None);
+        assert_eq!(effective_avatar(None, None, true), None);
+        // Berbrand: otomatis tidak pernah tampil, manual tetap menang.
+        assert_eq!(effective_avatar(None, Some(&auto), false), None);
+        assert_eq!(
+            effective_avatar(Some(&manual), Some(&auto), false).as_deref(),
+            Some(manual.as_str())
+        );
+        // Aturan per layanan: Muse/custom boleh, brand lain tidak.
+        let roster = legacy_builtin_accounts();
+        for a in &roster {
+            assert_eq!(
+                auto_avatar_allowed(a),
+                a.service == "muse",
+                "{}",
+                a.id
+            );
+        }
         // Sanitasi: id asing, data URL invalid, hash kotor dibuang;
         // source asing dinormalkan.
         let mut stored = std::collections::HashMap::new();
@@ -2077,12 +2114,19 @@ mod tests {
                 ..auto.clone()
             },
         );
-        let clean =
-            sanitize_auto_avatars(&stored, &["muse".into(), "claude".into(), "gemini".into()]);
-        assert_eq!(clean.len(), 2);
-        assert_eq!(clean["gemini"].source, "dom");
+        // Sanitasi membuang auto-avatar agent berbrand lama
+        // (claude/gemini) walau datanya valid; muse bertahan.
+        let roster: Vec<Account> = legacy_builtin_accounts()
+            .into_iter()
+            .filter(|a| ["muse", "wanna", "claude", "gemini"].contains(&a.id.as_str()))
+            .collect();
+        let mut stored2 = stored.clone();
+        stored2.insert("wanna".to_string(), auto.clone());
+        let clean = sanitize_auto_avatars(&stored2, &roster);
+        assert_eq!(clean.len(), 1);
+        assert!(clean.contains_key("wanna"));
         assert!(
-            sanitize_auto_avatars(&std::collections::HashMap::new(), &["muse".into()]).is_empty()
+            sanitize_auto_avatars(&std::collections::HashMap::new(), &roster).is_empty()
         );
         // FNV-1a harus sama dengan init.js (vektor dikenal).
         assert_eq!(fnv1a64_hex(""), "cbf29ce484222325");
