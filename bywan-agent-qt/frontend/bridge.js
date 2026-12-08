@@ -53,6 +53,7 @@
       { url, anonKey: anonKey || null, clearAnonKey: clearAnonKey === true }),
     onPopout: (callback) => listen('popout', callback),
     openDownload: (id, target) => invoke('open_download', { id, target }),
+    copyText: (text) => invoke('copy_text', { text: String(text || '') }),
     checkUpdate: () => invoke('check_update'),
     applyUpdate: () => invoke('apply_update'),
   };

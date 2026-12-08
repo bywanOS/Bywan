@@ -1152,8 +1152,23 @@ function showToken(name, token) {
   $("tokenBox").hidden = false;
 }
 $("copyTokenBtn").onclick = async () => {
-  await navigator.clipboard.writeText($("tokenValue").textContent);
-  $("copyTokenBtn").textContent = "Tersalin ✓";
+  const text = $("tokenValue").textContent;
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+  if (!copied) {
+    // Fallback textarea + execCommand (WebView lama / izin clipboard ditolak).
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { copied = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+  }
+  if (!copied && location.protocol === "bywan:") {
+    // Fallback native Qt: proses C++ yang menulis ke clipboard sistem.
+    console.log("__BYWAN_CMD__" + JSON.stringify({ id: 0, cmd: "copy_text", args: { text } }));
+    copied = true;
+  }
+  $("copyTokenBtn").textContent = copied ? "Tersalin ✓" : "Gagal menyalin";
   setTimeout(() => { $("copyTokenBtn").textContent = "Salin token"; }, 1600);
 };
 $("hideTokenBtn").onclick = () => {

@@ -23,6 +23,7 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QClipboard>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -62,7 +63,7 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 
-static const char *VERSION = "1.0.0";
+static const char *VERSION = "1.0.2";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -204,6 +205,16 @@ protected:
         return false; // skema lain ditolak diam-diam, tidak ke OS
     }
 };
+
+// Clipboard JS mati secara default di Qt WebEngine (JavascriptCanAccessClipboard
+// + JavascriptCanPaste = false) -> tombol Salin di halaman agent (Muse dll)
+// gagal "Failed to copy to clipboard". Nyalakan di semua halaman; izin
+// ClipboardReadWrite (Qt 6.8) juga di-grant di handler permission.
+static void enableClipboard(QWebEnginePage *page) {
+    auto *s = page->settings();
+    s->setAttribute(QWebEngineSettings::JavascriptCanAccessClipboard, true);
+    s->setAttribute(QWebEngineSettings::JavascriptCanPaste, true);
+}
 
 struct DownloadRec { QString accountId, filename, path, state; };
 
@@ -368,13 +379,18 @@ private:
         auto *view = new QWebEngineView(this);
         auto *page = new AgentPage(profileFor(a), view);
         view->setPage(page);
+        enableClipboard(page);
+        // Talk lokal boleh minta salin native (fallback navigator.clipboard);
+        // halaman agent remote TIDAK diberi jalur perintah ini.
+        if (a.id == "talk")
+            page->onConsole = [this](const QString &msg) { onTalkConsole(msg); };
         auto *s = page->settings();
         s->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
         s->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, a.id == "talk");
         s->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
         page->onCreateWindow = [this, a](QWebEnginePage::WebWindowType) {
             if (state_["open_links_external"].toBool(false)) {
-                auto *tmp = new AgentPage(profileFor(a), this);
+                auto *tmp = new AgentPage(profileFor(a), this); enableClipboard(tmp);
                 connect(tmp, &QWebEnginePage::urlChanged, this, [this,tmp,a](const QUrl&u){
                     if(u.isEmpty()||u.scheme()=="about") return;
                     QString host=u.host(), ah=QUrl(a.url).host();
@@ -391,6 +407,7 @@ private:
             win->resize(520, 720);
             auto *popup = new QWebEngineView(win);
             auto *ppage = new AgentPage(profileFor(a), popup);
+            enableClipboard(ppage);
             popup->setPage(ppage);
             win->setCentralWidget(popup);
             win->show();
@@ -398,7 +415,8 @@ private:
         };
         connect(page, &QWebEnginePage::featurePermissionRequested, this,
                 [page](const QUrl &, QWebEnginePage::Feature feature) {
-                    bool grant = feature == QWebEnginePage::MediaAudioCapture ||
+                    bool grant = feature == QWebEnginePage::ClipboardReadWrite ||
+                                 feature == QWebEnginePage::MediaAudioCapture ||
                                  feature == QWebEnginePage::MediaVideoCapture ||
                                  feature == QWebEnginePage::MediaAudioVideoCapture ||
                                  feature == QWebEnginePage::DesktopVideoCapture ||
@@ -477,6 +495,7 @@ private:
         profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
         auto *view = new QWebEngineView(this);
         auto *p = new AgentPage(profile, view);
+        enableClipboard(p);
         p->setBackgroundColor(Qt::transparent);
         view->setPage(p);
         view->setAttribute(Qt::WA_TranslucentBackground);
@@ -669,6 +688,16 @@ private:
     }
 
     // ----- perintah dari shell -----
+    // Fallback salin native untuk Talk lokal saja: whitelist satu perintah,
+    // teks dibatasi, tidak ada perintah lain yang bisa dipicu dari Talk.
+    void onTalkConsole(const QString &msg) {
+        const QString prefix = "__BYWAN_CMD__";
+        if (!msg.startsWith(prefix)) return;
+        QJsonObject req = QJsonDocument::fromJson(msg.mid(prefix.size()).toUtf8()).object();
+        if (req["cmd"].toString() != "copy_text") return;
+        QString text = req["args"].toObject()["text"].toString().left(100000);
+        if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
+    }
     void onShellConsole(QWebEngineView *view, const QString &msg) {
         const QString prefix = "__BYWAN_CMD__";
         if (!msg.startsWith(prefix)) return;
@@ -680,6 +709,11 @@ private:
         auto fail = [&](const QString &e) { resolve(view, id, false, e); };
 
         if (cmd == "get_state") { ok(publicState()); return; }
+        if (cmd == "copy_text") {
+            QString text = args["text"].toString().left(100000);
+            if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
+            ok(); return;
+        }
         if (cmd == "switch_account") { switchAccount(args["id"].toString()); closeOverlay(); ok(); return; }
         if (cmd == "toggle_overlay") { toggleOverlay(args["kind"].toString("agents")); ok(); return; }
         if (cmd == "close_overlay") { closeOverlay(); ok(); return; }
