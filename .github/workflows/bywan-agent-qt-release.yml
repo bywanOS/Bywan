@@ -1,7 +1,7 @@
 name: Bywan Agent Qt Release
 
-# Sekali pakai untuk 1.0.12: ambil installer dari artifact CI run #23
-# (commit e6668d2) dan jadikan asset release qt-v1.0.12, supaya file
+# Sekali pakai untuk 1.0.13: ambil installer dari artifact CI run #25
+# (commit ecf00ac) dan jadikan asset release qt-v1.0.13, supaya file
 # exe yang dirilis persis file yang lolos cek ikon, bukan build ulang.
 on:
   workflow_dispatch:
@@ -14,25 +14,27 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifact CI run 23
+      - name: Download artifact CI run 25
         uses: actions/download-artifact@v4
         with:
           name: bywan-agent-qt-windows
-          run-id: 48091229429
+          run-id: 48136226214
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact
 
-      - name: Verifikasi installer + buat release qt-v1.0.12
+      - name: Verifikasi installer + buat release qt-v1.0.13
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.12.exe' | head -n 1)"
+          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.13.exe' | head -n 1)"
           test -n "$EXE"
           echo "installer: $EXE"
           ls -l "$EXE"
-          echo "4277d86a2863d027664cf984424e25a1ebf17a1c0104b2fae46086d69445e34c  $EXE" | sha256sum -c -
-          gh release create qt-v1.0.12 "$EXE" \
+          echo "60f5899fedebf607b270b70748ce3f5a1daae7946df0dc1eaf5160208f266beb  $EXE" | sha256sum -c -
+          gh release create qt-v1.0.13 "$EXE" \
             --repo bywanOS/Bywan \
-            --title "Bywan Agent Qt 1.0.12" \
-            --notes "AI API di Talk: tambah Gemini dan AI lain, banyak key auto-fallback, online 24 jam. Popout tablet lebih ramping, ikon tanpa label."
+            --target main \
+            --title "Bywan Agent Qt 1.0.13" \
+            --notes "Talk composer plus dan balasan rapi, kontak ikon, dropdown model dari API key, zoom PDF dengan persen, audit tema semua app."
+          gh release view qt-v1.0.13 --repo bywanOS/Bywan --json tagName,name,url,assets
