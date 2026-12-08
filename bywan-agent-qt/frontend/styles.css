@@ -971,6 +971,8 @@ body.float-window { overflow: hidden; background: transparent; }
 
 /* --- Pop-out notifikasi / unduhan -------------------------------------- */
 body.popout-window { overflow: hidden; background: var(--bg); }
+/* Pop-out selalu opaque: panel kaca tembus di atas halaman agent = glitch. */
+body.popout-window .popout { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
 .popout {
   width: 100%; height: 100%;
   display: flex; align-items: center; gap: 12px;

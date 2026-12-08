@@ -40,6 +40,10 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QBitmap>
+#include <QCursor>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -63,7 +67,7 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 
-static const char *VERSION = "1.0.5";
+static const char *VERSION = "1.0.8";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -287,7 +291,7 @@ private:
     int downloadSeq_ = 0;
     QString lastNotifyId_;
     QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
-    QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr;
+    QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr, *autoHideTimer_ = nullptr;
     QJsonObject updateManifest_;
     QNetworkAccessManager net_;
 
@@ -521,12 +525,40 @@ private:
         popoutTimer_ = new QTimer(this);
         popoutTimer_->setSingleShot(true);
         connect(popoutTimer_, &QTimer::timeout, popoutView_, &QWidget::hide);
+        autoHideTimer_ = new QTimer(this); autoHideTimer_->setSingleShot(true);
+        connect(autoHideTimer_, &QTimer::timeout, this, [this]{ if(!cursorInShell()) closeOverlay(); });
+        qApp->installEventFilter(this);
         layoutShell();
     }
     QPoint buttonPos() {
         QJsonArray pos = state_["button_pos"].toArray();
         if (pos.size() == 2) return {pos[0].toInt(), pos[1].toInt()};
         return {16, 16};
+    }
+    int panelRadius() { static const int r[]={0,24,28,28,28}; return r[qBound(0,state_["theme_style"].toInt(),4)]; }
+    void applyPanelMask(QWidget *v) {
+        int r=panelRadius();
+        if (r<=0 || v->width()<=0) { v->clearMask(); return; }
+        QBitmap bm(v->size()); bm.fill(Qt::color0);
+        QPainter pt(&bm); pt.setBrush(Qt::color1); pt.setPen(Qt::NoPen);
+        pt.drawRoundedRect(bm.rect(), r, r); pt.end();
+        v->setMask(bm);
+    }
+    bool cursorInShell() {
+        QPoint c=mapFromGlobal(QCursor::pos());
+        return buttonView_->geometry().contains(c)
+            || (overlayView_->isVisible() && overlayView_->geometry().contains(c))
+            || (popoutView_->isVisible() && popoutView_->geometry().contains(c));
+    }
+    bool eventFilter(QObject *o, QEvent *e) override {
+        if (e->type()==QEvent::MouseButtonPress && (!overlayKind_.isEmpty() || popoutView_->isVisible())) {
+            if (!cursorInShell()) { closeOverlay(); popoutView_->hide(); popoutTimer_->stop(); }
+        }
+        if (e->type()==QEvent::MouseMove && !overlayKind_.isEmpty()) {
+            if (cursorInShell()) autoHideTimer_->stop();
+            else if (!autoHideTimer_->isActive()) autoHideTimer_->start(700);
+        }
+        return QMainWindow::eventFilter(o,e);
     }
     void layoutShell() {
         if (!buttonView_) return;
@@ -538,13 +570,14 @@ private:
         int ow = qMin(420, width() - 16), oh = qMin(640, height() - 16);
         overlayView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - ow - 8)),
                                   qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
-        overlayView_->raise();
-        popoutView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - 340)),
-                                 qBound(8, bp.y() + 60, qMax(8, height() - 120)), 332, 104);
-        popoutView_->raise();
+        overlayView_->raise(); applyPanelMask(overlayView_);
+        popoutView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - 348)),
+                                 qBound(8, bp.y() + 60, qMax(8, height() - 100)), 340, 92);
+        popoutView_->raise(); applyPanelMask(popoutView_);
     }
     void toggleOverlay(const QString &kind) {
         if (overlayKind_ == kind) { closeOverlay(); return; }
+        popoutView_->hide(); popoutTimer_->stop();
         overlayKind_ = kind;
         layoutShell();
         overlayView_->show();
@@ -559,6 +592,7 @@ private:
         pushState();
     }
     void showPopout(const Account &a, const QString &text, const QJsonValue &download) {
+        if (!overlayKind_.isEmpty()) return; // jangan tumpuk panel terbuka
         QJsonObject payload{{"accountId", a.id}, {"name", a.name}, {"text", text},
                             {"service", a.service}};
         QJsonObject avatars = state_["account_avatars"].toObject();
@@ -765,7 +799,7 @@ private:
         if (cmd == "dismiss_popout") { QString did=args["downloadId"].toString(); if(!did.isEmpty()) dismissedDownloads_.insert(did); popoutView_->hide(); ok(); return; }
         if (cmd == "close_agent") { closeView(args["id"].toString()); ok(); return; }
         if (cmd == "set_theme" || cmd == "set_theme_style") {
-            state_[cmd == "set_theme" ? "theme" : "theme_style"] = args["index"].toInt();
+            state_[cmd == "set_theme" ? "theme" : "theme_style"] = args["index"].toInt(); layoutShell();
             saveState(); pushState(); reloadTalkTheme(); ok(); return;
         }
         if (cmd == "set_talk_config") {

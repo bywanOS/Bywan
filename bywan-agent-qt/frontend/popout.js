@@ -13,7 +13,21 @@ let currentDownload = null;
 window.bywanAgent.onState((state) => window.applyBywanTheme(state));
 window.bywanAgent.getState().then((state) => window.applyBywanTheme(state));
 
-window.bywanAgent.onPopout((payload) => {
+window.bywanAgent.onPopout((raw) => {
+  // Normalisasi: Qt kirim {accountId,name,text,download:{...}},
+  // Tauri kirim {id,agentName,title,body,downloadId,...}.
+  const dl = raw.download || null;
+  const payload = {
+    id: raw.id || raw.accountId,
+    agentName: raw.agentName || raw.name || 'Bywan Agent',
+    title: raw.title || raw.text || 'Ada pesan baru',
+    body: raw.body || (dl ? dl.filename : ''),
+    avatar: raw.avatar,
+    downloadId: raw.downloadId || (dl && dl.id),
+    downloadState: raw.downloadState || (dl && (dl.state === 'done' ? 'completed' : dl.state)),
+    percent: typeof raw.percent === 'number' ? raw.percent
+      : (dl && dl.total > 0 ? dl.received / dl.total * 100 : undefined),
+  };
   currentId = payload.id;
   currentDownload = payload.downloadId
     ? { id: payload.downloadId, state: payload.downloadState } : null;

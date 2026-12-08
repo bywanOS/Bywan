@@ -1163,6 +1163,10 @@ $("copyTokenBtn").onclick = async () => {
     try { copied = document.execCommand("copy"); } catch (e) {}
     ta.remove();
   }
+  if (!copied && window.BywanClipboard?.copyText) {
+    // Fallback native Android: bridge menulis ke clipboard sistem.
+    try { copied = !!window.BywanClipboard.copyText(text); } catch (e) {}
+  }
   if (!copied && location.protocol === "bywan:") {
     // Fallback native Qt: proses C++ yang menulis ke clipboard sistem.
     console.log("__BYWAN_CMD__" + JSON.stringify({ id: 0, cmd: "copy_text", args: { text } }));
