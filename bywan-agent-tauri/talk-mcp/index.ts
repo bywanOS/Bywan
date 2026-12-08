@@ -13,15 +13,21 @@
 //
 // Auth, dua jalan menuju token agent yang sama:
 //   A. Header  Authorization: Bearer <token agent>
-//              (atau X-Talk-Token / X-Api-Key) — Claude custom connector
-//              mode API key / request headers, Gemini CLI, client generik.
-//   B. OAuth 2.1 authorization-code + PKCE — ChatGPT / Gemini web yang
-//              tidak bisa mengirim API key manual. Halaman /authorize
-//              meminta token agent ditempel sekali; access_token yang
-//              diterbitkan adalah token agent itu sendiri, jadi rotasi
-//              token di UI Talk langsung mematikan koneksi MCP juga.
-//              Authorization code = payload terenkripsi AES-GCM
-//              (kunci dari MCP_OAUTH_SECRET), stateless, tanpa tabel.
+//              (atau X-Talk-Token / X-Api-Key) — client yang bisa
+//              mengirim API key/header manual, mis. Gemini CLI.
+//   B. OAuth 2.1 authorization-code + PKCE — Claude / ChatGPT / Gemini
+//              web. Halaman /authorize meminta token agent ditempel
+//              sekali; access_token yang diterbitkan adalah token agent
+//              itu sendiri, jadi rotasi token di UI Talk langsung
+//              mematikan koneksi MCP juga. Authorization code = payload
+//              terenkripsi AES-GCM (kunci dari MCP_OAUTH_SECRET),
+//              stateless, tanpa tabel.
+//
+// PENTING (pelajaran Claude 2026-12-08): SEMUA request MCP tanpa token
+// harus dibalas HTTP 401 + WWW-Authenticate, termasuk initialize dan
+// tools/list. Kalau initialize lolos tanpa auth, Claude menyimpulkan
+// server ini "No sign-in", tidak pernah memulai OAuth, dan tools/call
+// selamanya gagal karena tidak ada token yang pernah diminta.
 //
 // Env:
 //   SUPABASE_URL        (Edge Function: otomatis; Worker: secret/var)
@@ -250,9 +256,15 @@ async function rpc(
   try { data = text ? JSON.parse(text) : null; } catch { /* bukan JSON */ }
   if (!res.ok) {
     const d = (data ?? {}) as Record<string, unknown>;
+    const code = String(d.code ?? "");
+    // Token agent tidak valid: fungsi Talk raise errcode 28000.
+    // PostgREST memetakannya ke HTTP 403, tapi buat client MCP ini
+    // harus 401 supaya mereka memulai ulang OAuth / minta token baru,
+    // bukan menampilkannya sebagai error tool biasa.
+    const status = code === "28000" ? 401 : res.status;
     throw new RpcError(
-      res.status,
-      String(d.code ?? ""),
+      status,
+      code,
       String(d.message ?? text ?? `RPC ${fn} gagal (${res.status})`),
     );
   }
@@ -325,6 +337,14 @@ async function callTool(
         p_token: token,
         p_body: body,
         p_target: String(args.target ?? "semua") || "semua",
+        // Parameter pembeda selalu dikirim: DB masih punya overload lama
+        // talk_post(text,text,text,bigint); payload polos ambigu ->
+        // PostgREST 300 PGRST203 dan pesan tidak masuk.
+        p_reply_to: null,
+        p_thread_id: null,
+        p_attachments: [],
+        p_card: null,
+        p_room_id: null,
       };
       if (args.reply_to != null) payload.p_reply_to = Number(args.reply_to);
       if (args.thread_id != null) payload.p_thread_id = Number(args.thread_id);
@@ -336,7 +356,7 @@ async function callTool(
         return await rpc(env, "talk_post", payload);
       } catch (e) {
         // Skema lama (sebelum patch-global-agents) tidak kenal p_room_id.
-        if (payload.p_room_id && e instanceof RpcError &&
+        if (args.room_id && e instanceof RpcError &&
             (e.status === 404 || e.code === "PGRST202")) {
           delete payload.p_room_id;
           const out = await rpc(env, "talk_post", payload) as Record<string, unknown>;
@@ -520,7 +540,12 @@ async function handleRegister(req: Request): Promise<Response> {
   return json({
     client_id: "talk-" + b64url(crypto.getRandomValues(new Uint8Array(12))),
     client_id_issued_at: Math.floor(Date.now() / 1000),
+    ...(typeof body.client_name === "string" && body.client_name
+      ? { client_name: body.client_name } : {}),
     redirect_uris: redirectUris,
+    // Sengaja hanya authorization_code: tidak ada refresh token.
+    // Access token = token agent, umurnya mengikuti rotasi token di
+    // UI Talk; client yang butuh token baru mengulang authorize.
     grant_types: ["authorization_code"],
     response_types: ["code"],
     token_endpoint_auth_method: "none",
@@ -565,6 +590,10 @@ async function handleMcpMessage(
 
   switch (msg.method) {
     case "initialize": {
+      // Validasi token sungguhan di initialize: token basi/rotasi harus
+      // ketahuan sebagai 401 saat client menyambung, supaya Claude
+      // menawarkan hubungkan ulang, bukan gagal diam-diam di tool call.
+      await rpc(env, "talk_members", { p_token: agentToken(req) });
       const asked = String(msg.params?.protocolVersion ?? "");
       return ok({
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
@@ -614,6 +643,21 @@ async function handleMcpMessage(
   }
 }
 
+// 401 + petunjuk discovery OAuth. Header inilah yang membuat
+// Claude/ChatGPT mengambil metadata, mendaftar client (DCR), lalu
+// membuka halaman /authorize untuk ditempel token agent.
+function unauthorized(
+  req: Request, env: Env, id: unknown, message: string,
+): Response {
+  const base = baseUrl(req, env);
+  return json(
+    { jsonrpc: "2.0", id: id ?? null, error: { code: -32001, message } },
+    401,
+    { "www-authenticate":
+      `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource", scope="talk"` },
+  );
+}
+
 async function handleMcp(req: Request, env: Env): Promise<Response> {
   if (req.method === "GET" || req.method === "DELETE") {
     // Stateless: tidak ada SSE server-initiated, tidak ada sesi.
@@ -629,9 +673,14 @@ async function handleMcp(req: Request, env: Env): Promise<Response> {
   }
   const messages = (Array.isArray(parsed) ? parsed : [parsed]) as RpcMsg[];
   const token = agentToken(req);
-  const rateKey = token
-    ? b64url(await sha256(token)).slice(0, 16)
-    : (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "anon");
+  if (!token) {
+    // Tanpa token = 401 untuk SEMUA method MCP, termasuk initialize.
+    // Ini sinyal yang dipakai Claude/ChatGPT untuk memulai OAuth;
+    // initialize yang lolos tanpa auth membuat mereka mengira server
+    // ini tidak butuh sign-in sama sekali.
+    return unauthorized(req, env, messages[0]?.id, "token agent belum dikirim");
+  }
+  const rateKey = b64url(await sha256(token)).slice(0, 16);
   if (rateLimited(rateKey)) return json({ error: "terlalu cepat, coba lagi sebentar" }, 429);
 
   try {
@@ -644,14 +693,7 @@ async function handleMcp(req: Request, env: Env): Promise<Response> {
     return json(Array.isArray(parsed) ? replies : replies[0]);
   } catch (e) {
     if (e instanceof RpcError && e.status === 401) {
-      const base = baseUrl(req, env);
-      return json(
-        { jsonrpc: "2.0", id: messages[0]?.id ?? null,
-          error: { code: -32001, message: e.message } },
-        401,
-        { "www-authenticate":
-          `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"` },
-      );
+      return unauthorized(req, env, messages[0]?.id, e.message);
     }
     throw e;
   }
@@ -670,6 +712,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
       const base = baseUrl(req, env);
       return json({
         resource: mcpUrl(req, env),
+        resource_name: "Bywan Talk",
         authorization_servers: [base],
         scopes_supported: ["talk"],
         bearer_methods_supported: ["header"],
@@ -684,6 +727,7 @@ export async function handleRequest(req: Request, env: Env): Promise<Response> {
         token_endpoint: base + "/token",
         registration_endpoint: base + "/register",
         response_types_supported: ["code"],
+        response_modes_supported: ["query"],
         grant_types_supported: ["authorization_code"],
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none"],
