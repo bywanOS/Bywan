@@ -1,0 +1,77 @@
+name: Temp publish qt-v1.0.5
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Build workflow run ID
+        required: true
+        default: '47987138817'
+      build_run_number:
+        description: Build workflow run number
+        required: true
+        default: '15'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN_ID: ${{ inputs.build_run_id }}
+      BUILD_RUN_NUMBER: ${{ inputs.build_run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish qt-v1.0.5 final release asset and update manifest
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/artifact
+          mkdir -p /tmp/artifact
+          gh run download "$BUILD_RUN_ID" -n bywan-agent-qt-windows -D /tmp/artifact
+          find /tmp/artifact -type f -print
+          INSTALLER=$(find /tmp/artifact -name 'BywanAgent-Setup-1.0.5.exe' -print -quit)
+          test -n "$INSTALLER"
+          test -f "$INSTALLER"
+          SHA=$(sha256sum "$INSTALLER" | awk '{print $1}')
+          SIZE=$(stat -c%s "$INSTALLER")
+          echo "Installer: $INSTALLER"
+          echo "SHA256: $SHA"
+          echo "Size: $SIZE"
+          cat > /tmp/release-notes.md <<EOF
+          Bywan Agent Qt v1.0.5
+
+          - Windows installer built by GitHub Actions run #$BUILD_RUN_NUMBER.
+          - SHA256: $SHA
+          EOF
+          if gh release view qt-v1.0.5 >/dev/null 2>&1; then
+            gh release upload qt-v1.0.5 "$INSTALLER" --clobber
+            gh release edit qt-v1.0.5 --title "Bywan Agent Qt v1.0.5" --notes-file /tmp/release-notes.md --latest
+          else
+            gh release create qt-v1.0.5 "$INSTALLER" --title "Bywan Agent Qt v1.0.5" --notes-file /tmp/release-notes.md --target main
+          fi
+          URL="https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.5/BywanAgent-Setup-1.0.5.exe"
+          export SHA URL
+          python3 - <<'PY'
+          import json, os
+          manifest = {
+              "version": "1.0.5",
+              "url": os.environ["URL"],
+              "sha256": os.environ["SHA"],
+              "notes": "Bywan Agent Qt v1.0.5",
+          }
+          for path in ["bywan-agent/qt-update.json", "bywan-agent-qt/manifest/qt-update.json"]:
+              with open(path, "w") as f:
+                  json.dump(manifest, f, indent=2)
+                  f.write("\n")
+              print(path, manifest)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bywan-agent/qt-update.json bywan-agent-qt/manifest/qt-update.json
+          git diff --cached
+          git commit -m "chore(qt): update qt-update.json to 1.0.5" || echo "Manifest already up to date"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh release view qt-v1.0.5
