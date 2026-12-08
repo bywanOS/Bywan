@@ -63,7 +63,7 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 
-static const char *VERSION = "1.0.2";
+static const char *VERSION = "1.0.3";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -490,24 +490,32 @@ private:
     }
 
     // ----- shell lokal: tombol melayang, overlay, pop-out -----
-    QWebEngineView *makeShellView(const QString &page) {
+    QWebEngineView *makeShellView(const QString &page, bool opaque = false) {
         auto *profile = new QWebEngineProfile("bywan-shell-" + page, this);
         profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
         auto *view = new QWebEngineView(this);
         auto *p = new AgentPage(profile, view);
         enableClipboard(p);
-        p->setBackgroundColor(Qt::transparent);
+        // Overlay/pop-out opaque: view WebEngine transparan di atas view
+        // WebEngine lain (Talk) bocor/flicker saat compositing di Windows.
+        // Hanya tombol melayang kecil yang tetap transparan.
+        p->setBackgroundColor(opaque ? QColor(0x11, 0x11, 0x16) : Qt::transparent);
         view->setPage(p);
-        view->setAttribute(Qt::WA_TranslucentBackground);
-        view->setStyleSheet("background: transparent;");
+        if (!opaque) {
+            view->setAttribute(Qt::WA_TranslucentBackground);
+            view->setStyleSheet("background: transparent;");
+        } else {
+            view->setAttribute(Qt::WA_OpaquePaintEvent, true);
+            view->setStyleSheet("background: #111116;");
+        }
         p->onConsole = [this, view](const QString &msg) { onShellConsole(view, msg); };
         view->load(QUrl("bywan://app/" + page + ".html"));
         return view;
     }
     void makeShellViews() {
         buttonView_ = makeShellView("button");
-        overlayView_ = makeShellView("overlay");
-        popoutView_ = makeShellView("popout");
+        overlayView_ = makeShellView("overlay", true);
+        popoutView_ = makeShellView("popout", true);
         overlayView_->hide();
         popoutView_->hide();
         popoutTimer_ = new QTimer(this);
@@ -538,8 +546,10 @@ private:
     void toggleOverlay(const QString &kind) {
         if (overlayKind_ == kind) { closeOverlay(); return; }
         overlayKind_ = kind;
-        overlayView_->show();
         layoutShell();
+        overlayView_->show();
+        overlayView_->raise();
+        overlayView_->update();
         emitTo(overlayView_, "overlay-kind", kind);
         pushState();
     }
@@ -557,8 +567,10 @@ private:
         else if (autoAvatars.contains(a.id))
             payload["avatar"] = autoAvatars[a.id].toObject()["data_url"];
         if (!download.isNull()) payload["download"] = download;
-        popoutView_->show();
         layoutShell();
+        popoutView_->show();
+        popoutView_->raise();
+        popoutView_->update();
         emitTo(popoutView_, "popout", payload);
         popoutTimer_->start(download.isNull() ? 4000 : (download.toObject()["state"].toString()=="progress" ? 20000 : 8000));
     }
