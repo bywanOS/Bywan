@@ -133,7 +133,7 @@
     "Nama itu sudah dipakai anggota lain di ruang ini.":"That name is already used by another member in this room.",
     "Sesi login tidak terpasang dalam 10 detik. Coba login lagi.":"Login session did not settle within 10 seconds. Try again.",
     "Sesi tersimpan tidak terbaca dalam 10 detik.":"Saved session was not readable within 10 seconds.",
-    "Token baru":"New token","Semua":"Everyone","Bahasa":"Language"
+    "Token baru":"New token","Semua":"Everyone","Bahasa":"Language","Nonaktifkan":"Deactivate","Aktifkan lagi":"Reactivate","Hapus":"Delete","Edit foto":"Edit photo","Token baru — putar token agent ini, token lama langsung mati":"New token — rotate this agent token, the old token dies immediately"
   };
   var PREFIX = [
     ["Gagal kirim: ","Send failed: "],["Gagal buat agent: ","Create agent failed: "],
@@ -213,12 +213,12 @@
       wrap.className = "lang-toggle";
       wrap.setAttribute("role", "group");
       wrap.setAttribute("aria-label", "Bahasa / Language");
-      wrap.style.cssText = "display:inline-flex;border:1px solid var(--muted);overflow:hidden";
+      wrap.style.cssText = "display:inline-flex;border:1px solid var(--line);overflow:hidden";
       ["id","en"].forEach(function (code) {
         var b = document.createElement("button");
         b.type = "button"; b.className = "lang-btn"; b.dataset.lang = code;
         b.textContent = code.toUpperCase();
-        b.style.cssText = "border:0;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer";
+        b.style.cssText = "border:0;padding:0 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer";
         b.addEventListener("click", function () { setLang(code); });
         wrap.append(b);
       });

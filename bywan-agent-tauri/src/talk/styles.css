@@ -7,14 +7,17 @@
    radius 0, tidak rounded (koreksi Mr Wan 2026-12-07 22:36 WIB:
    "theme Bywan nggk rounded"); gradien tipis tetap. Gaya lain
    (Rounded/Glass/Android/Nebula) radiusnya masing-masing.
-   Ikon satu ukuran optik: glyph 22px di tombol 44px, diagonal
+   TANPA backdrop-filter/background-attachment:fixed: di Qt
+   WebEngine Windows blur di atas view lain memicu glitch
+   checkerboard GPU raster (video Mr Wan 2026-12-08); panel
+   dibuat cukup opaque sebagai gantinya. Ikon satu ukuran optik: glyph 22px di tombol 44px, diagonal
    (pensil/kirim) 22-26px supaya bobot visualnya sama. */
 :root{
   --bg:#000000; --accent:#e61b1b; --text:#ffffff; --muted:#a8a8a8;
   --surface:#141414; --on-accent:#ffffff;
   --line:color-mix(in srgb,var(--text) 18%,transparent);
-  --panel:color-mix(in srgb,var(--surface) 90%,transparent);
-  --panel-2:color-mix(in srgb,var(--surface) 52%,transparent);
+  --panel:color-mix(in srgb,var(--surface) 96%,var(--bg));
+  --panel-2:color-mix(in srgb,var(--surface) 88%,var(--bg));
   --grad-body:
     radial-gradient(900px 520px at 92% -12%,
       color-mix(in srgb,var(--accent) 23%,transparent),transparent 62%),
@@ -26,7 +29,7 @@
       color-mix(in srgb,var(--bg) 96%,var(--surface)) 100%);
   --grad-panel:linear-gradient(165deg,
     color-mix(in srgb,var(--surface) 96%,var(--accent)),
-    color-mix(in srgb,var(--surface) 88%,transparent));
+    color-mix(in srgb,var(--surface) 92%,var(--bg)));
   --grad-accent:linear-gradient(135deg,
     color-mix(in srgb,var(--accent) 88%,#ffffff),
     var(--accent) 55%,
@@ -41,21 +44,21 @@ html[data-style="rounded"]{--radius:20px;--radius-s:14px;--radius-btn:12px;--rad
   --font:"Nunito","Plus Jakarta Sans",system-ui,sans-serif}
 html[data-style="glass"]{--radius:24px;--radius-s:16px;--radius-btn:14px;--radius-chip:999px;
   --font:-apple-system,"SF Pro Display","Segoe UI",system-ui,sans-serif;
-  --panel:color-mix(in srgb,var(--surface) 68%,transparent)}
+  --panel:color-mix(in srgb,var(--surface) 90%,var(--bg))}
 html[data-style="android"]{--radius:24px;--radius-s:16px;--radius-btn:999px;--radius-chip:999px;
   --font:"Roboto","Plus Jakarta Sans",system-ui,sans-serif}
 html[data-style="nebula"]{--radius:20px;--radius-s:14px;--radius-btn:999px;--radius-chip:999px;
-  --panel:rgba(24,12,46,.78)}
+  --panel:rgba(24,12,46,.96)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--grad-body);background-attachment:fixed;
+body{margin:0;background:var(--grad-body);
   color:var(--text);font-family:var(--font);
   min-height:100dvh;display:flex;flex-direction:column;font-size:15px}
 html[data-style="nebula"] body{background:
   radial-gradient(1000px 640px at 88% -10%,rgba(13,148,136,.45),transparent 60%),
   radial-gradient(860px 720px at -10% 0%,rgba(124,58,237,.55),transparent 55%),
-  linear-gradient(135deg,#2e1065,#150a2e 48%,#042f2e);background-attachment:fixed}
+  linear-gradient(135deg,#2e1065,#150a2e 48%,#042f2e);}
 button,input,select,textarea{font:inherit;color:var(--text)}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.55}
@@ -96,12 +99,10 @@ button.small{padding:7px 13px;min-height:38px;font-size:14px}
 /* topbar */
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;
   min-height:60px;padding:8px 16px;position:sticky;top:0;z-index:20;
-  background:color-mix(in srgb,var(--bg) 76%,transparent);
-  backdrop-filter:blur(16px) saturate(1.25);
-  -webkit-backdrop-filter:blur(16px) saturate(1.25);
+  background:color-mix(in srgb,var(--bg) 94%,var(--surface));
   border-bottom:1px solid var(--line)}
-html[data-style="nebula"] .topbar{background:rgba(18,8,31,.72)}
-html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(14px)}
+html[data-style="nebula"] .topbar{background:rgba(18,8,31,.96)}
+html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(--surface))}
 .brand{display:flex;gap:12px;align-items:center;min-width:0}
 /* Ikon Talk = ikon app Bywan Agent (B resmi), bukan huruf B ketik. */
 .brand-mark{width:40px;height:40px;border-radius:var(--radius-s);box-shadow:var(--shadow-s);
@@ -128,7 +129,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 78%,tran
   border:1px solid var(--line);color:var(--muted)}
 .steps li.active .step-num{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .steps li.done .step-num{color:var(--ok);border-color:var(--ok)}
-.setup-card{background:var(--grad-panel);backdrop-filter:blur(14px);box-shadow:var(--shadow);border:1px solid var(--line);
+.setup-card{background:var(--grad-panel);box-shadow:var(--shadow);border:1px solid var(--line);
   border-radius:var(--radius);padding:24px}
 .setup-card h2{display:flex;gap:10px;align-items:center;margin:0 0 4px;font-size:16px}
 .setup-card h2 .step-num{width:24px;height:24px;font-size:12px}
@@ -142,7 +143,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 78%,tran
 /* layout ruang */
 .layout{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr) 288px;min-height:0}
 .rail{padding:16px 12px;display:flex;flex-direction:column;gap:8px;
-  border-right:1px solid var(--line);background:var(--panel-2);backdrop-filter:blur(12px);overflow-y:auto}
+  border-right:1px solid var(--line);background:var(--panel-2);overflow-y:auto}
 .rail-head{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
 .rail-label,.monitor-head h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .rail-head .icon-btn{width:44px;height:44px}
@@ -219,7 +220,6 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 78%,tran
 
 /* composer */
 .composer{margin:0 20px 16px;background:var(--grad-panel);
-  backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);
   border:1px solid var(--line);box-shadow:var(--shadow);
   border-radius:var(--radius);padding:12px 14px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -253,7 +253,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 78%,tran
 .chat.dragging{outline:2px dashed var(--accent);outline-offset:-8px}
 
 /* monitor + thread */
-.monitor{border-left:1px solid var(--line);background:var(--panel-2);backdrop-filter:blur(12px);padding:16px 14px;overflow-y:auto}
+.monitor{border-left:1px solid var(--line);background:var(--panel-2);padding:16px 14px;overflow-y:auto}
 .monitor-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;min-height:38px}
 .monitor-close{display:none;width:38px;height:38px}
 .members{display:grid;gap:8px}
@@ -280,8 +280,17 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 78%,tran
 .member-actions button{background:none;border:1px solid var(--line);color:var(--muted);
   border-radius:var(--radius-chip);min-height:32px;padding:3px 11px;font-size:12px}
 .member-actions button:hover{color:var(--text)}
+/* Aksi member ikon saja: persegi konsisten, sejajar. */
+.action-icon-btn{width:32px;height:32px;min-height:32px;padding:0;flex:0 0 auto;
+  display:inline-grid;place-items:center;background:none;
+  border:1px solid var(--line);color:var(--muted);border-radius:var(--radius-chip)}
+.action-icon-btn:hover{color:var(--text)}
+.action-icon-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.action-icon-btn:disabled{opacity:.45;cursor:not-allowed}
+.action-icon-btn.danger:hover{color:var(--danger,#e61b1b)}
 .thread-panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:40;
-  background:var(--grad-panel);backdrop-filter:blur(18px);border-left:1px solid var(--line);box-shadow:var(--shadow);
+  background:var(--grad-panel);border-left:1px solid var(--line);box-shadow:var(--shadow);
   display:flex;flex-direction:column;padding:16px;gap:12px}
 .thread-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
 .thread-root{border-bottom:1px solid var(--line);padding-bottom:12px}
@@ -291,7 +300,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 78%,tran
 
 /* dialog */
 .sheet{border:1px solid var(--line);border-radius:var(--radius);color:var(--text);
-  background:var(--grad-panel);backdrop-filter:blur(18px);box-shadow:var(--shadow);
+  background:var(--grad-panel);box-shadow:var(--shadow);
   width:min(480px,calc(100vw - 32px));padding:22px}
 .sheet::backdrop{background:rgba(0,0,0,.62)}
 .sheet-close-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -388,7 +397,7 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400}
 .target-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
 .target-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:30;
   min-width:min(300px,86vw);max-height:52dvh;overflow-y:auto;padding:6px;
-  background:var(--grad-panel);backdrop-filter:blur(18px);
+  background:var(--grad-panel);
   border:1px solid var(--line);border-radius:var(--radius-s);box-shadow:var(--shadow)}
 .target-group{font-size:11px;letter-spacing:.12em;text-transform:uppercase;
   color:var(--muted);font-weight:800;padding:10px 12px 4px}
@@ -400,7 +409,7 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400}
 .target-item .check{margin-left:auto;font-weight:800}
 /* popup seleksi teks: Balas / Komentar di atas seleksi */
 .sel-popup{position:fixed;z-index:60;display:flex;gap:2px;padding:4px;
-  background:var(--grad-panel);backdrop-filter:blur(18px);
+  background:var(--grad-panel);
   border:1px solid var(--line);border-radius:var(--radius-s);box-shadow:var(--shadow)}
 .sel-popup button{display:inline-flex;align-items:center;gap:7px;min-height:40px;
   padding:8px 14px;border:0;border-radius:var(--radius-btn);
@@ -409,3 +418,73 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400}
 .sel-popup svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
   stroke-linecap:round;stroke-linejoin:round}
 ::selection{background:color-mix(in srgb,var(--accent) 55%,transparent)}
+
+/* --- UI ramping 2026-12-08: composer/header/member tidak numpuk ---
+   Scrollbar global thin sama seperti shell Bywan Agent (6px),
+   bukan scrollbar bawaan Windows yang jadul berpanah. */
+*{scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--text) 35%,transparent) transparent}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 35%,transparent);
+  border-radius:var(--radius-chip)}
+::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+::-webkit-scrollbar-corner{background:transparent}
+.room-list{scrollbar-width:none}
+.room-list::-webkit-scrollbar{display:none}
+
+/* header: satu garis ramping, tinggi kontrol sama 36px */
+.topbar{min-height:52px;padding:6px 16px}
+.top-actions{gap:6px}
+.lang-toggle{height:36px;border-radius:var(--radius-btn)}
+.lang-btn{height:100%;display:inline-flex;align-items:center}
+.own-status{gap:7px}
+.own-dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:0 0 auto}
+.own-status select{min-height:36px;height:36px;padding:4px 8px;font-size:13px}
+#logoutBtn{min-height:36px;height:36px;padding:4px 12px;font-size:13px}
+
+/* composer: baris atas kecil (tujuan + jenis), baris input ramping */
+.composer{padding:10px 12px}
+.composer-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.target-btn{min-height:34px;padding:5px 11px;font-size:12.5px}
+.target-btn svg{width:15px;height:15px}
+.kind-toggle{margin-left:auto;padding:2px}
+.kind-btn{min-height:30px;padding:4px 11px;font-size:12.5px}
+.composer-row{margin-top:8px;gap:6px;align-items:flex-end}
+.composer-row .icon-btn{width:42px;height:42px}
+.composer-row textarea{min-height:42px;padding:10px 12px}
+.send-btn{width:42px;height:42px}
+.reply-bar{margin-top:6px}
+.card-panel{margin-top:8px}
+
+/* member monitor: baris kompak, peran maks 2 baris */
+.monitor{padding:12px 12px}
+.monitor-head{min-height:34px;margin-bottom:4px}
+#manageOpenBtn{min-height:34px;padding:4px 12px;font-size:13px}
+.members{gap:6px}
+.division-label{font-size:11px;margin:10px 2px 0}
+.member{gap:9px;padding:9px 10px}
+.avatar{width:34px;height:34px;font-size:14px}
+.member-head{display:flex;align-items:baseline;gap:8px;min-width:0}
+.member-head b{flex:0 0 auto;max-width:100%}
+.member-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.member-main small.member-role,.manage-main small.member-role{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.status-pill{flex:0 1 auto;min-width:0;border:0;padding:0;margin:0;font-size:11.5px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.members>*{min-width:0}
+.member{flex-wrap:nowrap;align-items:center;min-width:0;overflow:hidden}
+.member-main{overflow:hidden}
+.member-head b{flex:0 0 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.member-actions{gap:5px;flex-wrap:nowrap;flex:0 0 auto;flex-direction:column;margin-left:auto}
+.member-actions .action-icon-btn{width:28px;height:28px;min-height:28px;padding:0}
+.manage-row{flex-wrap:nowrap;align-items:center}
+.manage-actions{gap:5px;flex:0 0 auto;flex-direction:column;margin-left:auto}
+.manage-actions button{min-height:30px;padding:3px 10px;font-size:12px}
+
+@media (max-width:720px){
+  .composer-row{flex-wrap:nowrap}
+  .composer-row textarea{order:0;flex:1 1 auto;min-width:0}
+  .send-btn{margin-left:0}
+  .kind-toggle{margin-left:auto}
+  .topbar{padding:6px 12px}
+}

@@ -79,7 +79,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.7";
+static const char *VERSION = "1.0.8";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 

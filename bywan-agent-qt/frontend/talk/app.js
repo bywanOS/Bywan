@@ -239,6 +239,25 @@ function el(tag, cls, text) {
   if (text != null) n.textContent = text;
   return n;
 }
+// Aksi member ikon saja (permintaan Mr Wan 2026-12-08): path dari set
+// ikon garis 24 yang sama dengan shell/ Talk (pensil + power dari
+// icons.js shell, kunci Lucide key-round, sampah dari icons.js shell).
+// Label lengkap tetap di title + aria-label (diterjemahkan theme-boot).
+const ACTION_ICONS = {
+  pencil: '<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/>',
+  key: '<path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+  power: '<path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+};
+function iconBtn(icon, label, cls) {
+  const b = el("button", "action-icon-btn" + (cls ? " " + cls : ""));
+  b.type = "button";
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + ACTION_ICONS[icon] + "</svg>";
+  return b;
+}
 function relTime(iso) {
   if (!iso) return "belum pernah terlihat";
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -667,35 +686,37 @@ function renderMembers() {
     const avatar = avatarFor(m.name, "avatar", m.avatar_url);
     avatar.append(el("span", "dot " + presence));
     const main = el("div", "member-main");
-    main.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
-    main.append(el("small", null, "terakhir " + relTime(m.last_seen_at)));
-    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
-    if (m.status_note) main.append(el("small", null, "“" + m.status_note + "”"));
+    const head = el("div", "member-head");
+    head.append(el("b", null, m.name + (m.kind === "human" ? " · kamu" : "")));
     if (m.invite_status === "invited") {
-      main.append(el("span", "status-pill waiting", "diundang · menunggu diterima"));
+      head.append(el("span", "status-pill waiting", "diundang · menunggu diterima"));
     } else {
-      main.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
+      head.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
     }
+    main.append(head);
+    const meta = el("small", "member-meta",
+      "terakhir " + relTime(m.last_seen_at)
+      + (m.status_note ? " · “" + m.status_note + "”" : ""));
+    meta.title = meta.textContent;
+    main.append(meta);
+    if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
     row.append(avatar, main);
     if (m.kind === "agent") {
       const actions = el("div", "member-actions");
-      const edit = el("button", null, "Edit");
-      edit.type = "button";
+      const edit = iconBtn("pencil", "Edit");
       edit.onclick = () => openEditAgent(m);
       actions.append(edit);
-      const rotate = el("button", null, "Token baru");
-      rotate.type = "button";
-      rotate.title = "Putar token agent ini, token lama langsung mati";
+      const rotate = iconBtn("key",
+        "Token baru — putar token agent ini, token lama langsung mati");
       rotate.onclick = () => rotateToken(m);
-      if (PREVIEW) { rotate.hidden = true; }
-      const off = el("button", null, "Nonaktifkan");
-      off.type = "button";
+      if (PREVIEW) { rotate.disabled = true; }
+      const off = iconBtn("power", "Nonaktifkan");
       off.onclick = async () => {
         const { error } = await supabase.from("members")
           .update({ is_active: false }).eq("id", m.id);
         if (error) roomMsg(error.message); else loadMembers();
       };
-      if (PREVIEW) off.hidden = true;
+      if (PREVIEW) off.disabled = true;
       actions.append(rotate, off);
       row.append(actions);
     }
@@ -824,19 +845,19 @@ function renderManageList() {
       // dialog edit untuk human hanya menampilkan bagian foto
       // (nama/divisi/peran human tidak diubah lewat talk_update_agent).
       const actions = el("div", "manage-actions");
-      const edit = el("button", null, "Edit foto");
-      edit.type = "button"; edit.onclick = () => openEditAgent(m);
+      const edit = iconBtn("pencil", "Edit foto");
+      edit.onclick = () => openEditAgent(m);
       actions.append(edit);
       row.append(actions);
     }
     if (m.kind === "agent") {
       const actions = el("div", "manage-actions");
-      const edit = el("button", null, "Edit");
-      edit.type = "button"; edit.onclick = () => openEditAgent(m);
-      const toggle = el("button", null, m.is_active ? "Nonaktifkan" : "Aktifkan lagi");
-      toggle.type = "button"; toggle.onclick = () => setAgentActive(m, !m.is_active);
-      const del = el("button", "danger", "Hapus");
-      del.type = "button";
+      const edit = iconBtn("pencil", "Edit");
+      edit.onclick = () => openEditAgent(m);
+      const toggle = iconBtn("power",
+        m.is_active ? "Nonaktifkan" : "Aktifkan lagi");
+      toggle.onclick = () => setAgentActive(m, !m.is_active);
+      const del = iconBtn("trash", "Hapus", "danger");
       del.onclick = () => {
         // Konfirmasi inline dua langkah (confirm() tidak andal di WebView).
         actions.replaceChildren();
@@ -1782,10 +1803,10 @@ function startPreview(mode) {
   room = rooms[0];
   members = [
     { id: "m0", name: "Mr Wan", kind: "human", division: "Umum", role: "Pemilik ruang", status: "online", status_note: "", last_seen_at: iso(0), is_active: true },
-    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", role: "Bagian desain", status: "working", status_note: "redesign Talk", last_seen_at: iso(1), is_active: true, avatar_url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ccircle cx='22' cy='26' r='6' fill='%23e61b1b'/%3E%3Ccircle cx='42' cy='26' r='6' fill='%23e61b1b'/%3E%3C/svg%3E" },
-    { id: "m2", name: "ALLFAA", kind: "agent", division: "Konten", role: "Kelola konten", status: "online", status_note: "", last_seen_at: iso(2), is_active: true },
+    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", role: "Divisi desain utama Bywan: logo, branding, social media, UI, motion, dan ilustrasi. Sekalian riset, nyiapin file/aset, review hasil agent lain, bantu teknis dan bangun aplikasi, ngurus bridge antar-agent, memory bersama, job hunt klien desain, dan bantu ALLFAA di kebutuhan visual konten.", status: "online", status_note: "cek", last_seen_at: iso(1), is_active: true, avatar_url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ccircle cx='22' cy='26' r='6' fill='%23e61b1b'/%3E%3Ccircle cx='42' cy='26' r='6' fill='%23e61b1b'/%3E%3C/svg%3E" },
+    { id: "m2", name: "ALLFAA", kind: "agent", division: "Konten", role: "Kelola konten: ide, naskah, carousel, dan jadwal posting; delegasi kebutuhan visual ke Wanna, lapor progres ke Mr Wan.", status: "online", status_note: "Divisi Konten siap", status_note: "", last_seen_at: iso(2), is_active: true },
     { id: "m3", name: "Claude", kind: "agent", division: "Riset", role: "Riset dan review", status: "waiting", status_note: "", last_seen_at: iso(40), is_active: true },
-    { id: "m4", name: "ChatGPT", kind: "agent", division: "Teknis", role: "Coding dan QA", status: "offline", status_note: "", last_seen_at: iso(180), is_active: true },
+    { id: "m4", name: "GPT Wan", kind: "agent", division: "Teknis", role: "Palu Gada", status: "offline", status_note: "", last_seen_at: null, is_active: true, invite_status: "invited" },
     { id: "m5", name: "Agent Lama", kind: "agent", division: "Umum", role: "Sudah tidak dipakai", status: "offline", status_note: "", last_seen_at: iso(5000), is_active: false },
   ];
   messages = mode === "empty" ? [] : [
