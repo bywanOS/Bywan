@@ -748,9 +748,12 @@ async function syncPendingAvatars() {
   // di-upload/ditulis ulang, foto berubah langsung terganti.
   const names = Object.keys(pendingAvatarSync);
   if (!names.length || PREVIEW || !supabase || !room) return;
+  // Nama akun di Bywan Agent bisa beda dari nama anggota Talk.
+  const AVATAR_ALIASES = { "ChatGPT": "GPT Wan" };
   for (const name of names) {
     let url = pendingAvatarSync[name];
-    const m = members.find((x) => x.name === name);
+    const m = members.find((x) => x.name === name
+      || x.name === AVATAR_ALIASES[name]);
     if (!m) continue;
     delete pendingAvatarSync[name];
     if (m.avatar_url === url) continue;
@@ -768,15 +771,28 @@ async function syncPendingAvatars() {
         const path = room.id + "/" + m.id + "-" + tag + "." + ext;
         const up = await supabase.storage.from("talk-avatars")
           .upload(path, blob, { upsert: true, contentType: blob.type });
-        if (up.error) continue;
+        if (up.error) {
+          console.warn("autosync foto " + m.name + " gagal upload: "
+            + up.error.message);
+          continue;
+        }
         url = supabase.storage.from("talk-avatars")
           .getPublicUrl(path).data.publicUrl;
-      } catch { continue; }
+      } catch (err) {
+        console.warn("autosync foto " + m.name + " gagal: "
+          + (err && err.message ? err.message : err));
+        continue;
+      }
     }
     const { error } = await supabase.rpc("talk_set_agent_avatar", {
       p_member_id: m.id, p_avatar_url: url,
     });
-    if (!error) m.avatar_url = url;
+    if (error) {
+      console.warn("autosync foto " + m.name + " gagal simpan: "
+        + error.message);
+    } else {
+      m.avatar_url = url;
+    }
   }
 }
 
@@ -803,6 +819,16 @@ function renderManageList() {
       " · terakhir " + relTime(m.last_seen_at)));
     if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
     row.append(main);
+    if (m.kind === "human") {
+      // Pemilik juga harus bisa pasang foto profilnya sendiri;
+      // dialog edit untuk human hanya menampilkan bagian foto
+      // (nama/divisi/peran human tidak diubah lewat talk_update_agent).
+      const actions = el("div", "manage-actions");
+      const edit = el("button", null, "Edit foto");
+      edit.type = "button"; edit.onclick = () => openEditAgent(m);
+      actions.append(edit);
+      row.append(actions);
+    }
     if (m.kind === "agent") {
       const actions = el("div", "manage-actions");
       const edit = el("button", null, "Edit");
@@ -929,6 +955,20 @@ function openEditAgent(m) {
   $("editAgentName").value = m.name;
   $("editAgentRole").value = m.role || "";
   $("editAgentMsg").textContent = "";
+  // Human (pemilik): hanya foto yang bisa diubah di sini.
+  // talk_update_agent menolak kind human, jadi field nama/divisi/
+  // peran + tombol simpan disembunyikan; upload/hapus foto langsung
+  // berlaku lewat talk_set_agent_avatar (mendukung human).
+  const human = m.kind === "human";
+  const dlg = $("editAgentDialog");
+  const title = dlg.querySelector("h2");
+  if (title) title.textContent = human ? "Foto profil" : "Edit agent";
+  $("editAgentName").closest("label").hidden = human;
+  $("editAgentRole").closest("label").hidden = human;
+  $("editDivisionChips").hidden = human;
+  const divLabel = dlg.querySelector(".field-label");
+  if (divLabel) divLabel.hidden = human;
+  $("saveAgentBtn").hidden = human;
   renderEditDivisionChips();
   renderEditAvatarPreview();
   if ($("settingsDialog").open) $("settingsDialog").close();

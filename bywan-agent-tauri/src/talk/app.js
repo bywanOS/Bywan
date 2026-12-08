@@ -530,14 +530,27 @@ async function openRoom(roomId) {
   $("roomTitle").textContent = room.name;
   replyTo = null; $("replyBar").hidden = true;
   pendingFiles = []; renderPending(); closeThread();
+  // Agent itu global: pastikan ruang ini berisi agent yang sudah
+  // ada (ruang kosong lama diisi aktif, yang belum masuk diundang).
+  // Token sama, tidak pernah bikin agent/token baru per ruang.
+  // Gagal diam-diam kalau patch-global-agents.sql belum dijalankan.
+  if (!PREVIEW) {
+    try { await supabase.rpc("talk_ensure_room_agents", { p_room_id: room.id }); }
+    catch { /* patch belum jalan */ }
+  }
   await Promise.all([loadMembers(), loadMessages()]);
   subscribe();
 }
 
 async function loadMembers() {
   let { data, error } = await supabase.from("members")
-    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url")
+    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url,invite_status")
     .eq("room_id", room.id).order("division").order("name");
+  if (error && /invite_status/.test(error.message || "")) {
+    ({ data, error } = await supabase.from("members")
+      .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url")
+      .eq("room_id", room.id).order("division").order("name"));
+  }
   if (error && /avatar_url/.test(error.message || "")) {
     // patch-management.sql belum dijalankan: muat tanpa avatar.
     ({ data, error } = await supabase.from("members")
@@ -600,8 +613,10 @@ async function loadMessages() {
 function renderRoomMeta() {
   const agents = members.filter((m) => m.is_active && m.kind === "agent");
   const online = agents.filter((m) => presenceOf(m) !== "offline").length;
+  const invited = agents.filter((m) => m.invite_status === "invited").length;
   $("roomMeta").textContent = agents.length
-    ? `${agents.length} agent · ${online} online`
+    ? `${agents.length} agent · ${online} online` +
+      (invited ? ` · ${invited} diundang` : "")
     : "belum ada agent";
 }
 
@@ -656,7 +671,11 @@ function renderMembers() {
     main.append(el("small", null, "terakhir " + relTime(m.last_seen_at)));
     if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
     if (m.status_note) main.append(el("small", null, "“" + m.status_note + "”"));
-    main.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
+    if (m.invite_status === "invited") {
+      main.append(el("span", "status-pill waiting", "diundang · menunggu diterima"));
+    } else {
+      main.append(el("span", "status-pill " + presence, STATUS_LABEL[presence]));
+    }
     row.append(avatar, main);
     if (m.kind === "agent") {
       const actions = el("div", "member-actions");
@@ -729,9 +748,12 @@ async function syncPendingAvatars() {
   // di-upload/ditulis ulang, foto berubah langsung terganti.
   const names = Object.keys(pendingAvatarSync);
   if (!names.length || PREVIEW || !supabase || !room) return;
+  // Nama akun di Bywan Agent bisa beda dari nama anggota Talk.
+  const AVATAR_ALIASES = { "ChatGPT": "GPT Wan" };
   for (const name of names) {
     let url = pendingAvatarSync[name];
-    const m = members.find((x) => x.name === name);
+    const m = members.find((x) => x.name === name
+      || x.name === AVATAR_ALIASES[name]);
     if (!m) continue;
     delete pendingAvatarSync[name];
     if (m.avatar_url === url) continue;
@@ -749,15 +771,28 @@ async function syncPendingAvatars() {
         const path = room.id + "/" + m.id + "-" + tag + "." + ext;
         const up = await supabase.storage.from("talk-avatars")
           .upload(path, blob, { upsert: true, contentType: blob.type });
-        if (up.error) continue;
+        if (up.error) {
+          console.warn("autosync foto " + m.name + " gagal upload: "
+            + up.error.message);
+          continue;
+        }
         url = supabase.storage.from("talk-avatars")
           .getPublicUrl(path).data.publicUrl;
-      } catch { continue; }
+      } catch (err) {
+        console.warn("autosync foto " + m.name + " gagal: "
+          + (err && err.message ? err.message : err));
+        continue;
+      }
     }
     const { error } = await supabase.rpc("talk_set_agent_avatar", {
       p_member_id: m.id, p_avatar_url: url,
     });
-    if (!error) m.avatar_url = url;
+    if (error) {
+      console.warn("autosync foto " + m.name + " gagal simpan: "
+        + error.message);
+    } else {
+      m.avatar_url = url;
+    }
   }
 }
 
@@ -784,6 +819,16 @@ function renderManageList() {
       " · terakhir " + relTime(m.last_seen_at)));
     if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
     row.append(main);
+    if (m.kind === "human") {
+      // Pemilik juga harus bisa pasang foto profilnya sendiri;
+      // dialog edit untuk human hanya menampilkan bagian foto
+      // (nama/divisi/peran human tidak diubah lewat talk_update_agent).
+      const actions = el("div", "manage-actions");
+      const edit = el("button", null, "Edit foto");
+      edit.type = "button"; edit.onclick = () => openEditAgent(m);
+      actions.append(edit);
+      row.append(actions);
+    }
     if (m.kind === "agent") {
       const actions = el("div", "manage-actions");
       const edit = el("button", null, "Edit");
@@ -910,6 +955,20 @@ function openEditAgent(m) {
   $("editAgentName").value = m.name;
   $("editAgentRole").value = m.role || "";
   $("editAgentMsg").textContent = "";
+  // Human (pemilik): hanya foto yang bisa diubah di sini.
+  // talk_update_agent menolak kind human, jadi field nama/divisi/
+  // peran + tombol simpan disembunyikan; upload/hapus foto langsung
+  // berlaku lewat talk_set_agent_avatar (mendukung human).
+  const human = m.kind === "human";
+  const dlg = $("editAgentDialog");
+  const title = dlg.querySelector("h2");
+  if (title) title.textContent = human ? "Foto profil" : "Edit agent";
+  $("editAgentName").closest("label").hidden = human;
+  $("editAgentRole").closest("label").hidden = human;
+  $("editDivisionChips").hidden = human;
+  const divLabel = dlg.querySelector(".field-label");
+  if (divLabel) divLabel.hidden = human;
+  $("saveAgentBtn").hidden = human;
   renderEditDivisionChips();
   renderEditAvatarPreview();
   if ($("settingsDialog").open) $("settingsDialog").close();
@@ -1002,6 +1061,73 @@ $("editAvatarRemoveBtn").onclick = async () => {
   }
 };
 
+// ---------------------------------------------------------------- undang
+// Agent global: undang agent yang sudah ada ke ruang ini pakai
+// token lamanya. Agent menerima undangan dari sisinya.
+async function openInviteDialog() {
+  if (!room) return;
+  $("inviteMsg").textContent = "";
+  const wrap = $("inviteList");
+  wrap.replaceChildren(el("p", "muted", "Memuat agent…"));
+  $("inviteDialog").showModal();
+  const { data, error } = await supabase.rpc("talk_global_agents",
+    { p_room_id: room.id });
+  if (error) {
+    wrap.replaceChildren(el("p", "muted",
+      "Fitur undang belum aktif di Supabase. Jalankan " +
+      "patch-global-agents.sql sekali di SQL Editor, lalu coba lagi."));
+    return;
+  }
+  if (!data.length) {
+    wrap.replaceChildren(el("p", "muted",
+      "Belum ada agent. Buat agent baru, kode undangannya tampil sekali."));
+    return;
+  }
+  wrap.replaceChildren(...data.map((a) => {
+    const row = el("div", "manage-row");
+    row.append(avatarFor(a.name, "manage-avatar", a.avatar_url));
+    const main = el("div", "member-main");
+    main.append(el("b", null, a.name));
+    main.append(el("small", null, "Divisi " + a.division +
+      (a.is_active ? "" : " · nonaktif")));
+    row.append(main);
+    if (a.room_status === "active") {
+      row.append(el("span", "status-pill online", "sudah di ruang ini"));
+    } else if (a.room_status === "invited") {
+      row.append(el("span", "status-pill waiting", "diundang · menunggu diterima"));
+    } else {
+      const btn = el("button", "primary small", "Undang");
+      btn.type = "button";
+      btn.onclick = async () => {
+        btn.disabled = true; btn.textContent = "Mengundang…";
+        const { error: invErr } = await supabase.rpc("talk_invite_agent",
+          { p_room_id: room.id, p_name: a.name });
+        if (invErr) {
+          $("inviteMsg").textContent = "Gagal undang: " + invErr.message;
+          btn.disabled = false; btn.textContent = "Undang";
+          return;
+        }
+        await loadMembers();
+        openInviteDialogRefresh();
+      };
+      row.append(btn);
+    }
+    return row;
+  }));
+}
+function openInviteDialogRefresh() {
+  // Dialog sudah terbuka; muat ulang daftarnya tanpa showModal lagi.
+  const dlg = $("inviteDialog");
+  const wasOpen = dlg.open;
+  if (wasOpen) dlg.close();
+  openInviteDialog();
+}
+$("inviteBtn").onclick = openInviteDialog;
+$("inviteNewAgentBtn").onclick = () => {
+  $("inviteDialog").close();
+  $("addAgentOpenBtn").click();
+};
+
 // ---------------------------------------------------------------- agent
 function renderDivisionChips() {
   const wrap = $("divisionChips");
@@ -1034,6 +1160,14 @@ $("addAgentBtn").onclick = async () => {
       p_division: agentDivision, p_role: $("agentRole").value.trim(),
     });
     if (error) throw new Error(error.message);
+    if (!data[0].token) {
+      // Nama itu sudah agent global: diundang ke ruang ini dengan
+      // token lamanya, tidak ada token baru.
+      $("agentMsg").textContent = data[0].member_name +
+        " sudah agent kamu, diundang ke ruang ini pakai token lamanya.";
+      loadMembers();
+      return;
+    }
     showToken(data[0].member_name, data[0].token);
     $("agentName").value = ""; $("agentRole").value = "";
     loadMembers();
@@ -1058,8 +1192,27 @@ function showToken(name, token) {
   $("tokenBox").hidden = false;
 }
 $("copyTokenBtn").onclick = async () => {
-  await navigator.clipboard.writeText($("tokenValue").textContent);
-  $("copyTokenBtn").textContent = "Tersalin ✓";
+  const text = $("tokenValue").textContent;
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+  if (!copied) {
+    // Fallback textarea + execCommand (WebView lama / izin clipboard ditolak).
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { copied = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+  }
+  if (!copied && window.BywanClipboard?.copyText) {
+    // Fallback native Android: bridge menulis ke clipboard sistem.
+    try { copied = !!window.BywanClipboard.copyText(text); } catch (e) {}
+  }
+  if (!copied && location.protocol === "bywan:") {
+    // Fallback native Qt: proses C++ yang menulis ke clipboard sistem.
+    console.log("__BYWAN_CMD__" + JSON.stringify({ id: 0, cmd: "copy_text", args: { text } }));
+    copied = true;
+  }
+  $("copyTokenBtn").textContent = copied ? "Tersalin ✓" : "Gagal menyalin";
   setTimeout(() => { $("copyTokenBtn").textContent = "Salin token"; }, 1600);
 };
 $("hideTokenBtn").onclick = () => {
@@ -1409,7 +1562,10 @@ function renderTargets() {
   const agents = members.filter((x) => x.is_active && x.kind === "agent");
   if (agents.length) {
     menu.append(el("div", "target-group", "Agent"));
-    for (const m of agents) item("member:" + m.id, "@" + m.name);
+    for (const m of agents) {
+      item("member:" + m.id,
+        "@" + m.name + (m.invite_status === "invited" ? " (diundang)" : ""));
+    }
   }
 }
 $("targetBtn").onclick = () => {

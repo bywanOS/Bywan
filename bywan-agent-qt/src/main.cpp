@@ -68,7 +68,18 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 
-static const char *VERSION = "1.0.6";
+#ifdef Q_OS_WIN
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shobjidl.h>
+#endif
+
+static const char *VERSION = "1.0.7";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -227,6 +238,9 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow() {
         setWindowTitle("Bywan Agent");
+        // Ikon jendela eksplisit di window ini juga, bukan cuma
+        // warisan QApplication: taskbar membaca ikon window.
+        setWindowIcon(QApplication::windowIcon());
         resize(1280, 800);
         loadState();
         stack_ = new QStackedWidget(this);
@@ -375,6 +389,29 @@ private:
         if (!valid)
             return QString("bywan://app/talk/index.html#themeStyle=%1&theme=%2&lang=%3").arg(style).arg(color).arg(state_["language"].toString("id")=="en"?"en":"id");
         QJsonObject payload{{"url", url}, {"anonKey", key}, {"themeStyle", style}, {"theme", color}, {"lang", state_["language"].toString("id")=="en"?"en":"id"}};
+        // Autosync foto profil ke Talk (paritas Tauri talk_avatars +
+        // Android talkAvatarsFragment; port Qt sebelumnya tidak
+        // mengirim ini, jadi semua foto profil di Talk kosong).
+        // Peta nama akun -> avatar efektif (manual menang atas
+        // otomatis); Talk mencocokkan nama ke anggotanya, meng-upload
+        // data URL ke bucket talk-avatars, lalu menyimpan URL-nya.
+        QJsonObject manualAvatars = state_["account_avatars"].toObject();
+        QJsonObject autoAvatars = state_["account_auto_avatars"].toObject();
+        QJsonObject avatars;
+        for (const Account &a : accounts()) {
+            if (a.id == "talk") continue;
+            QString data;
+            if (manualAvatars.contains(a.id))
+                data = manualAvatars[a.id].toString();
+            else if (autoAvatars.contains(a.id))
+                data = autoAvatars[a.id].toObject()["data_url"].toString();
+            // Batas sama Android: data URL > ~400 KB tidak dikirim
+            // lewat fragment (Talk menerima maks 2 MB, fragment URL
+            // harus tetap wajar).
+            if (data.startsWith("data:image/") && data.size() <= 400000)
+                avatars[a.name] = data;
+        }
+        if (!avatars.isEmpty()) payload["avatars"] = avatars;
         QString b64 = QJsonDocument(payload).toJson(QJsonDocument::Compact).toBase64(
             QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
         return "bywan://app/talk/index.html#bywan-talk-config=" + b64;
@@ -832,14 +869,20 @@ private:
             QJsonObject names = state_["account_names"].toObject();
             names[args["id"].toString()] = name;
             state_["account_names"] = names;
-            saveState(); pushState(); ok(); return;
+            saveState(); pushState();
+            // Nama baru = kunci autosync foto ke Talk berubah.
+            if (views_.contains("talk")) views_["talk"]->load(QUrl(talkLaunchUrl()));
+            ok(); return;
         }
         if (cmd == "set_account_avatar") {
             QJsonObject avatars = state_["account_avatars"].toObject();
             if (args["avatar"].isNull()) avatars.remove(args["id"].toString());
             else avatars[args["id"].toString()] = args["avatar"];
             state_["account_avatars"] = avatars;
-            saveState(); pushState(); ok(); return;
+            saveState(); pushState();
+            // Foto baru langsung disync ke Talk, tidak menunggu restart.
+            if (views_.contains("talk")) views_["talk"]->load(QUrl(talkLaunchUrl()));
+            ok(); return;
         }
         if (cmd == "add_custom_account" || cmd == "update_custom_account") {
             QJsonObject input = args["input"].toObject();
@@ -1036,9 +1079,23 @@ int main(int argc, char *argv[]) {
     app.setOrganizationName("Bywan");
     app.setApplicationName("Bywan Agent");
     app.setApplicationVersion(VERSION);
-    // Ikon jendela/taskbar/tray = logo B resmi dari resource tertanam
-    // (ikon file exe sendiri dipasang lewat src/app.rc).
-    app.setWindowIcon(QIcon(QStringLiteral(":/frontend/assets/brand/bywan-b.png")));
+#ifdef Q_OS_WIN
+    // AppUserModelID eksplisit sebelum window pertama dibuat:
+    // taskbar mengelompokkan + mengambil ikon dari identitas ini,
+    // bukan menebak dari shortcut pin lama runtime sebelumnya
+    // (Tauri/Electron) yang ikonnya generik.
+    SetCurrentProcessExplicitAppUserModelID(L"id.bywan.agent");
+#endif
+    // Ikon jendela/taskbar/tray = logo B resmi multi-ukuran dari
+    // resource tertanam (ikon file exe lewat src/app.rc ID 1).
+    // Satu PNG 512 saja bisa diskala kasar/gagal di ukuran kecil,
+    // jadi tiap ukuran taskbar/Alt-Tab didaftarkan eksplisit.
+    QIcon appIcon;
+    const QPixmap brand(QStringLiteral(":/frontend/assets/brand/bywan-b.png"));
+    for (int size : {16, 24, 32, 48, 64, 128, 256})
+        appIcon.addPixmap(brand.scaled(size, size,
+            Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    app.setWindowIcon(appIcon);
     MainWindow window;
     window.show();
     return app.exec();

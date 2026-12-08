@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(BywanAgent VERSION 1.0.6 LANGUAGES CXX)
+project(BywanAgent VERSION 1.0.7 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,12 +14,19 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebEngineWidgets Network)
 # kalau payload installer tidak lengkap / path salah).
 qt_add_resources(FRONTEND_RESOURCES frontend.qrc)
 # Ikon exe (logo B) lewat resource Windows; tanpa ini ikon generik.
+# Bahasa RC dinyalakan eksplisit supaya app.rc benar-benar
+# tercompile masuk exe, bukan diam-diam dilewati generator.
 if(WIN32)
+    enable_language(RC)
     set(APP_ICON_RC src/app.rc)
 endif()
 add_executable(BywanAgent WIN32 src/main.cpp ${FRONTEND_RESOURCES} ${APP_ICON_RC})
 target_link_libraries(BywanAgent PRIVATE
     Qt6::Widgets Qt6::WebEngineWidgets Qt6::Network)
+if(WIN32)
+    # shell32: SetCurrentProcessExplicitAppUserModelID.
+    target_link_libraries(BywanAgent PRIVATE shell32)
+endif()
 set_target_properties(BywanAgent PROPERTIES OUTPUT_NAME "Bywan Agent")
 
 # Frontend shell + Talk lokal di samping exe (frontend/).

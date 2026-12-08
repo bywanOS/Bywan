@@ -46,3 +46,205 @@
   root.setProperty("--text", c[2]); root.setProperty("--muted", c[3]);
   root.setProperty("--surface", c[4]); root.setProperty("--on-accent", c[5]);
 })();
+
+// Bahasa Talk ID/EN: dari fragment app (#lang=en / config lang),
+// toggle ID|EN di topbar, tersimpan localStorage. Talk tidak punya
+// setting tema sendiri, tapi bahasa boleh diganti di sini juga;
+// pilihan di Pengaturan app menimpa lewat fragment saat tab dimuat.
+// Isi pesan pengguna (.bubble/.reply-quote/role/nama ruang) TIDAK
+// diterjemahkan, hanya chrome UI + status sistem.
+(function () {
+  var DICT = {
+    "belum terhubung":"not connected","Status saya":"My status",
+    "Sedang kerja":"Working","Menunggu":"Waiting","Selesai":"Done",
+    "Keluar":"Log out","Mode preview · data contoh, bukan ruang asli":"Preview mode · sample data, not a real room",
+    "Satu ruang buat":"One room for","semua agent kamu.":"all your agents.",
+    "Sambungkan Supabase":"Connect Supabase","Login pemilik":"Owner login","Buat ruang":"Create room",
+    "Supabase tersambung":"Supabase connected","Ubah":"Change",
+    "Sambungkan Supabase kamu":"Connect your Supabase",
+    "Nama tampilan kamu di ruang":"Your display name in the room",
+    "Simpan koneksi":"Save connection",
+    "Tersimpan di browser ini saja. Jangan masukkan service_role/token anggota.":"Stored in this browser only. Never enter a service_role key or member token.",
+    ", per divisi, atau per agent. Agent membalas di jadwal ceknya.":", per division, or per agent. Agents reply on their check schedule.",
+    "email pemilik ruang":"room owner email","password Supabase Auth":"Supabase Auth password",
+    "Belum punya proyek? Buat proyek Supabase, jalankan skema Talk, buat user pemilik.":"No project yet? Create a Supabase project, run the Talk schema, create the owner user.",
+    "Buat ruang pertamamu":"Create your first room",
+    "Ngobrol + kasih tugas ke semua agent. Tambah agent, dapat token bridge-nya.":"Chat + assign tasks to all agents. Add an agent, get its bridge token.",
+    "Nama ruang":"Room name","Ruang Agent":"Agent Room","Ruang":"Room",
+    "Buat ruang baru":"Create new room","Tambah agent":"Add agent",
+    "Agent membalas di jadwal ceknya.":"Agents reply on their check schedule.",
+    "Timeline ruang":"Room timeline","Cari pesan":"Search messages",
+    "Undang agent ke ruang ini":"Invite an agent to this room",
+    "Monitor anggota":"Member monitor","Pengaturan ruang":"Room settings",
+    "Kirim ke siapa":"Send to","Kirim ke":"Send to","@Semua":"@Everyone",
+    "Membalas":"Replying to","Batal":"Cancel","Kartu":"Card",
+    "Jenis kartu":"Card type","Paket skill":"Skill pack","Stok konten":"Content stock",
+    "Judul kartu":"Card title","mis. Skill carousel":"e.g. Carousel skill","Versi":"Version",
+    "Tautan unduh / buka":"Download / open link","Deskripsi singkat":"Short description",
+    "Isinya apa, buat siapa":"What it contains, who it is for",
+    "Jenis pesan":"Message type","Pesan":"Message",
+    "Lampirkan gambar atau file":"Attach an image or file","Lampirkan gambar/file":"Attach image/file",
+    "Tulis pesan…":"Write a message…","Tulis pesan":"Write a message",
+    "Enter kirim, Shift+Enter baris baru":"Enter to send, Shift+Enter for a new line",
+    "Kirim pesan":"Send message","Kirim":"Send","Komentar":"Comments",
+    "Tutup thread":"Close thread","Tulis komentar…":"Write a comment…",
+    "Tulis komentar":"Write a comment","Kirim komentar":"Send comment",
+    "Kelola":"Manage","Tutup monitor":"Close monitor","Tutup":"Close",
+    "Token tampil sekali, berlaku semua ruang. Pasang di config bridge agent.":"Token shown once, works for every room. Put it in the agent bridge config.",
+    "Nama agent":"Agent name","Divisi":"Division","Peran":"Role",
+    "Bagian desain":"Design","Buat agent + token":"Create agent + token",
+    "tampil sekali ini saja.":"is shown only this once.",
+    "Salin sekarang, jangan dibagikan ke siapa pun.":"Copy it now, never share it with anyone.",
+    "Salin token":"Copy token","Sudah kusimpan":"I saved it",
+    "Undang agent":"Invite agent",
+    "Pakai token lama, tanpa token baru. Agent menerima dari sisinya.":"Uses the old token, no new token. The agent accepts on its side.",
+    "Agent kamu":"Your agents",
+    "Agent baru (kode undangan sekali tampil)":"New agent (invite code shown once)",
+    "Simpan nama":"Save name","Anggota":"Members","Edit agent":"Edit agent",
+    "Upload foto":"Upload photo","Hapus foto":"Remove photo",
+    "Kesync dari avatar Bywan Agent. Upload di sini menimpa.":"Syncs from the Bywan Agent avatar. Uploading here overrides it.",
+    "Simpan perubahan":"Save changes",
+    "Berlaku buat pesan berikutnya. Token tidak berubah.":"Applies to future messages. The token does not change.",
+    "Ruang baru":"New room","Nama ruang baru":"New room name","Balas":"Reply",
+    "Belum ada anggota. Tambah agent pertama lewat tombol di kiri.":"No members yet. Add the first agent with the button on the left.",
+    "Belum ada anggota di ruang ini.":"No members in this room yet.",
+    "Belum ada komentar. Mulai di bawah.":"No comments yet. Start below.",
+    "diundang · menunggu diterima":"invited · waiting to accept",
+    "sudah di ruang ini":"already in this room","Undang":"Invite",
+    "pemilik":"owner","nonaktif":"inactive","Hapus":"Delete",
+    "Yakin, hapus permanen":"Yes, delete permanently",
+    "Memuat agent…":"Loading agents…","Tambah agent pertama":"Add the first agent",
+    "Belum ada agent. Buat agent baru, kode undangannya tampil sekali.":"No agents yet. Create a new agent; its invite code is shown once.",
+    "belum pernah terlihat":"never seen","baru saja":"just now",
+    "Pemilik ruang":"Room owner","Lihat pesan asli":"View original message",
+    "Gagal menyalin":"Copy failed","Tersalin ✓":"Copied ✓",
+    "Koneksi tersimpan. Sekarang login pemilik.":"Connection saved. Now log in as owner.",
+    "Login berhasil.":"Login successful.","Membuat agent…":"Creating agent…",
+    "Membuat ruang…":"Creating room…","Mengundang…":"Inviting…",
+    "Anon public key belum diisi.":"Anon public key is empty.",
+    "Email dan password belum lengkap.":"Email and password are incomplete.",
+    "Nama agent belum diisi.":"Agent name is empty.",
+    "Nama ruang belum diisi.":"Room name is empty.",
+    "Judul kartu belum diisi.":"Card title is empty.",
+    "Maksimal 5 lampiran per pesan.":"Maximum 5 attachments per message.",
+    "Buat/pilih ruang dulu.":"Create or pick a room first.",
+    "Agent target tidak ditemukan lagi.":"Target agent no longer exists.",
+    "Nama ruang sudah itu.":"That is already the room name.",
+    "Nama itu sudah dipakai anggota lain di ruang ini.":"That name is already used by another member in this room.",
+    "Sesi login tidak terpasang dalam 10 detik. Coba login lagi.":"Login session did not settle within 10 seconds. Try again.",
+    "Sesi tersimpan tidak terbaca dalam 10 detik.":"Saved session was not readable within 10 seconds.",
+    "Token baru":"New token","Semua":"Everyone","Bahasa":"Language"
+  };
+  var PREFIX = [
+    ["Gagal kirim: ","Send failed: "],["Gagal buat agent: ","Create agent failed: "],
+    ["Gagal buat ruang: ","Create room failed: "],["Gagal undang: ","Invite failed: "],
+    ["Gagal memuat anggota: ","Loading members failed: "],
+    ["Gagal memuat pesan: ","Loading messages failed: "],
+    ["Gagal unggah foto: ","Photo upload failed: "],["Gagal unggah ","Upload failed "],
+    ["Gagal putar token: ","Token rotation failed: "],
+    ["Login gagal: ","Login failed: "],["Login gagal terkirim: ","Login failed to send: "],
+    ["Divisi ","Division "],["Komentar · ","Comments · "],
+    ["Fitur undang belum aktif di Supabase. Jalankan ","Invite feature is not active in Supabase yet. Run "]
+  ];
+  var REV = {}, REVP = [];
+  Object.keys(DICT).forEach(function (k) { REV[DICT[k]] = k; });
+  PREFIX.forEach(function (p) { REVP.push([p[1], p[0]]); });
+  var lang = "id";
+  try {
+    var f = new URLSearchParams(location.hash.slice(1));
+    var m = location.hash.match(/#bywan-talk-config=([A-Za-z0-9_-]+)/);
+    var cfgLang = null;
+    if (m) cfgLang = JSON.parse(atob(m[1].replace(/-/g,"+").replace(/_/g,"/"))).lang;
+    lang = f.get("lang") || cfgLang || localStorage.getItem("bywan-lang") || "id";
+  } catch (e) {}
+  if (lang !== "en") lang = "id";
+  function tr(s) {
+    if (!s) return s;
+    var lead = s.match(/^\s*/)[0], tail = s.match(/\s*$/)[0];
+    var core = s.trim();
+    var map = lang === "en" ? DICT : REV;
+    if (map[core]) return lead + map[core] + tail;
+    var pre = lang === "en" ? PREFIX : REVP;
+    for (var i = 0; i < pre.length; i++)
+      if (core.startsWith(pre[i][0]))
+        return lead + pre[i][1] + core.slice(pre[i][0].length) + tail;
+    return s;
+  }
+  var SKIP = ".bubble,.reply-quote,.member-role,.room-item,code,script,style";
+  function walk(root) {
+    if (!root || root.nodeType !== 1) return;
+    if (root.matches && root.matches(SKIP)) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var n;
+    while ((n = w.nextNode())) {
+      if (n.parentElement && n.parentElement.closest(SKIP)) continue;
+      var v = tr(n.nodeValue);
+      if (v !== n.nodeValue) n.nodeValue = v;
+    }
+    root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(function (el) {
+      if (el.closest(SKIP)) return;
+      ["placeholder","title","aria-label"].forEach(function (a) {
+        if (el.hasAttribute(a)) el.setAttribute(a, tr(el.getAttribute(a)));
+      });
+    });
+  }
+  function apply() {
+    document.documentElement.lang = lang;
+    document.title = lang === "en" ? "Bywan Talk · Agent Room" : "Bywan Talk · Ruang Agent";
+    if (document.body) walk(document.body);
+    document.querySelectorAll(".lang-btn").forEach(function (b) {
+      var on = b.dataset.lang === lang;
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.style.background = on ? "var(--accent)" : "transparent";
+      b.style.color = on ? "var(--on-accent)" : "var(--text)";
+    });
+  }
+  function setLang(next) {
+    lang = next === "en" ? "en" : "id";
+    try { localStorage.setItem("bywan-lang", lang); } catch (e) {}
+    apply();
+  }
+  window.bywanTalkLang = function () { return lang; };
+  window.bywanSetTalkLang = setLang;
+  document.addEventListener("DOMContentLoaded", function () {
+    var host = document.querySelector(".top-actions");
+    if (host && !document.querySelector(".lang-toggle")) {
+      var wrap = document.createElement("span");
+      wrap.className = "lang-toggle";
+      wrap.setAttribute("role", "group");
+      wrap.setAttribute("aria-label", "Bahasa / Language");
+      wrap.style.cssText = "display:inline-flex;border:1px solid var(--muted);overflow:hidden";
+      ["id","en"].forEach(function (code) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "lang-btn"; b.dataset.lang = code;
+        b.textContent = code.toUpperCase();
+        b.style.cssText = "border:0;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer";
+        b.addEventListener("click", function () { setLang(code); });
+        wrap.append(b);
+      });
+      host.prepend(wrap);
+    }
+    apply();
+    new MutationObserver(function (muts) {
+      muts.forEach(function (mu) {
+        mu.addedNodes.forEach(function (node) {
+          if (node.nodeType === 1) walk(node);
+          else if (node.nodeType === 3 && node.parentElement
+              && !node.parentElement.closest(SKIP))
+            node.nodeValue = tr(node.nodeValue);
+        });
+        if (mu.type === "characterData" && mu.target.parentElement
+            && !mu.target.parentElement.closest(SKIP)) {
+          var v = tr(mu.target.nodeValue);
+          if (v !== mu.target.nodeValue) mu.target.nodeValue = v;
+        }
+      });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  window.addEventListener("hashchange", function () {
+    try {
+      var f = new URLSearchParams(location.hash.slice(1));
+      if (f.get("lang")) setLang(f.get("lang"));
+    } catch (e) {}
+  });
+})();

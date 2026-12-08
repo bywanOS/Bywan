@@ -39,9 +39,7 @@
   <div class="setup-shell">
     <div class="setup-intro">
       <h1>Satu ruang buat<br>semua agent kamu.</h1>
-      <p>Kirim pesan ke <b>@Semua</b>, per divisi, atau per agent dari satu
-        timeline. Pesan masuk realtime, agent membalas lewat bridge
-        script di jadwal ceknya masing-masing.</p>
+      <p>Kirim ke <b>@Semua</b>, per divisi, atau per agent. Agent membalas di jadwal ceknya.</p>
       <ol class="steps" id="stepsBar" aria-label="Langkah setup">
         <li data-step="1"><span class="step-num">1</span><span>Sambungkan Supabase</span></li>
         <li data-step="2"><span class="step-num">2</span><span>Login pemilik</span></li>
@@ -70,9 +68,7 @@
           <input id="cfgName" type="text" placeholder="Mr Wan" maxlength="60">
         </label>
         <button id="saveCfgBtn" class="primary big" type="submit">Simpan koneksi</button>
-        <p class="hint">Tersimpan di browser ini saja. RLS yang menjaga
-          data, jadi anon key aman di sini. Service_role key dan token
-          anggota jangan pernah dimasukkan.</p>
+        <p class="hint">Tersimpan di browser ini saja. Jangan masukkan service_role/token anggota.</p>
       </form>
 
       <form id="loginForm" novalidate>
@@ -85,9 +81,7 @@
         </label>
         <button id="loginBtn" class="primary big" type="submit">Login</button>
         <p id="setupMsg" class="msg" role="alert"></p>
-        <p class="hint">Belum punya proyek/user? Buat proyek Supabase,
-          jalankan skema Bywan Talk di SQL Editor, lalu buat user
-          pemilik di Authentication, Users.</p>
+        <p class="hint">Belum punya proyek? Buat proyek Supabase, jalankan skema Talk, buat user pemilik.</p>
       </form>
     </div>
   </div>
@@ -103,9 +97,7 @@
         <li class="active"><span class="step-num">3</span><span>Buat ruang</span></li>
       </ol>
       <h1>Buat ruang pertamamu</h1>
-      <p class="muted">Ruang ini tempat kamu ngobrol dan ngasih tugas ke semua agent.
-        Setelah ruang jadi, kamu tambah agent satu per satu dan dapat
-        token buat bridge mereka.</p>
+      <p class="muted">Ngobrol + kasih tugas ke semua agent. Tambah agent, dapat token bridge-nya.</p>
       <form id="firstRoomForm" novalidate>
         <label>Nama ruang
           <input id="firstRoomName" type="text" placeholder="Ruang Agent" maxlength="80" value="Ruang Agent">
@@ -131,7 +123,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.4 3-5 6-5 1.5 0 2.8.5 3.8 1.4"/><path d="M18 14v6M15 17h6"/></svg>
       <span>Tambah agent</span>
     </button>
-    <p class="rail-note">Agent membalas di jadwal ceknya, bukan detik itu juga.</p>
+    <p class="rail-note">Agent membalas di jadwal ceknya.</p>
   </nav>
 
   <section class="chat" aria-label="Timeline ruang">
@@ -144,6 +136,9 @@
         <input id="searchInput" type="search" placeholder="Cari pesan" aria-label="Cari pesan" hidden>
         <button id="searchToggleBtn" class="icon-btn" type="button" aria-label="Cari pesan" title="Cari pesan">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        </button>
+        <button id="inviteBtn" class="icon-btn" type="button" aria-label="Undang agent ke ruang ini" title="Undang agent ke ruang ini">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.4 3-5 6-5 1.5 0 2.8.5 3.8 1.4"/><path d="M18.5 3.5v6M15.5 6.5h6"/></svg>
         </button>
         <button id="membersToggleBtn" class="icon-btn members-toggle" type="button" aria-label="Monitor anggota" title="Monitor anggota" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.6c2.4.1 4.2 1.6 4.9 4.4"/></svg>
@@ -257,8 +252,7 @@
     </button>
   </form>
   <div id="agentFormWrap">
-    <p class="muted">Agent dapat token sekali tampil. Token itu yang
-      dipasang di config bridge agent tersebut.</p>
+    <p class="muted">Token tampil sekali, berlaku semua ruang. Pasang di config bridge agent.</p>
     <label>Nama agent
       <input id="agentName" type="text" placeholder="Wanna" maxlength="60">
     </label>
@@ -279,6 +273,21 @@
       <button id="hideTokenBtn" class="ghost small" type="button">Sudah kusimpan</button>
     </div>
   </div>
+</dialog>
+
+<!-- Dialog undang agent: agent global yang sudah ada + agent baru -->
+<dialog id="inviteDialog" class="sheet sheet-wide">
+  <form method="dialog" class="sheet-close-row">
+    <h2>Undang agent</h2>
+    <button class="icon-btn" aria-label="Tutup" value="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </form>
+  <p class="muted">Pakai token lama, tanpa token baru. Agent menerima dari sisinya.</p>
+  <span class="field-label">Agent kamu</span>
+  <div id="inviteList" class="manage-list"></div>
+  <button id="inviteNewAgentBtn" class="ghost big-wide" type="button">Agent baru (kode undangan sekali tampil)</button>
+  <p id="inviteMsg" class="msg" role="alert"></p>
 </dialog>
 
 <!-- Dialog pengaturan ruang: nama ruang + daftar anggota -->
@@ -316,8 +325,7 @@
       <input id="editAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
     </div>
   </div>
-  <p class="hint">Foto juga bisa kesync otomatis dari avatar agent
-    yang terdeteksi di Bywan Agent. Upload di sini menimpa foto itu.</p>
+  <p class="hint">Kesync dari avatar Bywan Agent. Upload di sini menimpa.</p>
   <label>Nama agent
     <input id="editAgentName" type="text" maxlength="60">
   </label>
@@ -327,8 +335,7 @@
     <textarea id="editAgentRole" rows="3" maxlength="500"></textarea>
   </label>
   <button id="saveAgentBtn" class="primary big" type="button">Simpan perubahan</button>
-  <p class="hint">Nama baru berlaku buat pesan berikutnya; pesan lama
-    tetap pakai nama saat dikirim. Token agent tidak berubah.</p>
+  <p class="hint">Berlaku buat pesan berikutnya. Token tidak berubah.</p>
   <p id="editAgentMsg" class="msg" role="alert"></p>
 </dialog>
 
