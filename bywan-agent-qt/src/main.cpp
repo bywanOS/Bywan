@@ -92,7 +92,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.13";
+static const char *VERSION = "1.0.14";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -330,7 +330,35 @@ protected:
         layoutShell();
         saveBoundsSoon();
     }
-    void moveEvent(QMoveEvent *e) override { QMainWindow::moveEvent(e); saveBoundsSoon(); }
+    void moveEvent(QMoveEvent *e) override {
+        QMainWindow::moveEvent(e); layoutShell(); saveBoundsSoon();
+    }
+    // Shell top-level tidak ikut sembunyi sendiri: samakan dengan
+    // jendela utama (minimize/tray), tampilkan lagi saat kembali.
+    void hideEvent(QHideEvent *e) override {
+        QMainWindow::hideEvent(e);
+        for (auto *v : {buttonView_, overlayView_, popoutView_})
+            if (v) v->hide();
+    }
+    void showEvent(QShowEvent *e) override {
+        QMainWindow::showEvent(e);
+        layoutShell();
+        if (buttonView_) buttonView_->show();
+        if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
+    }
+    void changeEvent(QEvent *e) override {
+        QMainWindow::changeEvent(e);
+        if (e->type() == QEvent::WindowStateChange) {
+            if (isMinimized()) {
+                for (auto *v : {buttonView_, overlayView_, popoutView_})
+                    if (v) v->hide();
+            } else {
+                layoutShell();
+                if (buttonView_) buttonView_->show();
+                if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
+            }
+        }
+    }
     void closeEvent(QCloseEvent *e) override { saveState(); QMainWindow::closeEvent(e); }
 
 private:
@@ -720,6 +748,16 @@ private:
         // hitam nyembul di luar panel. Blur panel shell sudah mati
         // (styles.css shell-window), jadi tidak ada kaca tembus.
         Q_UNUSED(opaque);
+        // Child HWND di Windows TIDAK alpha-blend dengan sibling di
+        // bawahnya: WA_TranslucentBackground + page transparan di
+        // child widget tetap melukis kotak opaque, sudut panel
+        // rounded jadi kotak (verdict Mr Wan 2026-12-09 04:16 WIB,
+        // overlay Agent tema terang). Shell harus jendela top-level
+        // frameless supaya DWM mengomposit alpha-nya; Qt::Tool
+        // menahannya dari taskbar. Mask panel tetap dipasang
+        // sebagai pengaman bentuk.
+        view->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint
+                             | Qt::NoDropShadowWindowHint);
         p->setBackgroundColor(Qt::transparent);
         view->setPage(p);
         view->setAttribute(Qt::WA_TranslucentBackground);
@@ -776,6 +814,7 @@ private:
         connect(lumTimer, &QTimer::timeout, this, [this] { probePageBgLum(); probePdfContentType(activeId_); });
         lumTimer->start(2000);
         layoutShell();
+        if (isVisible()) buttonView_->show();
     }
     QPoint buttonPos() {
         QJsonArray pos = state_["button_pos"].toArray();
@@ -815,13 +854,13 @@ private:
     void schedulePanelMask(QWidget *v) {
         if (!v) return;
         applyPanelMask(v);
-        for (int ms : {0, 50, 250})
+        for (int ms : {0, 50, 250, 600, 1200})
             QTimer::singleShot(ms, this, [this, v] {
                 if (v == overlayView_ || v == popoutView_) applyPanelMask(v);
             });
     }
     bool cursorInShell() {
-        QPoint c=mapFromGlobal(QCursor::pos());
+        QPoint c=QCursor::pos(); // shell top-level: geometri global
         return buttonView_->geometry().contains(c)
             || (overlayView_ && overlayView_->isVisible() && overlayView_->geometry().contains(c))
             || (popoutView_ && popoutView_->isVisible() && popoutView_->geometry().contains(c));
@@ -855,18 +894,20 @@ private:
         QPoint bp = buttonPos();
         bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
         bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
-        buttonView_->setGeometry(bp.x(), bp.y(), 56, 56);
+        QPoint org = mapToGlobal(QPoint(0, 0));
+        buttonView_->setGeometry(org.x() + bp.x(), org.y() + bp.y(), 56, 56);
+        if (isVisible() && !isMinimized()) buttonView_->show();
         buttonView_->raise();
         layoutPdfToolbar(); // di bawah overlay/popout yang di-raise sesudah ini
         if (overlayView_) {
             int ow = qMin(420, width() - 16), oh = qMin(640, height() - 16);
-            overlayView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - ow - 8)),
-                                      qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
+            overlayView_->setGeometry(org.x() + qBound(8, bp.x(), qMax(8, width() - ow - 8)),
+                                      org.y() + qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
             overlayView_->raise(); schedulePanelMask(overlayView_);
         }
         if (popoutView_) {
-            popoutView_->setGeometry(qBound(8, bp.x(), qMax(8, width() - 348)),
-                                     qBound(8, bp.y() + 60, qMax(8, height() - 100)), 340, 92);
+            popoutView_->setGeometry(org.x() + qBound(8, bp.x(), qMax(8, width() - 348)),
+                                     org.y() + qBound(8, bp.y() + 60, qMax(8, height() - 100)), 340, 92);
             popoutView_->raise(); schedulePanelMask(popoutView_);
         }
     }
@@ -1356,14 +1397,24 @@ private:
     // terang (Mr Wan 2026-12-08 23:17 WIB).
     void probePageBgLum() {
         QWebEngineView *v = views_.value(activeId_);
-        if (!v) return;
-        v->page()->runJavaScript(
-            "(function(){function bg(el){return el?getComputedStyle(el).backgroundColor:''}"
-            "var c=bg(document.body);"
-            "if(!c||c==='transparent'||/rgba\\(0, 0, 0, 0\\)/.test(c))c=bg(document.documentElement);"
-            "var m=/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([0-9.]+))?\\)/.exec(c||'');"
+        if (!v || !buttonView_) return;
+        // Titik di bawah tombol B: latar yang benar-benar di
+        // belakang glyph, bukan body (sering transparan, isi
+        // halaman menggambar latarnya di div dalam — probe lama
+        // balik -1, B putih terus di tema/halaman terang).
+        QPoint c = buttonView_->geometry().center() - v->mapToGlobal(QPoint(0, 0));
+        QString js = QString(
+            "(function(x,y){function lum(c){var m=/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([0-9.]+))?\\)/.exec(c||'');"
             "if(!m||(m[4]!==undefined&&parseFloat(m[4])<0.05))return -1;"
-            "return Math.round((0.2126*m[1]+0.7152*m[2]+0.0722*m[3])/255*1000);})()",
+            "return Math.round((0.2126*m[1]+0.7152*m[2]+0.0722*m[3])/255*1000)}"
+            "var el=document.elementFromPoint(x,y);"
+            "while(el){var l=lum(getComputedStyle(el).backgroundColor);if(l>=0)return l;el=el.parentElement}"
+            "var l2=lum(getComputedStyle(document.documentElement).backgroundColor);if(l2>=0)return l2;"
+            "var meta=document.querySelector('meta[name=theme-color]');"
+            "if(meta){var h=/^#([0-9a-f]{6})$/i.exec(meta.content||'');"
+            "if(h){var n=parseInt(h[1],16);return Math.round((0.2126*(n>>16&255)+0.7152*(n>>8&255)+0.0722*(n&255))/255*1000)}}"
+            "return -1})(%1,%2)").arg(c.x()).arg(c.y());
+        v->page()->runJavaScript(js,
             [this, v](const QVariant &r) {
                 if (views_.value(activeId_) != v) return;
                 double lum = r.toDouble();

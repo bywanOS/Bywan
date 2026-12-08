@@ -341,13 +341,16 @@ function attachRowGestures(li, account) {
     if (e.button !== 0 || e.target.closest('.agent-menu')) return;
     startX = e.clientX; startY = e.clientY;
     armed = false; dragging = false;
-    // Capture sejak tekan: pointermove/up tetap sampai ke baris
-    // walau kursor keluar baris/overlay (drag laptop Mr Wan gagal
-    // karena move hilang begitu keluar dari tombol baris).
-    try { li.setPointerCapture(e.pointerId); } catch (_) {}
+    // JANGAN capture sejak tekan: capture di li me-retarget klik
+    // dari tombol baris ke li, klik biasa mati (bug 1.0.13,
+    // Mr Wan tidak bisa masuk profile lain). Capture baru
+    // dipasang sesudah tahan terpicu, supaya drag tetap dapat
+    // pointermove/up walau kursor keluar baris/overlay.
+    const pointerId = e.pointerId;
     timer = setTimeout(() => {
       armed = true;
       li.classList.add('longpress');
+      try { li.setPointerCapture(pointerId); } catch (_) {}
     }, 450);
   });
   li.addEventListener('pointermove', (e) => {

@@ -43,8 +43,17 @@ function renderAvatar(state) {
   const manual = !!(active && active.manualAvatar);
   const src = (active && active.manualAvatar)
     || 'assets/brand/bywan-b-glyph.png';
-  const lum = state && typeof state.pageBgLum === 'number'
-    ? state.pageBgLum : 0;
+  let lum = state && typeof state.pageBgLum === 'number'
+    ? state.pageBgLum : null;
+  if (lum === null) {
+    // Latar halaman belum terbaca: ikut tema app, jangan default
+    // putih (B hilang di tema terang).
+    const bg = state && state.themeColors && state.themeColors.bg;
+    const hex = /^#([0-9a-f]{6})$/i.exec(bg || '');
+    lum = hex ? (0.2126 * (parseInt(hex[1], 16) >> 16 & 255)
+      + 0.7152 * (parseInt(hex[1], 16) >> 8 & 255)
+      + 0.0722 * (parseInt(hex[1], 16) & 255)) / 255 * 1000 : 0;
+  }
   floatImg.classList.toggle('on-light', !manual && lum > 550);
   if (floatImg.dataset.src !== src) {
     floatImg.dataset.src = src;
