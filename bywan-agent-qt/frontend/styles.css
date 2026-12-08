@@ -294,7 +294,23 @@ button:focus-visible, input:focus-visible, select:focus-visible {
    theme-apply.js mengikuti terang/gelap tema app. */
 img.brand-icon { object-fit: contain; }
 /* Logo B Talk memenuhi tile seperti avatar Muse, tanpa gap. */
-.agent-tile .brand-talk { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-icon); }
+/* Full-bleed (Mr Wan 2026-12-08 18:31): latar resmi brand
+   memenuhi tile 44px, radius tile memotong rapi. Artwork tile
+   penuh cover 100%; glyph transparan 72% di latar brand-nya,
+   rata semua agent, tidak ada kotak di dalam kotak tema. */
+.agent-tile:has(> img.brand-img) { overflow: hidden; border-color: transparent; }
+.agent-tile .brand-img { width: 100%; height: 100%; object-fit: contain; padding: 14%; box-sizing: border-box; border-radius: var(--radius-icon); }
+.agent-tile:has(> .brand-talk) { background: #e50914; }
+.agent-tile:has(> .brand-chatgpt), .agent-tile:has(> .brand-grok),
+.agent-tile:has(> .brand-perplexity) { background: #000; }
+.agent-tile:has(> .brand-claude) { background: #f0eee6; }
+.agent-tile:has(> .brand-gemini), .agent-tile:has(> .brand-crosswalk),
+.agent-tile:has(> .brand-muse), .agent-tile:has(> .brand-whatsapp) { background: #fff; }
+.agent-tile .brand-chatgpt { filter: invert(1); }
+.agent-tile .brand-talk, .agent-tile .brand-muse, .agent-tile .brand-grok,
+.agent-tile .brand-perplexity, .agent-tile .brand-whatsapp {
+  object-fit: cover; padding: 0;
+}
 /* Avatar custom agent: memenuhi tile, dipotong mengikuti radius ikon. */
 .avatar-img {
   width: 100%; height: 100%; display: block;

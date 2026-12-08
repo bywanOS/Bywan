@@ -33,7 +33,7 @@ const THEME_STYLES = [
 const THEME_COLORS = [
   ["Hitam Merah Bywan", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
   ["Putih", "#ffffff", "#e61b1b", "#111111", "#666666", "#f0f0f0", "#ffffff"],
-  ["Kertas krem", "#f5efe0", "#c0392b", "#2b2118", "#7a6a58", "#ede3d0", "#ffffff"],
+  ["Kertas krem", "#f5efe0", "#c0392b", "#2b2118", "#66553f", "#ede3d0", "#ffffff"],
   ["Samudra biru", "#06283d", "#29b6f6", "#ffffff", "#9cc4d8", "#0b3a56", "#06283d"],
   ["Hutan hijau", "#0e2417", "#43a047", "#ffffff", "#a5c4ae", "#173a26", "#ffffff"],
   ["Unggu", "#1e1033", "#9c4dff", "#ffffff", "#c3aee0", "#2c1a4a", "#ffffff"],
@@ -64,12 +64,25 @@ function applyTheme() {
   root.setProperty("--bg", bg); root.setProperty("--accent", accent);
   root.setProperty("--text", text); root.setProperty("--muted", muted);
   root.setProperty("--surface", surface);
-  // on-accent sama native onAccent(): luminansi aksen >165
-  // teks gelap, selain itu putih (kolom tabel tidak dipakai).
-  const an = parseInt(accent.slice(1), 16);
-  const alum = 0.299 * (an >> 16 & 255) + 0.587 * (an >> 8 & 255)
-    + 0.114 * (an & 255);
-  root.setProperty("--on-accent", alum > 165 ? "#1a1a1a" : "#ffffff");
+  // on-accent sama native onAccent(): hitam/putih yang kontrasnya
+  // lebih tinggi di atas aksen (bukan ambang luminansi lama).
+  // accent-ink: aksen sebagai tinta di latar tema; aksen terang
+  // di tema terang (Kuning) dicampur warna teks supaya terbaca.
+  const relLum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = [n >> 16 & 255, n >> 8 & 255, n & 255]
+      .map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92
+        : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const aLum = relLum(accent);
+  root.setProperty("--on-accent",
+    (aLum + 0.05) / 0.05 > 1.05 / (aLum + 0.05) ? "#1a1a1a" : "#ffffff");
+  const bLum = relLum(bg);
+  const aCr = (Math.max(aLum, bLum) + 0.05)
+    / (Math.min(aLum, bLum) + 0.05);
+  root.setProperty("--accent-ink", aCr >= 3 ? accent
+    : `color-mix(in srgb, ${accent} 50%, ${text})`);
   // Nebula dicampur latar tema seperti native nebulaFrom/To.
   const bn2 = parseInt(bg.slice(1), 16);
   const br = bn2 >> 16 & 255, bgc = bn2 >> 8 & 255, bb = bn2 & 255;
@@ -85,6 +98,9 @@ function applyTheme() {
   const lum = (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255)
     + 0.0722 * (n & 255)) / 255;
   root.colorScheme = lum > 0.5 ? "light" : "dark";
+  // Tone untuk ikon brand monokrom (glyph ChatGPT hitam dibalik
+  // jadi putih di tema gelap lewat CSS, bukan file kedua).
+  document.documentElement.dataset.tone = lum > 0.5 ? "light" : "dark";
 }
 function readFragmentTheme() {
   // Tema dari app: query ?style=&color= atau fragment #style=&color=
@@ -255,15 +271,17 @@ function el(tag, cls, text) {
   if (text != null) n.textContent = text;
   return n;
 }
-// Aksi member ikon saja (permintaan Mr Wan 2026-12-08): path dari set
-// ikon garis 24 yang sama dengan shell/ Talk (pensil + power dari
-// icons.js shell, kunci Lucide key-round, sampah dari icons.js shell).
+// Aksi member ikon saja (permintaan Mr Wan 2026-12-08): semua path
+// Lucide asli set 24 (pencil, key-round, power, trash-2, user-minus),
+// bobot sama dengan ikon tombol Talk lain.
 // Label lengkap tetap di title + aria-label (diterjemahkan theme-boot).
 const ACTION_ICONS = {
-  pencil: '<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/>',
+  pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   key: '<path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
-  power: '<path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/>',
-  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  // Lucide user-minus (set yang sama dengan key-round di atas).
+  kick: '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h4"/><path d="M16 11h6"/>',
 };
 function iconBtn(icon, label, cls) {
   const b = el("button", "action-icon-btn" + (cls ? " " + cls : ""));
@@ -294,27 +312,111 @@ function myMember() {
   return members.find((m) => m.kind === "human" && m.name === cfg.displayName)
       || members.find((m) => m.kind === "human");
 }
-function avatarFor(name, cls, url) {
+// Nama dinormalisasi (huruf kecil, tanpa spasi/tanda) supaya
+// "GPT Wan", "gptwan", "ChatGPT" ketemu peta yang sama.
+function normName(name) {
+  return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+// Ikon brand resmi nempel di folder Talk (brand-*.png, 128px,
+// sumber drawable brand APK/icon-library). Dipakai HANYA kalau
+// avatar_url kosong/gagal muat: foto asli member selalu menang.
+// Wanna/ALLFAA = Muse, jadi fallback terakhirnya ikon Muse.
+const BRAND_AVATARS = {
+  gemini: "gemini",
+  gptwan: "chatgpt", chatgpt: "chatgpt", gpt: "chatgpt",
+  dexter: "claude", claude: "claude", claudecode: "claude",
+  crosswalk: "crosswalk",
+  whatsapp: "whatsapp", wa: "whatsapp",
+  grok: "grok",
+  perplexity: "perplexity",
+  wanna: "muse", allfaa: "muse", muse: "muse",
+};
+// Ikon garis Lucide asli (set 24 yang sama dengan tombol Talk):
+// user untuk pemilik tanpa foto, sisanya ikon ruang per kata kunci.
+const LINE_ICONS = {
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  landmark: '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  penTool: '<path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/>',
+  clapperboard: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+};
+function lineIconSvg(key) {
+  return '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + LINE_ICONS[key] + "</svg>";
+}
+function avatarFor(name, cls, url, kind) {
   const a = el("div", cls);
-  let h = 0;
-  for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  a.style.background = AVATAR_COLORS[h % AVATAR_COLORS.length];
   a.setAttribute("aria-hidden", "true");
   const safeUrl = url && (/^https:\/\//.test(url) || /^data:image\//.test(url)
     || /^blob:/.test(url)) ? url : null;
+  // Fallback tanpa foto: brand dikenal -> ikon brand di tile
+  // netral; pemilik (human) -> ikon user; sisanya huruf tile
+  // warna hash seperti sebelumnya.
+  const fallback = () => {
+    const brand = kind === "human" ? null : BRAND_AVATARS[normName(name)];
+    if (brand) {
+      a.classList.add("brand-avatar","brand-avatar-"+brand);
+      a.style.background = "";
+      const img = document.createElement("img");
+      img.className = "brand-img brand-" + brand;
+      img.src = "brand-" + brand + ".png";
+      img.alt = ""; img.loading = "lazy"; img.draggable = false;
+      img.onerror = () => {
+        img.remove();
+        a.classList.remove("brand-avatar","brand-avatar-"+brand);
+        letterTile();
+      };
+      a.append(img);
+    } else if (kind === "human"
+        || (kind !== "agent"
+          && ["mrwan", "bywan", "alwanfaiq"].includes(normName(name)))) {
+      a.classList.add("user-avatar");
+      a.style.background = "";
+      a.innerHTML = lineIconSvg("user");
+    } else {
+      letterTile();
+    }
+  };
+  const letterTile = () => {
+    let h = 0;
+    for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    a.style.background = AVATAR_COLORS[h % AVATAR_COLORS.length];
+    a.textContent = (name || "?").slice(0, 1).toUpperCase();
+  };
   if (safeUrl) {
     const img = document.createElement("img");
     img.src = safeUrl; img.alt = ""; img.loading = "lazy";
-    img.onerror = () => { img.remove(); a.textContent = (name || "?").slice(0, 1).toUpperCase(); };
+    img.onerror = () => { img.remove(); fallback(); };
     a.append(img);
   } else {
-    a.textContent = (name || "?").slice(0, 1).toUpperCase();
+    fallback();
   }
+  return a;
+}
+// Ikon ruang: kata kunci nama ruang -> ikon library, bukan huruf.
+// Tanpa kata kunci tetap ikon hash default ukuran sama.
+function roomIconFor(name) {
+  const n = String(name || "").toLowerCase();
+  let key = "hash";
+  if (/program|code|koding|dev\b|teknis|software/.test(n)) key = "code";
+  else if (/alfa|history|sejarah|arsip|archive/.test(n)) key = "landmark";
+  else if (/corps|team|tim\b|grup|group|komunitas/.test(n)) key = "users";
+  else if (/desain|design|brand|visual/.test(n)) key = "penTool";
+  else if (/konten|content|media|video|film/.test(n)) key = "clapperboard";
+  const a = el("div", "room-avatar");
+  a.setAttribute("aria-hidden", "true");
+  a.innerHTML = lineIconSvg(key);
   return a;
 }
 function memberAvatarUrl(name) {
   const m = members.find((x) => x.name === name);
   return m ? m.avatar_url : null;
+}
+function memberKind(name) {
+  const m = members.find((x) => x.name === name);
+  return m ? m.kind : null;
 }
 function withTimeout(promise, ms, label) {
   return Promise.race([
@@ -540,7 +642,7 @@ function renderRoomList() {
   wrap.replaceChildren(...rooms.map((r) => {
     const b = el("button", "room-item" + (room && r.id === room.id ? " active" : ""));
     b.type = "button";
-    b.append(avatarFor(r.name, "room-avatar"), el("span", null, r.name));
+    b.append(roomIconFor(r.name), el("span", null, r.name));
     b.onclick = () => openRoom(r.id);
     return b;
   }));
@@ -646,7 +748,7 @@ async function loadMessages() {
 }
 
 function renderRoomMeta() {
-  const agents = members.filter((m) => m.is_active && m.kind === "agent");
+  const agents = members.filter((m) => m.is_active && m.kind === "agent" && m.invite_status !== "kicked");
   const online = agents.filter((m) => presenceOf(m) !== "offline").length;
   const invited = agents.filter((m) => m.invite_status === "invited").length;
   $("roomMeta").textContent = agents.length
@@ -682,11 +784,32 @@ function subscribe() {
     });
 }
 
+
+// Tombol kick per ruang (user-minus) + konfirmasi inline dua
+// langkah, dipakai monitor dan Kelola/Room settings. Strip
+// konfirmasi jadi baris sendiri di bawah kartu, bukan kolom.
+function kickBtn(m, row) {
+  const kick = iconBtn("kick", "Keluarkan dari ruang ini", "danger");
+  kick.onclick = () => {
+    if (row.querySelector(".kick-confirm")) return;
+    const strip = el("div", "kick-confirm");
+    strip.append(el("span", "muted",
+      "Keluarkan " + m.name + " dari ruang ini? Ruang lain aman, bisa diundang lagi."));
+    const sure = el("button", "danger", "Keluarkan");
+    sure.type = "button"; sure.onclick = () => kickMember(m);
+    const cancel = el("button", null, "Batal");
+    cancel.type = "button"; cancel.onclick = () => strip.remove();
+    strip.append(sure, cancel);
+    row.append(strip);
+  };
+  return kick;
+}
+
 // ---------------------------------------------------------------- monitor
 function renderMembers() {
   const wrap = $("memberList");
   wrap.replaceChildren();
-  const active = members.filter((m) => m.is_active);
+  const active = members.filter((m) => m.is_active && m.invite_status !== "kicked");
   if (!active.length) {
     wrap.append(el("p", "muted", "Belum ada anggota. Tambah agent pertama lewat tombol di kiri."));
     return;
@@ -699,7 +822,7 @@ function renderMembers() {
     }
     const presence = presenceOf(m);
     const row = el("div", "member");
-    const avatar = avatarFor(m.name, "avatar", m.avatar_url);
+    const avatar = avatarFor(m.name, "avatar", m.avatar_url, m.kind);
     avatar.append(el("span", "dot " + presence));
     const main = el("div", "member-main");
     const head = el("div", "member-head");
@@ -717,6 +840,10 @@ function renderMembers() {
     main.append(meta);
     if (m.role) { const r = el("small", "member-role", m.role); r.title = m.role; main.append(r); }
     row.append(avatar, main);
+    if (m.kind !== "agent") {
+      // Baris aksi kosong: tinggi kartu pemilik sama dengan agent.
+      row.append(el("div", "member-actions"));
+    }
     if (m.kind === "agent") {
       const actions = el("div", "member-actions");
       const edit = iconBtn("pencil", "Edit");
@@ -733,7 +860,7 @@ function renderMembers() {
         if (error) roomMsg(error.message); else loadMembers();
       };
       if (PREVIEW) off.disabled = true;
-      actions.append(rotate, off);
+      actions.append(rotate, off, kickBtn(m, row));
       row.append(actions);
     }
     wrap.append(row);
@@ -767,6 +894,9 @@ document.addEventListener("keydown", (e) => {
 // pernah dibaca atau ditampilkan di sini.
 function mgmtError(err) {
   const t = (err && err.message) || String(err);
+  if (/talk_kick_member/i.test(t)) {
+    return "Fitur kick belum aktif di Supabase. Jalankan patch-kick-member.sql sekali di SQL Editor, lalu coba lagi.";
+  }
   if (/talk_(update_agent|set_agent_active|delete_agent|update_room|room_members|set_agent_avatar)|PGRST202|42883|Could not find the function/i.test(t)) {
     return "Fitur kelola belum aktif di Supabase. Jalankan patch-management.sql sekali di SQL Editor, lalu coba lagi.";
   }
@@ -777,59 +907,88 @@ function settingsMsg(t, ok = false) {
   n.textContent = t || ""; n.classList.toggle("ok", ok);
 }
 
+let avatarSyncRunning = false;
 async function syncPendingAvatars() {
   // Autosync avatar terdeteksi Bywan Agent -> anggota Talk.
   // App mengirim data URL (avatar lokalnya); di sini di-upload ke
   // bucket talk-avatars lalu URL https-nya disimpan lewat RPC
   // pemilik. Nama file membawa hash isi: foto sama tidak
   // di-upload/ditulis ulang, foto berubah langsung terganti.
+  // Pending HANYA dihapus sesudah sukses (atau terbukti sudah
+  // sama): gagal upload/RPC tetap dicoba lagi pada load anggota
+  // berikutnya, tidak hilang diam-diam seperti sebelumnya.
   const names = Object.keys(pendingAvatarSync);
-  if (!names.length || PREVIEW || !supabase || !room) return;
-  // Nama akun di Bywan Agent bisa beda dari nama anggota Talk.
-  const AVATAR_ALIASES = { "ChatGPT": "GPT Wan" };
-  for (const name of names) {
-    let url = pendingAvatarSync[name];
-    const m = members.find((x) => x.name === name
-      || x.name === AVATAR_ALIASES[name]);
-    if (!m) continue;
-    delete pendingAvatarSync[name];
-    if (m.avatar_url === url) continue;
-    if (/^data:image\//.test(url)) {
-      let h = 0;
-      for (let i = 0; i < url.length; i++) {
-        h = ((h << 5) - h + url.charCodeAt(i)) >>> 0;
-      }
-      const tag = h.toString(36);
-      if (m.avatar_url && m.avatar_url.includes("-" + tag + ".")) continue;
-      try {
-        const blob = await (await fetch(url)).blob();
-        const ext = blob.type === "image/jpeg" ? "jpg"
-          : blob.type === "image/webp" ? "webp" : "png";
-        const path = room.id + "/" + m.id + "-" + tag + "." + ext;
-        const up = await supabase.storage.from("talk-avatars")
-          .upload(path, blob, { upsert: true, contentType: blob.type });
-        if (up.error) {
-          console.warn("autosync foto " + m.name + " gagal upload: "
-            + up.error.message);
-          continue;
-        }
-        url = supabase.storage.from("talk-avatars")
-          .getPublicUrl(path).data.publicUrl;
-      } catch (err) {
-        console.warn("autosync foto " + m.name + " gagal: "
-          + (err && err.message ? err.message : err));
+  if (!names.length || PREVIEW || !supabase || !room
+      || avatarSyncRunning) return;
+  avatarSyncRunning = true;
+  try {
+    // Nama akun di Bywan Agent bisa beda dari nama anggota Talk
+    // (Claude di app = Dexter di Talk, ChatGPT = GPT Wan,
+    // Muse = Wanna). Kunci + nilai ternormalisasi (normName),
+    // cocok persis selalu dicoba lebih dulu.
+    const AVATAR_ALIASES = {
+      chatgpt: ["gptwan"],
+      gptwan: ["chatgpt"],
+      claude: ["dexter"],
+      dexter: ["claude"],
+      muse: ["wanna"],
+      wanna: ["muse"],
+    };
+    for (const name of names) {
+      let url = pendingAvatarSync[name];
+      if (!url) continue;
+      const wanted = [normName(name),
+        ...(AVATAR_ALIASES[normName(name)] || [])];
+      const m = members.find((x) => wanted.includes(normName(x.name)));
+      if (!m) continue; // belum ada di ruang ini: coba lagi nanti
+      if (m.avatar_url === url) {
+        delete pendingAvatarSync[name];
         continue;
       }
+      if (/^data:image\//.test(url)) {
+        let h = 0;
+        for (let i = 0; i < url.length; i++) {
+          h = ((h << 5) - h + url.charCodeAt(i)) >>> 0;
+        }
+        const tag = h.toString(36);
+        if (m.avatar_url && m.avatar_url.includes("-" + tag + ".")) {
+          delete pendingAvatarSync[name];
+          continue;
+        }
+        try {
+          const blob = await (await fetch(url)).blob();
+          const ext = blob.type === "image/jpeg" ? "jpg"
+            : blob.type === "image/webp" ? "webp" : "png";
+          const path = room.id + "/" + m.id + "-" + tag + "." + ext;
+          const up = await supabase.storage.from("talk-avatars")
+            .upload(path, blob, { upsert: true, contentType: blob.type });
+          if (up.error) {
+            console.warn("autosync foto " + m.name + " gagal upload: "
+              + up.error.message);
+            continue; // pending dipertahankan, dicoba lagi nanti
+          }
+          url = supabase.storage.from("talk-avatars")
+            .getPublicUrl(path).data.publicUrl;
+        } catch (err) {
+          console.warn("autosync foto " + m.name + " gagal: "
+            + (err && err.message ? err.message : err));
+          continue; // pending dipertahankan, dicoba lagi nanti
+        }
+      }
+      const { error } = await supabase.rpc("talk_set_agent_avatar", {
+        p_member_id: m.id, p_avatar_url: url,
+      });
+      if (error) {
+        console.warn("autosync foto " + m.name + " gagal simpan: "
+          + error.message);
+        // pending dipertahankan, dicoba lagi pada load berikutnya
+      } else {
+        m.avatar_url = url;
+        delete pendingAvatarSync[name];
+      }
     }
-    const { error } = await supabase.rpc("talk_set_agent_avatar", {
-      p_member_id: m.id, p_avatar_url: url,
-    });
-    if (error) {
-      console.warn("autosync foto " + m.name + " gagal simpan: "
-        + error.message);
-    } else {
-      m.avatar_url = url;
-    }
+  } finally {
+    avatarSyncRunning = false;
   }
 }
 
@@ -840,12 +999,12 @@ function renderManageList() {
     wrap.append(el("p", "muted", "Belum ada anggota di ruang ini."));
     return;
   }
-  const sorted = [...members].sort((a, b) =>
+  const sorted = members.filter((m) => m.invite_status !== "kicked").sort((a, b) =>
     (b.is_active - a.is_active) ||
     a.division.localeCompare(b.division) || a.name.localeCompare(b.name));
   for (const m of sorted) {
     const row = el("div", "manage-row" + (m.is_active ? "" : " inactive"));
-    row.append(avatarFor(m.name, "manage-avatar", m.avatar_url));
+    row.append(avatarFor(m.name, "manage-avatar", m.avatar_url, m.kind));
     const main = el("div", "manage-main");
     const title = el("b", null, m.name);
     if (m.kind === "human") title.append(el("span", "badge", "pemilik"));
@@ -885,7 +1044,7 @@ function renderManageList() {
           el("span", "muted", "Token " + m.name + " mati selamanya. Pesan lama tetap ada."),
           sure, cancel);
       };
-      actions.append(edit, toggle, del);
+      actions.append(edit, toggle, kickBtn(m, row), del);
       row.append(actions);
     }
     wrap.append(row);
@@ -912,6 +1071,24 @@ async function setAgentActive(m, active) {
   if (error) { settingsMsg(mgmtError(error)); return; }
   settingsMsg(m.name + (active ? " aktif lagi." : " dinonaktifkan, tokennya ditolak sampai diaktifkan lagi."), true);
   await refreshAfterManage();
+}
+
+async function kickMember(m) {
+  // Kick per ruang: agent keluar dari ruang aktif saja, token dan
+  // ruang lain tidak terpengaruh. Bisa diundang lagi manual.
+  if (PREVIEW) {
+    m.invite_status = "kicked";
+    renderMembers(); renderTargets(); renderRoomMeta();
+    if ($("settingsDialog").open) renderManageList();
+    return;
+  }
+  const { error } = await supabase.rpc("talk_kick_member", {
+    p_room_id: room.id, p_member_id: m.id,
+  });
+  if (error) { roomMsg(mgmtError(error)); return; }
+  roomMsg(m.name + " dikeluarkan dari ruang ini.");
+  await loadMembers();
+  if ($("settingsDialog").open) renderManageList();
 }
 
 async function deleteAgent(m) {
@@ -983,7 +1160,8 @@ function renderEditAvatarPreview() {
   const box = $("editAvatarPreview");
   box.replaceChildren(avatarFor(
     editingMember ? editingMember.name : "?", "manage-avatar",
-    editingMember ? editingMember.avatar_url : null));
+    editingMember ? editingMember.avatar_url : null,
+    editingMember ? editingMember.kind : null));
   $("editAvatarRemoveBtn").hidden = !(editingMember && editingMember.avatar_url);
 }
 function openEditAgent(m) {
@@ -1121,8 +1299,8 @@ async function openInviteDialog() {
     return;
   }
   wrap.replaceChildren(...data.map((a) => {
-    const row = el("div", "manage-row");
-    row.append(avatarFor(a.name, "manage-avatar", a.avatar_url));
+    const row = el("div", "manage-row invite-row");
+    row.append(avatarFor(a.name, "manage-avatar", a.avatar_url, a.kind));
     const main = el("div", "member-main");
     main.append(el("b", null, a.name));
     main.append(el("small", null, "Divisi " + a.division +
@@ -1362,7 +1540,8 @@ function renderTimeline(scrollBottom = false) {
     lastSender = m.sender_name;
     const row = el("article", "msg-row" + (mine ? " mine" : "") + (compact ? " compact" : ""));
     row.dataset.msgId = m.id;
-    row.append(avatarFor(m.sender_name, "msg-avatar", memberAvatarUrl(m.sender_name)));
+    row.append(avatarFor(m.sender_name, "msg-avatar",
+      memberAvatarUrl(m.sender_name), memberKind(m.sender_name)));
     const col = el("div", "msg-col");
     if (!compact) {
       const meta = el("div", "msg-meta");
@@ -1464,7 +1643,8 @@ function renderThread() {
   }
   for (const c of comments) {
     const row = el("div", "thread-comment");
-    row.append(avatarFor(c.sender_name, "msg-avatar", memberAvatarUrl(c.sender_name)));
+    row.append(avatarFor(c.sender_name, "msg-avatar",
+      memberAvatarUrl(c.sender_name), memberKind(c.sender_name)));
     const col = el("div", "msg-col");
     const meta = el("div", "msg-meta");
     meta.append(el("b", null, c.sender_name), el("span", null, clock(c.created_at)));
@@ -1596,7 +1776,7 @@ function renderTargets() {
   item("all", "@Semua");
   menu.append(el("div", "target-group", "Divisi"));
   for (const d of DIVISIONS.slice(1)) item("division:" + d, "Divisi " + d);
-  const agents = members.filter((x) => x.is_active && x.kind === "agent");
+  const agents = members.filter((x) => x.is_active && x.kind === "agent" && x.invite_status !== "kicked");
   if (agents.length) {
     menu.append(el("div", "target-group", "Agent"));
     for (const m of agents) {

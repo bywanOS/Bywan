@@ -9,7 +9,7 @@
   var COLORS = [
     ["#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
     ["#ffffff", "#e61b1b", "#111111", "#666666", "#f0f0f0", "#ffffff"],
-    ["#f5efe0", "#c0392b", "#2b2118", "#7a6a58", "#ede3d0", "#ffffff"],
+    ["#f5efe0", "#c0392b", "#2b2118", "#66553f", "#ede3d0", "#ffffff"],
     ["#06283d", "#29b6f6", "#ffffff", "#9cc4d8", "#0b3a56", "#06283d"],
     ["#0e2417", "#43a047", "#ffffff", "#a5c4ae", "#173a26", "#ffffff"],
     ["#1e1033", "#9c4dff", "#ffffff", "#c3aee0", "#2c1a4a", "#ffffff"],
@@ -45,12 +45,26 @@
   root.setProperty("--bg", c[0]); root.setProperty("--accent", c[1]);
   root.setProperty("--text", c[2]); root.setProperty("--muted", c[3]);
   root.setProperty("--surface", c[4]);
-  // on-accent sama native onAccent(): luminansi aksen >165
-  // teks gelap, selain itu putih. Tabel c[5] tidak dipakai lagi.
-  var an = parseInt(c[1].slice(1), 16);
-  var alum = 0.299 * (an >> 16 & 255) + 0.587 * (an >> 8 & 255)
-    + 0.114 * (an & 255);
-  root.setProperty("--on-accent", alum > 165 ? "#1a1a1a" : "#ffffff");
+  // on-accent + accent-ink sama hitungan app.js/native:
+  // hitam/putih kontras tertinggi di atas aksen; aksen sebagai
+  // tinta dicampur warna teks bila kontras ke latar < 3.
+  function relLum(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    var ch = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function (v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92
+        : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+  var aLum = relLum(c[1]);
+  root.setProperty("--on-accent",
+    (aLum + 0.05) / 0.05 > 1.05 / (aLum + 0.05) ? "#1a1a1a" : "#ffffff");
+  var bLum = relLum(c[0]);
+  var aCr = (Math.max(aLum, bLum) + 0.05)
+    / (Math.min(aLum, bLum) + 0.05);
+  root.setProperty("--accent-ink", aCr >= 3 ? c[1]
+    : "color-mix(in srgb, " + c[1] + " 50%, " + c[2] + ")");
   // Nebula dicampur latar tema seperti native nebulaFrom/To:
   // blend(bg, ungu/teal, 0.72 gelap / 0.38 terang).
   var bn = parseInt(c[0].slice(1), 16);
@@ -63,6 +77,9 @@
   }
   root.setProperty("--nebula-from", blend(0x3b, 0x1d, 0x6e));
   root.setProperty("--nebula-to", blend(0x0b, 0x4f, 0x4a));
+  // Tone tema (sama hitungan luminansi app.js) untuk ikon brand
+  // monokrom: glyph ChatGPT hitam dibalik di tema gelap via CSS.
+  document.documentElement.dataset.tone = blum > 128 ? "light" : "dark";
 })();
 
 // Bahasa Talk ID/EN: dari fragment app (#lang=en / config lang),
@@ -151,7 +168,8 @@
     "Nama itu sudah dipakai anggota lain di ruang ini.":"That name is already used by another member in this room.",
     "Sesi login tidak terpasang dalam 10 detik. Coba login lagi.":"Login session did not settle within 10 seconds. Try again.",
     "Sesi tersimpan tidak terbaca dalam 10 detik.":"Saved session was not readable within 10 seconds.",
-    "Token baru":"New token","Semua":"Everyone","Bahasa":"Language","Nonaktifkan":"Deactivate","Aktifkan lagi":"Reactivate","Hapus":"Delete","Edit foto":"Edit photo","Token baru — putar token agent ini, token lama langsung mati":"New token — rotate this agent token, the old token dies immediately"
+    "Token baru":"New token","Semua":"Everyone","Bahasa":"Language","Nonaktifkan":"Deactivate","Aktifkan lagi":"Reactivate","Hapus":"Delete","Edit foto":"Edit photo","Token baru — putar token agent ini, token lama langsung mati":"New token — rotate this agent token, the old token dies immediately",
+    "Keluarkan dari ruang ini":"Remove from this room","Keluarkan":"Remove"
   };
   var PREFIX = [
     ["Gagal kirim: ","Send failed: "],["Gagal buat agent: ","Create agent failed: "],

@@ -28,5 +28,13 @@
     <file>frontend/assets/brand/bywan-b.png</file>
     <file>frontend/assets/brand/muse-icon-400x400.png</file>
     <file>frontend/talk/bywan-b.png</file>
+    <file>frontend/talk/brand-chatgpt.png</file>
+    <file>frontend/talk/brand-claude.png</file>
+    <file>frontend/talk/brand-crosswalk.png</file>
+    <file>frontend/talk/brand-gemini.png</file>
+    <file>frontend/talk/brand-grok.png</file>
+    <file>frontend/talk/brand-muse.png</file>
+    <file>frontend/talk/brand-perplexity.png</file>
+    <file>frontend/talk/brand-whatsapp.png</file>
   </qresource>
 </RCC>

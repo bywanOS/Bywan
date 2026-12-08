@@ -19,7 +19,7 @@
    16 nama/15 body/12.5 meta/12 sub; pad 12, gap 8, rapat 6. */
 :root{
   --bg:#000000; --accent:#e61b1b; --text:#ffffff; --muted:#a8a8a8;
-  --surface:#141414; --on-accent:#ffffff;
+  --surface:#141414; --on-accent:#ffffff; --accent-ink:#e61b1b;
   --line:color-mix(in srgb,var(--text) 18%,transparent);
   --panel:color-mix(in srgb,var(--surface) 96%,var(--bg));
   --panel-2:color-mix(in srgb,var(--surface) 88%,var(--bg));
@@ -473,7 +473,7 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400}
 .members{gap:8px}
 .division-label{font-size:11px;margin:10px 2px 0}
 .member{gap:8px;padding:12px}
-.avatar{width:34px;height:34px;font-size:14px}
+.avatar{width:38px;height:38px;font-size:14px}
 .member-head{display:flex;align-items:baseline;gap:8px;min-width:0}
 .member-head b{flex:0 0 auto;max-width:100%}
 .member-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -497,3 +497,106 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400}
   .kind-toggle{margin-left:auto}
   .topbar{padding:6px 12px}
 }
+
+/* Kick per ruang: strip konfirmasi inline di baris member. */
+.member:has(.kick-confirm){flex-wrap:wrap}
+.kick-confirm{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  border-top:1px solid var(--line);padding-top:8px}
+.kick-confirm .muted{flex:1 1 100%;font-size:12.5px}
+.kick-confirm button{background:none;border:1px solid var(--line);color:var(--muted);
+  border-radius:var(--radius-chip);min-height:32px;padding:3px 11px;font-size:12px;font-weight:600}
+.kick-confirm button:hover{color:var(--text)}
+.kick-confirm button.danger{color:var(--err,#e61b1b);border-color:var(--err,#e61b1b)}
+
+/* Ikon brand/user/ruang (2026-12-08): avatar_url kosong tidak lagi
+   huruf untuk agent berbrand — ikon brand resmi di tile netral
+   tema, utuh tidak kepotong (contain + padding sama semua
+   permukaan: monitor 38, pesan/kelola/ruang 34). Pemilik tanpa
+   foto = ikon user aksen redup. Ruang = ikon library per kata
+   kunci, tile aksen redup, aktif jelas beda. */
+/* Full-bleed (Mr Wan 2026-12-08 18:31): latar resmi brand
+   memenuhi tile, radius tile memotong rapi — tidak ada kotak
+   kecil di dalam kotak tema. Artwork tile penuh (muse/grok/
+   perplexity/whatsapp) cover 100%; glyph transparan (chatgpt/
+   gemini/claude/crosswalk) 72% di latar brand-nya. */
+.brand-avatar{border:none}
+.avatar img.brand-img,.msg-avatar img.brand-img,
+.manage-avatar img.brand-img,.room-avatar img.brand-img{
+  object-fit:contain;padding:14%;box-sizing:border-box}
+.brand-avatar-chatgpt,.brand-avatar-grok,
+.brand-avatar-perplexity{background:#000}
+.brand-avatar-claude{background:#f0eee6}
+.brand-avatar-gemini,.brand-avatar-crosswalk,
+.brand-avatar-muse,.brand-avatar-whatsapp{background:#fff}
+img.brand-chatgpt{filter:invert(1)}
+.avatar img.brand-muse,.msg-avatar img.brand-muse,
+.manage-avatar img.brand-muse,.room-avatar img.brand-muse,
+.avatar img.brand-grok,.msg-avatar img.brand-grok,
+.manage-avatar img.brand-grok,.room-avatar img.brand-grok,
+.avatar img.brand-perplexity,.msg-avatar img.brand-perplexity,
+.manage-avatar img.brand-perplexity,.room-avatar img.brand-perplexity,
+.avatar img.brand-whatsapp,.msg-avatar img.brand-whatsapp,
+.manage-avatar img.brand-whatsapp,.room-avatar img.brand-whatsapp{
+  object-fit:cover;padding:0}
+.user-avatar{background:color-mix(in srgb,var(--accent) 16%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+  color:var(--accent)}
+.user-avatar svg{width:58%;height:58%;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.room-avatar{background:color-mix(in srgb,var(--accent) 16%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+  color:var(--accent)}
+.room-avatar svg{width:19px;height:19px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.room-item.active .room-avatar{
+  background:color-mix(in srgb,var(--on-accent) 22%,transparent);
+  border-color:color-mix(in srgb,var(--on-accent) 45%,transparent);
+  color:var(--on-accent)}
+
+/* Kartu member RATA (koreksi Mr Wan 2026-12-08 17:06: "nggk rata
+   anjir"): grid avatar|teks, aksi SATU baris horizontal (bukan
+   kolom vertikal yang meninggikan kartu). Avatar sejajar atas
+   dengan blok nama/status. Blok teks tinggi tetap: nama 1 baris,
+   meta 1 baris ellipsis, peran maks 2 baris — kartu semua member
+   sama tinggi di monitor + Kelola/Room settings, semua lebar.
+   Dialog Kelola lebar (tablet): aksi di kanan kepala kartu.
+   Panel monitor sempit + dialog sempit: aksi baris bawah kanan. */
+.member,.manage-row{display:grid;grid-template-columns:auto minmax(0,1fr);
+  grid-template-areas:"avatar main" "actions actions";
+  column-gap:10px;row-gap:8px;align-items:start;flex-wrap:initial}
+.member>.avatar,.manage-row>.manage-avatar{grid-area:avatar}
+.member-main,.manage-main{grid-area:main;min-width:0;min-height:76px}
+.invite-row .member-main{min-height:0}
+.member-actions,.manage-actions{grid-area:actions;display:flex;
+  flex-direction:row;flex-wrap:nowrap;justify-content:flex-end;
+  align-items:center;gap:6px;margin:0;min-height:36px}
+.member-actions .action-icon-btn,.manage-actions .action-icon-btn{
+  width:36px;height:36px;min-height:36px;padding:0;flex:0 0 auto}
+.member-head b{flex:0 1 auto;min-width:0;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.status-pill{flex:0 0 auto}
+.manage-main>b{display:block;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.manage-main>small{display:block;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.member-main small.member-role,.manage-main small.member-role{
+  display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+.kick-confirm{grid-column:1/-1}
+@media (min-width:721px){
+  .manage-row{grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"avatar main actions"}
+  .manage-row .manage-actions{justify-content:flex-end}
+  .invite-row{grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"avatar main actions"}
+}
+/* Baris undang: pill/tombol di kolom aksi kanan, sejajar kepala. */
+.invite-row{grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"avatar main actions";align-items:center}
+.invite-row>.status-pill,.invite-row>button{grid-area:actions}
+
+/* Kontras tema terang: status ok/warn/err versi gelap, aksen
+   sebagai tinta lewat --accent-ink (Kuning terbaca). */
+html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
+.room-avatar,.user-avatar{color:var(--accent-ink,var(--accent))}
+:focus-visible{outline-color:var(--accent-ink,var(--accent))}
