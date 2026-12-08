@@ -1,0 +1,68 @@
+name: Temp publish qt-v1.0.3
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Build workflow run ID
+        required: true
+        default: '47981661486'
+      build_run_number:
+        description: Build workflow run number
+        required: true
+        default: '11'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download installer artifact, publish qt-v1.0.3, update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          BUILD_RUN_NUMBER: ${{ inputs.build_run_number }}
+        run: |
+          set -euo pipefail
+          if gh release view qt-v1.0.3 >/dev/null 2>&1; then
+            echo 'Release qt-v1.0.3 already exists; refusing to overwrite.' >&2
+            exit 1
+          fi
+          rm -rf artifact dist
+          mkdir -p artifact dist
+          gh run download "$BUILD_RUN_ID" -D artifact
+          find artifact -maxdepth 3 -type f -print
+          installer="$(find artifact -type f -name 'BywanAgent-Setup-1.0.3.exe' | head -n 1)"
+          if [ -z "$installer" ]; then
+            echo 'BywanAgent-Setup-1.0.3.exe not found in build artifact' >&2
+            exit 1
+          fi
+          cp "$installer" dist/BywanAgent-Setup-1.0.3.exe
+          sha="$(sha256sum dist/BywanAgent-Setup-1.0.3.exe | awk '{print $1}')"
+          echo "sha256=$sha"
+          ls -lh dist/
+          gh release create qt-v1.0.3 dist/BywanAgent-Setup-1.0.3.exe --title 'Bywan Agent Qt v1.0.3' --notes "Bywan Agent Qt v1.0.3 installer, built from workflow run #$BUILD_RUN_NUMBER." --target main
+          gh release view qt-v1.0.3
+          for f in bywan-agent/qt-update.json bywan-agent-qt/manifest/qt-update.json; do
+            tmp="$(mktemp)"
+            jq --arg sha "$sha" '.version = "1.0.3" | .installer_url = "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.3/BywanAgent-Setup-1.0.3.exe" | .sha256 = $sha | .notes = "Bywan Agent Qt v1.0.3."' "$f" > "$tmp"
+            mv "$tmp" "$f"
+            echo "--- $f"
+            cat "$f"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add bywan-agent/qt-update.json bywan-agent-qt/manifest/qt-update.json
+          git rm -f --ignore-unmatch .github/workflows/temp-extract-bywan-agent-qt.yml .github/workflows/temp-publish-qt-v1.0.2.yml .github/workflows/temp-publish-qt-v1.0.3.yml
+          git diff --cached --stat
+          git diff --cached -- bywan-agent/qt-update.json bywan-agent-qt/manifest/qt-update.json
+          if git diff --cached --quiet; then
+            echo 'Nothing to commit.'
+            exit 0
+          fi
+          git commit -m 'chore(qt): update qt-update.json to 1.0.3'
+          git push
