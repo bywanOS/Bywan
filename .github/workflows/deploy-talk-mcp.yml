@@ -18,4 +18,5 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: bywan-agent-tauri/talk-mcp
+          wranglerVersion: "4"
           command: deploy index.ts --name bywan-talk-mcp --compatibility-date 2025-06-01 --keep-vars
