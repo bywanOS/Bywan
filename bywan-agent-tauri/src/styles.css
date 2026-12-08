@@ -714,14 +714,19 @@ html[data-style="glass"] .preset-chip.active {
 }
 .style-card.active .style-card-name { color: var(--text); font-weight: 800; }
 .style-card-name .icon { width: 16px; height: 16px; color: var(--accent); }
+/* Lebar/tinggi eksplisit: flex di dalam <button> Qt WebEngine
+   menyusut ke isi (preview separuh kartu, renggang kanan+bawah,
+   laporan Mr Wan 2026-12-09) — jangan andalkan stretch. */
 .style-preview {
-  display: block;
+  display: flex; flex-direction: column;
+  width: 100%; flex: 1 1 auto;
   position: relative; overflow: hidden;
   background: var(--bg); border: 1px solid var(--border-soft);
   padding: 8px;
 }
 .sp-row {
   display: flex; align-items: center; gap: 8px;
+  width: 100%; flex: 1 1 auto;
   padding: 6px 8px; margin-bottom: 6px;
   background: var(--surface); color: var(--text);
 }
@@ -1147,8 +1152,8 @@ html[data-style="nebula"] .agent-row.active .agent-dot {
 /* Toggle bahasa ikut radius gaya (dulu kotak di gaya membulat). */
 .lang-toggle { border-radius: var(--radius-btn); }
 /* Kartu gaya: nama rata bawah walau satu label membungkus 2 baris. */
-.style-card { display: flex; flex-direction: column; }
-.style-card-name { margin-top: auto; padding-top: 8px; }
+.style-card { display: flex; flex-direction: column; align-items: stretch; }
+.style-card-name { width: 100%; margin-top: 0; padding-top: 8px; }
 @media (max-width: 360px) {
   /* Sempit: badge nomor preview mengalah supaya nama tidak "Mus...". */
   .sp-badge { display: none; }
