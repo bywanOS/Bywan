@@ -1,4 +1,4 @@
-name: Temp extract Qt v1.0.5
+name: Temp extract Qt v1.0.8
 on:
   workflow_dispatch:
 permissions:
@@ -8,12 +8,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract Qt v1.0.5 zip into bywan-agent-qt
+      - name: Extract Qt v1.0.8 zip into bywan-agent-qt
         run: |
           set -euo pipefail
           test -f bywan-agent-qt-source.zip
-          if git ls-remote --exit-code --tags origin refs/tags/qt-v1.0.5 >/dev/null 2>&1; then
-            echo "Tag qt-v1.0.5 already exists; refusing to overwrite."
+          if git ls-remote --exit-code --tags origin refs/tags/qt-v1.0.8 >/dev/null 2>&1; then
+            echo "Tag qt-v1.0.8 already exists; refusing to overwrite."
             exit 1
           fi
           rm -rf /tmp/qt-src /tmp/rootcopy /tmp/prefixedcopy
@@ -59,9 +59,9 @@ jobs:
           rm -rf bywan-agent-qt
           mkdir -p bywan-agent-qt
           cp -a "$SRC/." bywan-agent-qt/
-          sed -i -E 's/(VERSION = ")[0-9]+\.[0-9]+\.[0-9]+(")/\11.0.5\2/' bywan-agent-qt/src/main.cpp
+          sed -i -E 's/(VERSION = ")[0-9]+\.[0-9]+\.[0-9]+(")/\11.0.8\2/' bywan-agent-qt/src/main.cpp
           grep -RIlE 'Bywan-?Agent-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe' bywan-agent-qt/installer bywan-agent-qt/.github 2>/dev/null | while read -r f; do
-            sed -i -E 's/Bywan-?Agent-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe/BywanAgent-Setup-1.0.5.exe/g' "$f"
+            sed -i -E 's/Bywan-?Agent-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe/BywanAgent-Setup-1.0.8.exe/g' "$f"
             echo "Updated installer path in $f"
           done || true
           python3 - <<'PY'
@@ -69,7 +69,7 @@ jobs:
           p = 'bywan-agent-qt/manifest/qt-update.json'
           with open(p) as fh:
               d = json.load(fh)
-          d['version'] = '1.0.5'
+          d['version'] = '1.0.8'
           with open(p, 'w') as fh:
               json.dump(d, fh, indent=2)
               fh.write('\n')
@@ -83,5 +83,5 @@ jobs:
           git add -A -- bywan-agent-qt bywan-agent-qt-source.zip
           git status --short
           git diff --cached --stat
-          git commit -m "qt 1.0.5 sync"
+          git commit -m "qt 1.0.8 sync"
           git push origin HEAD:main
