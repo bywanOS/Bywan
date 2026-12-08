@@ -115,7 +115,9 @@ function renderAgentList(state) {
       + (account.unread ? ', ada notifikasi belum dibaca' : ''));
 
     const tile = document.createElement('span');
-    tile.className = 'agent-tile' + (account.avatar ? ' has-avatar' : '');
+    const sleeping = !active && !account.created;
+    tile.className = 'agent-tile' + (account.avatar ? ' has-avatar' : '')
+      + (sleeping ? ' sleeping' : '');
     tile.setAttribute('aria-hidden', 'true');
     if (account.avatar) {
       const img = document.createElement('img');
@@ -149,7 +151,17 @@ function renderAgentList(state) {
     key.setAttribute('aria-hidden', 'true');
 
     btn.append(tile, text, key);
-    btn.addEventListener('click', async () => {
+    // Tekan profil/avatar: tidurkan agent hidup / bangunkan yang tidur.
+    // Tekan bagian lain baris: buka agent seperti biasa.
+    tile.title = active ? account.name
+      : sleeping ? 'Tekan profil untuk bangunkan ' + account.name
+      : 'Tekan profil untuk tidurkan ' + account.name;
+    btn.addEventListener('click', async (event) => {
+      if (!active && tile.contains(event.target)) {
+        if (account.created) await window.bywanAgent.closeAgent(account.id);
+        else await window.bywanAgent.switchAccount(account.id);
+        return;
+      }
       await window.bywanAgent.switchAccount(account.id);
     });
     li.append(btn);
@@ -164,17 +176,6 @@ function renderAgentList(state) {
     edit.title = 'Edit agent ' + account.name;
     edit.addEventListener('click', () => openForm(account));
     li.append(edit);
-    // Tutup mesin manual: hanya agent tidak aktif yang sedang hidup.
-    if (!active && account.created) {
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'agent-edit agent-close';
-      close.innerHTML = window.bywanIcon('power');
-      close.setAttribute('aria-label', 'Tutup mesin agent ' + account.name + ' (hemat memori)');
-      close.title = 'Tutup mesin (hemat memori), sesi tetap';
-      close.addEventListener('click', () => window.bywanAgent.closeAgent(account.id));
-      li.append(close);
-    }
     els.agentList.append(li);
   });
 }
