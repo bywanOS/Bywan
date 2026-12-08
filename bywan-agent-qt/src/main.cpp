@@ -136,7 +136,7 @@ struct Account {
 };
 static Account acc(const char *id, const char *name, const char *role, const char *shortRole,
                    const char *url, const char *profile, const char *service) {
-    return {id, name, role, shortRole, url, profile, service, false};
+    return {id, name, role, shortRole, url, profile, service, "", false};
 }
 static QList<Account> builtinAccounts(bool legacy) {
     QList<Account> talk = {acc("talk", "Grup / Talk", "", "",
