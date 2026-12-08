@@ -1,0 +1,5 @@
+// Ikon exe Windows: logo B resmi (hitam di merah, tanpa titik),
+// multi-ukuran 16-256 di bywan-agent.ico (dari bywan-b.png 512).
+// Tanpa file ini exe memakai ikon generik Windows di Explorer,
+// Start Menu, taskbar, dan shortcut installer.
+IDI_ICON1 ICON "bywan-agent.ico"

@@ -9,10 +9,12 @@
 Unicode True
 RequestExecutionLevel user
 Name "Bywan Agent"
-OutFile "BywanAgent-Setup-1.0.5.exe"
+OutFile "BywanAgent-Setup-1.0.6.exe"
 InstallDir "$LOCALAPPDATA\Programs\Bywan Agent"
 SetCompressor /SOLID lzma
 
+!define MUI_ICON "..\src\bywan-agent.ico"
+!define MUI_UNICON "..\src\bywan-agent.ico"
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !insertmacro MUI_PAGE_DIRECTORY
@@ -27,16 +29,18 @@ Section "Install"
   ; Bersihkan payload lama supaya sisa Tauri/Electron tidak nyangkut.
   RMDir /r "$INSTDIR\frontend"
   File /r "..\deploy\*"
-  CreateShortcut "$DESKTOP\Bywan Agent.lnk" "$INSTDIR\Bywan Agent.exe"
+  CreateShortcut "$DESKTOP\Bywan Agent.lnk" "$INSTDIR\Bywan Agent.exe" "" "$INSTDIR\Bywan Agent.exe" 0
   CreateDirectory "$SMPROGRAMS\Bywan Agent"
-  CreateShortcut "$SMPROGRAMS\Bywan Agent\Bywan Agent.lnk" "$INSTDIR\Bywan Agent.exe"
+  CreateShortcut "$SMPROGRAMS\Bywan Agent\Bywan Agent.lnk" "$INSTDIR\Bywan Agent.exe" "" "$INSTDIR\Bywan Agent.exe" 0
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
     "DisplayName" "Bywan Agent"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
+    "DisplayIcon" "$INSTDIR\Bywan Agent.exe,0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
     "UninstallString" "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
-    "DisplayVersion" "1.0.5"
+    "DisplayVersion" "1.0.6"
   ; Mode diam (updater): buka app lagi sendiri.
   ${If} ${Silent}
     Exec '"$INSTDIR\Bywan Agent.exe"'

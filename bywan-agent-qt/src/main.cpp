@@ -31,6 +31,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -67,7 +68,7 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
 
-static const char *VERSION = "1.0.5";
+static const char *VERSION = "1.0.6";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -1035,6 +1036,9 @@ int main(int argc, char *argv[]) {
     app.setOrganizationName("Bywan");
     app.setApplicationName("Bywan Agent");
     app.setApplicationVersion(VERSION);
+    // Ikon jendela/taskbar/tray = logo B resmi dari resource tertanam
+    // (ikon file exe sendiri dipasang lewat src/app.rc).
+    app.setWindowIcon(QIcon(QStringLiteral(":/frontend/assets/brand/bywan-b.png")));
     MainWindow window;
     window.show();
     return app.exec();

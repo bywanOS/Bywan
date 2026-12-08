@@ -54,6 +54,10 @@ jobs:
       - name: Smoke test (app jalan 15 detik)
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Drawing
+          $ico = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path "bywan-agent-qt/deploy/Bywan Agent.exe"))
+          if (-not $ico -or $ico.Width -lt 32) { throw "Ikon exe kosong/generik" }
+          "Ikon exe OK: $($ico.Width)x$($ico.Height)" | Tee-Object -Append size-report.txt
           $p = Start-Process "bywan-agent-qt/deploy/Bywan Agent.exe" -PassThru
           Start-Sleep 15
           if ($p.HasExited) { throw "App keluar sendiri, exit $($p.ExitCode)" }
@@ -66,7 +70,7 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           & "C:\Program Files (x86)\NSIS\makensis.exe" bywan-agent-qt/installer/bywan-agent.nsi
-          $inst = Get-Item bywan-agent-qt/installer/BywanAgent-Setup-1.0.5.exe
+          $inst = Get-Item bywan-agent-qt/installer/BywanAgent-Setup-1.0.6.exe
           "Installer: $([math]::Round($inst.Length/1MB,1)) MB" | Tee-Object -Append size-report.txt
           (Get-FileHash $inst.FullName -Algorithm SHA256).Hash | Tee-Object -Append size-report.txt
 
@@ -76,7 +80,7 @@ jobs:
           $data = "$env:APPDATA\id.bywan.agent"
           New-Item -ItemType Directory -Force $data | Out-Null
           '{"penanda":true}' | Set-Content "$data\state.json"
-          Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.5.exe -ArgumentList '/S' -Wait
+          Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.6.exe -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Bywan Agent\Bywan Agent.exe"
           if (-not (Test-Path $exe)) { throw "Exe tidak terpasang di $exe" }
           Start-Sleep 10
@@ -89,5 +93,5 @@ jobs:
         with:
           name: bywan-agent-qt-windows
           path: |
-            bywan-agent-qt/installer/BywanAgent-Setup-1.0.5.exe
+            bywan-agent-qt/installer/BywanAgent-Setup-1.0.6.exe
             size-report.txt

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(BywanAgent VERSION 1.0.5 LANGUAGES CXX)
+project(BywanAgent VERSION 1.0.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,7 +13,11 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebEngineWidgets Network)
 # bergantung folder frontend/ di samping exe (penyebab jendela kosong
 # kalau payload installer tidak lengkap / path salah).
 qt_add_resources(FRONTEND_RESOURCES frontend.qrc)
-add_executable(BywanAgent WIN32 src/main.cpp ${FRONTEND_RESOURCES})
+# Ikon exe (logo B) lewat resource Windows; tanpa ini ikon generik.
+if(WIN32)
+    set(APP_ICON_RC src/app.rc)
+endif()
+add_executable(BywanAgent WIN32 src/main.cpp ${FRONTEND_RESOURCES} ${APP_ICON_RC})
 target_link_libraries(BywanAgent PRIVATE
     Qt6::Widgets Qt6::WebEngineWidgets Qt6::Network)
 set_target_properties(BywanAgent PROPERTIES OUTPUT_NAME "Bywan Agent")
