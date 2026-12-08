@@ -11,13 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract Qt v1.0.4 zip as clean sync and remove temp upload
+      - name: Extract Qt v1.0.4 zip root copy as clean sync and remove temp upload
         run: |
           set -euo pipefail
           unzip -l bywan-agent-qt-source.zip
           unzip -tq bywan-agent-qt-source.zip
-          unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'bywan-agent-qt/CMakeLists.txt'
-          unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'bywan-agent-qt/src/main.cpp'
+          unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'CMakeLists.txt'
+          unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'src/main.cpp'
+          unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'installer/bywan-agent.nsi'
           if unzip -Z1 bywan-agent-qt-source.zip | grep -Ev '^(bywan-agent-qt|src|frontend|\.github|installer|manifest)(/|$)|^(CMakeLists\.txt|README\.md|frontend\.qrc)$'; then
             echo 'Unexpected paths in zip' >&2
             exit 1
@@ -30,22 +31,17 @@ jobs:
               cp -a "/tmp/qtzip/$p" /tmp/rootcopy/
             fi
           done
-          echo '--- duplicate root copy vs bywan-agent-qt copy ---'
-          diff -r /tmp/qtzip/bywan-agent-qt /tmp/rootcopy
-          echo 'Duplicate copies are identical; using bywan-agent-qt copy only.'
-          rm -rf /tmp/nested-github
-          if [ -d bywan-agent-qt/.github ]; then
-            cp -a bywan-agent-qt/.github /tmp/nested-github
-          fi
+          echo '--- old prefixed copy vs new root copy (root copy wins) ---'
+          diff -r /tmp/qtzip/bywan-agent-qt /tmp/rootcopy || true
+          grep -n 'VERSION' /tmp/rootcopy/src/main.cpp | head
+          grep -n 'OutFile\|DisplayVersion' /tmp/rootcopy/installer/bywan-agent.nsi
+          cat /tmp/rootcopy/manifest/qt-update.json
           rm -rf bywan-agent-qt
-          cp -a /tmp/qtzip/bywan-agent-qt bywan-agent-qt
-          rm -rf bywan-agent-qt/.github
-          if [ -d /tmp/nested-github ]; then
-            cp -a /tmp/nested-github bywan-agent-qt/.github
-          fi
+          cp -a /tmp/rootcopy bywan-agent-qt
+          sed -i -E 's/(VERSION = ")1\.0\.[0-9]+(")/\11.0.4\2/' bywan-agent-qt/src/main.cpp
           rm bywan-agent-qt-source.zip
           echo '--- version strings in extracted source ---'
-          grep -RInE '1\.0\.[0-9]+' bywan-agent-qt/CMakeLists.txt bywan-agent-qt/installer bywan-agent-qt/manifest bywan-agent-qt/src bywan-agent-qt/frontend 2>/dev/null | head -n 100 || true
+          grep -RInE '1\.0\.[0-9]+' bywan-agent-qt/CMakeLists.txt bywan-agent-qt/installer bywan-agent-qt/manifest bywan-agent-qt/src bywan-agent-qt/frontend bywan-agent-qt/.github 2>/dev/null | head -n 100 || true
           echo '--- glitch / bottom area / opaque check ---'
           grep -RInEi 'opaque|glitch|artifact|bottom' bywan-agent-qt/src bywan-agent-qt/frontend 2>/dev/null | head -n 100 || true
           git config user.name 'github-actions[bot]'
