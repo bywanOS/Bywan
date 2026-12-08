@@ -44,7 +44,7 @@ jobs:
           else
             gh release create qt-v1.0.6 "$exe" --target main --title 'Bywan Agent Qt v1.0.6' --notes-file release-notes.md --latest
           fi
-          gh release view qt-v1.0.6 --json url,tagName,name,isLatest --jq .
+          gh release view qt-v1.0.6 --json url,tagName,name --jq .
           SHA256="$sha" python3 - <<'PY'
           import json, os
           from pathlib import Path
