@@ -11,24 +11,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract latest Qt zip as clean sync and remove temp upload
+        with:
+          fetch-depth: 0
+      - name: Restore nested Qt workflow file preserved by extraction
         run: |
           set -euo pipefail
-          unzip -l bywan-agent-qt-source.zip
-          unzip -tq bywan-agent-qt-source.zip
-          unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'bywan-agent-qt/CMakeLists.txt'
-          unzip -Z1 bywan-agent-qt-source.zip | grep -Fx 'bywan-agent-qt/src/main.cpp'
-          rm -rf bywan-agent-qt
-          unzip -o bywan-agent-qt-source.zip -x 'bywan-agent-qt/.github/*'
-          rm bywan-agent-qt-source.zip
+          git checkout 63553cb4e0708c0d317b4580c5a9475c6e8d97d4 -- bywan-agent-qt/.github/workflows/bywan-agent-qt-windows.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A bywan-agent-qt bywan-agent-qt-source.zip
           git status --short
           git diff --cached --stat
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
           fi
-          git commit -m "qt settings cleanup sync"
+          git commit -m "Restore nested Qt workflow file"
           git push
