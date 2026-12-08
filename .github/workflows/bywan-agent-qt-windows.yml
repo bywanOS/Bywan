@@ -65,6 +65,35 @@ jobs:
             @{n='MB';e={[math]::Round($_.Length/1MB,2)}}, FullName |
             Format-Table | Out-String | Tee-Object -Append size-report.txt
 
+      - name: Ikon exe = logo B (ekstrak + cek piksel, bukan cuma lebar)
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $exe = (Resolve-Path "bywan-agent-qt/deploy/Bywan Agent.exe").Path
+          $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          if (-not $ico) { throw "Ikon exe kosong" }
+          $bmp = $ico.ToBitmap()
+          $bmp.Save("$PWD\bywan-agent-exe-icon.png",
+            [System.Drawing.Imaging.ImageFormat]::Png)
+          # Logo B: latar merah (229,9,20) mayoritas + glyph hitam.
+          # Ikon dokumen generik Windows dominan putih/abu/biru,
+          # jadi fraksi merah rendah = FAIL walau lebarnya besar.
+          $red = 0; $black = 0; $total = 0
+          for ($x = 0; $x -lt $bmp.Width; $x++) {
+            for ($y = 0; $y -lt $bmp.Height; $y++) {
+              $c = $bmp.GetPixel($x, $y); $total++
+              if ($c.R -gt 180 -and $c.G -lt 80 -and $c.B -lt 80) { $red++ }
+              if ($c.R -lt 40 -and $c.G -lt 40 -and $c.B -lt 40) { $black++ }
+            }
+          }
+          $redPct = [math]::Round(100 * $red / $total, 1)
+          $blackPct = [math]::Round(100 * $black / $total, 1)
+          "Ikon exe $($bmp.Width)x$($bmp.Height): merah $redPct%, hitam $blackPct%" |
+            Tee-Object -Append size-report.txt
+          if ($redPct -lt 40 -or $blackPct -lt 3) {
+            throw "Ikon exe bukan logo B (generik?): merah $redPct%, hitam $blackPct%"
+          }
+
       - name: Smoke test (app jalan 15 detik)
         shell: pwsh
         run: |
@@ -83,7 +112,7 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           & "C:\Program Files (x86)\NSIS\makensis.exe" bywan-agent-qt/installer/bywan-agent.nsi
-          $inst = Get-Item bywan-agent-qt/installer/BywanAgent-Setup-1.0.6.exe
+          $inst = Get-Item bywan-agent-qt/installer/BywanAgent-Setup-1.0.7.exe
           "Installer: $([math]::Round($inst.Length/1MB,1)) MB" | Tee-Object -Append size-report.txt
           (Get-FileHash $inst.FullName -Algorithm SHA256).Hash | Tee-Object -Append size-report.txt
 
@@ -95,7 +124,7 @@ jobs:
           '{"penanda":true}' | Set-Content "$data\state.json"
           # Start-Process -Wait ikut menunggu proses turunan; installer /S
           # membuka app lagi, jadi tunggu proses installer-nya saja.
-          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.6.exe -ArgumentList '/S' -PassThru
+          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.7.exe -ArgumentList '/S' -PassThru
           $instProc.WaitForExit()
           $exe = "$env:LOCALAPPDATA\Programs\Bywan Agent\Bywan Agent.exe"
           if (-not (Test-Path $exe)) { throw "Exe tidak terpasang di $exe" }
@@ -108,7 +137,7 @@ jobs:
       - name: Screenshot jendela asli build terinstall (anti-blank)
         shell: pwsh
         run: |
-          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.6.exe -ArgumentList '/S' -PassThru
+          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.7.exe -ArgumentList '/S' -PassThru
           $instProc.WaitForExit()
           $exe = "$env:LOCALAPPDATA\Programs\Bywan Agent\Bywan Agent.exe"
           $p = Start-Process $exe -PassThru
@@ -134,6 +163,7 @@ jobs:
         with:
           name: bywan-agent-qt-windows
           path: |
-            bywan-agent-qt/installer/BywanAgent-Setup-1.0.6.exe
+            bywan-agent-qt/installer/BywanAgent-Setup-1.0.7.exe
             size-report.txt
             bywan-agent-qt-window.png
+            bywan-agent-exe-icon.png
