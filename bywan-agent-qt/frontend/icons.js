@@ -113,8 +113,12 @@
     const body = (PATHS[name] || PATHS.plus)
       .split('__GRAD__').join('bywan-grad-' + (++gradSeq));
     const brand = BRAND_ICONS.includes(name) ? ' brand-icon' : '';
+    // Gear Phosphor path-nya koordinat 256, ikon lain 24. Tanpa
+    // viewBox sendiri gear jatuh di luar kanvas dan tombol
+    // Pengaturan tampil kosong (glitch Mr Wan 2026-12-08).
+    const viewBox = name === 'gear' ? '0 0 256 256' : '0 0 24 24';
     return '<svg class="icon' + brand + (className ? ' ' + className : '')
-      + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+      + '" viewBox="' + viewBox + '" aria-hidden="true" focusable="false">'
       + body + '</svg>';
   }
 
