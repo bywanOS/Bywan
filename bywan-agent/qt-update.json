@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.10",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.10/BywanAgent-Setup-1.0.10.exe",
-  "sha256": "17c9238dbf5acffe9eb9b41f085f1e43f3ea9a35ad49244cff2eace8a0dd232a",
-  "notes": "Bywan Agent Qt 1.0.10."
+  "version": "1.0.11",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.11/BywanAgent-Setup-1.0.11.exe",
+  "sha256": "5a82a6beda286b3466aa0333b94292af93a5ad3b97b17b8070dccbd476be3200",
+  "notes": "Bywan Agent Qt 1.0.11."
 }
