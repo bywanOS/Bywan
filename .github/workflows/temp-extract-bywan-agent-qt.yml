@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract Qt v1.0.2 zip as clean sync and remove temp upload
+      - name: Extract Qt v1.0.3 zip as clean sync and remove temp upload
         run: |
           set -euo pipefail
           unzip -l bywan-agent-qt-source.zip
@@ -35,6 +35,8 @@ jobs:
           rm bywan-agent-qt-source.zip
           echo '--- version strings in extracted source ---'
           grep -RInE '1\.0\.[0-9]+' bywan-agent-qt/CMakeLists.txt bywan-agent-qt/installer bywan-agent-qt/manifest bywan-agent-qt/src bywan-agent-qt/frontend 2>/dev/null | head -n 100 || true
+          echo '--- glitch / bottom area / opaque check ---'
+          grep -RInEi 'opaque|glitch|artifact|bottom' bywan-agent-qt/src bywan-agent-qt/frontend 2>/dev/null | head -n 100 || true
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A bywan-agent-qt bywan-agent-qt-source.zip
@@ -44,5 +46,5 @@ jobs:
             echo 'No extracted changes to commit.'
             exit 0
           fi
-          git commit -m 'qt 1.0.2 sync'
+          git commit -m 'qt 1.0.3 sync'
           git push
