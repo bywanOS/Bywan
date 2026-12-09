@@ -2,8 +2,8 @@
   "version": "4.8.8",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
   "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
-  "notes": "Fix tombol video klik diam, zoom canvas Space",
-  "apk_version": "2.13.24",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.24/BywanAgent-2.13.24.apk",
-  "apk_sha256": "4d7f75aa636f434cdbfb20b7c4402c753f818b5dc4703251a85e1a8b9ad5edfc"
+  "notes": "Panduan tutorial bisa diklik, geser layer Edit/Hapus, paket integrasi Talk",
+  "apk_version": "2.13.25",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.25/BywanAgent-2.13.25.apk",
+  "apk_sha256": "ac9261c1d93f2ceaab99ce648e7af976854083ac9a2de375becec4df8b54be70"
 }
