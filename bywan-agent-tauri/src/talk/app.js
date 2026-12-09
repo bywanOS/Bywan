@@ -755,8 +755,14 @@ async function openRoom(roomId) {
 
 async function loadMembers() {
   let { data, error } = await supabase.from("members")
-    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url,invite_status")
+    .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url,invite_status,last_read_message_id,typing_at")
     .eq("room_id", room.id).order("division").order("name");
+  if (error && /last_read_message_id|typing_at/.test(error.message || "")) {
+    // patch-read-typing.sql belum dijalankan.
+    ({ data, error } = await supabase.from("members")
+      .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url,invite_status")
+      .eq("room_id", room.id).order("division").order("name"));
+  }
   if (error && /invite_status/.test(error.message || "")) {
     ({ data, error } = await supabase.from("members")
       .select("id,room_id,name,kind,division,role,status,status_note,last_seen_at,is_active,avatar_url")
@@ -777,6 +783,8 @@ async function loadMembers() {
   for (const m of joined) systemNotice(m.name + " bergabung ke ruang ini.");
   await syncPendingAvatars();
   renderMembers();
+  renderTyping();
+  if (messages.length) renderTimeline();
   renderTargets();
   renderRoomMeta();
 }
@@ -826,6 +834,7 @@ async function loadMessages() {
   loadLocalNotices();
   mergeNotices();
   renderTimeline(true);
+  markOwnRead();
 }
 
 function renderRoomMeta() {
@@ -849,9 +858,15 @@ function subscribe() {
         if (!messages.some((m) => m.id === incoming.id)) {
           messages.push(incoming);
           renderTimeline(true);
+          markOwnRead();
           if (threadRoot) renderThread();
+          // Shell Qt/Tauri menandai tab aktif lewat __bywanActive:
+          // document.hasFocus() di view yang ditumpuk bisa tetap
+          // true walau Talk tidak kelihatan, dot unread tidak
+          // pernah nyala (laporan Mr Wan 2026-12-09 16:29).
           if (incoming.sender_name !== cfg.displayName &&
-              (document.hidden || !document.hasFocus())) {
+              (window.__bywanActive === false || document.hidden ||
+               !document.hasFocus())) {
             setUnread(unread + 1);
           }
         }
@@ -2821,6 +2836,80 @@ function messageBubble(m, byId) {
   return bubble;
 }
 
+// Sudah dibaca siapa (ikon saja) + sedang mengetik (Mr Wan
+// 2026-12-09). Avatar pembaca nempel di pesan terakhir yang dia
+// baca, ala Messenger; nama cuma di tooltip/aria.
+function readersByMessage(shown) {
+  const map = new Map();
+  if (!shown.length) return map;
+  const ids = shown.map((m) => m.id);
+  const maxId = Math.max(...ids);
+  for (const mem of members) {
+    const last = Number(mem.last_read_message_id || 0);
+    if (!mem.is_active || mem.invite_status === "kicked" || last <= 0) continue;
+    if (mem.name === cfg.displayName) continue;
+    const at = Math.min(last, maxId);
+    // Nempel di pesan orang lain terakhir yang dia baca. Kalau pesan
+    // terakhir itu balasan dia sendiri, ikon tetap di pesan sebelumnya,
+    // bukan hilang.
+    const target = [...shown].reverse().find((m) =>
+      m.id <= at && m.kind !== "system" && m.sender_name !== mem.name);
+    if (!target) continue;
+    if (!map.has(target.id)) map.set(target.id, []);
+    map.get(target.id).push(mem);
+  }
+  return map;
+}
+function renderTyping() {
+  const bar = $("typingBar");
+  if (!bar) return;
+  const now = Date.now();
+  const typing = members.filter((m) =>
+    m.is_active && m.invite_status !== "kicked" &&
+    m.name !== cfg.displayName && m.typing_at &&
+    now - new Date(m.typing_at).getTime() < 6000);
+  bar.replaceChildren();
+  bar.hidden = !typing.length;
+  for (const m of typing) {
+    const row = el("div", "typing-row");
+    row.title = m.name + " sedang mengetik";
+    row.setAttribute("aria-label", row.title);
+    row.append(avatarFor(m.name, "typing-avatar", m.avatar_url, m.kind));
+    const dots = el("span", "typing-dots");
+    dots.append(el("i"), el("i"), el("i"));
+    row.append(dots);
+    bar.append(row);
+  }
+}
+setInterval(renderTyping, 1500);
+// Pemilik menandai sudah membaca pesan terakhir di ruang terbuka.
+let lastMarkedRead = 0;
+async function markOwnRead() {
+  if (!supabase || PREVIEW || !room || !messages.length) return;
+  const meRow = members.find((m) => m.kind === "human");
+  const maxId = Math.max(...messages.map((m) => m.id || 0));
+  if (!meRow || maxId <= lastMarkedRead) return;
+  if (Number(meRow.last_read_message_id || 0) >= maxId) {
+    lastMarkedRead = maxId; return;
+  }
+  lastMarkedRead = maxId;
+  await supabase.from("members")
+    .update({ last_read_message_id: maxId }).eq("id", meRow.id);
+}
+// Pemilik sedang mengetik: heartbeat typing_at maks tiap 2 detik.
+let lastTypingSent = 0;
+async function sendOwnTyping(clear = false) {
+  if (!supabase || PREVIEW || !room) return;
+  const meRow = members.find((m) => m.kind === "human");
+  if (!meRow) return;
+  const now = Date.now();
+  if (!clear && now - lastTypingSent < 2000) return;
+  lastTypingSent = clear ? 0 : now;
+  await supabase.from("members")
+    .update({ typing_at: clear ? null : new Date().toISOString() })
+    .eq("id", meRow.id);
+}
+
 function renderTimeline(scrollBottom = false) {
   const wrap = $("timeline");
   const q = $("searchInput").value.trim().toLowerCase();
@@ -2833,6 +2922,7 @@ function renderTimeline(scrollBottom = false) {
     wrap.append(emptyState(q));
     return;
   }
+  const readers = readersByMessage(shown);
   let lastDay = null, lastSender = null;
   for (const m of shown) {
     const day = dayLabel(m.created_at);
@@ -2883,6 +2973,18 @@ function renderTimeline(scrollBottom = false) {
     comment.onclick = () => openThread(m);
     actions.append(comment);
     col.append(actions);
+    const readBy = readers.get(m.id);
+    if (readBy && readBy.length) {
+      const receipts = el("div", "read-receipts");
+      receipts.setAttribute("aria-label",
+        "Sudah dibaca " + readBy.map((r) => r.name).join(", "));
+      for (const r of readBy) {
+        const av = avatarFor(r.name, "read-avatar", r.avatar_url, r.kind);
+        av.title = r.name;
+        receipts.append(av);
+      }
+      col.append(receipts);
+    }
     row.append(col);
     wrap.append(row);
   }
@@ -3230,7 +3332,11 @@ function autoGrow() {
   t.style.height = "auto";
   t.style.height = Math.min(t.scrollHeight, 140) + "px";
 }
-$("composerInput").oninput = autoGrow;
+$("composerInput").oninput = (e) => {
+  autoGrow(e);
+  if ($("composerInput").value.trim()) sendOwnTyping();
+  else sendOwnTyping(true);
+};
 
 async function sendCore(bodyText, opts = {}) {
   const reply = opts.reply || null;
@@ -3328,6 +3434,7 @@ async function send() {
   if (!ok) return;
   pendingFiles = []; renderPending();
   $("composerInput").value = ""; autoGrow();
+  sendOwnTyping(true);
   replyTo = null; $("replyBar").hidden = true;
   if (kindValue === "card") {
     $("cardTitle").value = ""; $("cardVersion").value = "";
@@ -3355,8 +3462,8 @@ function startPreview(mode) {
   room = rooms[0];
   members = [
     { id: "m0", name: "Mr Wan", kind: "human", division: "Umum", role: "Pemilik ruang", status: "online", status_note: "", last_seen_at: iso(0), is_active: true },
-    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", role: "Divisi desain utama Bywan: logo, branding, social media, UI, motion, dan ilustrasi. Sekalian riset, nyiapin file/aset, review hasil agent lain, bantu teknis dan bangun aplikasi, ngurus bridge antar-agent, memory bersama, job hunt klien desain, dan bantu ALLFAA di kebutuhan visual konten.", status: "online", status_note: "cek", last_seen_at: iso(1), is_active: true, avatar_url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ccircle cx='22' cy='26' r='6' fill='%23e61b1b'/%3E%3Ccircle cx='42' cy='26' r='6' fill='%23e61b1b'/%3E%3C/svg%3E" },
-    { id: "m2", name: "ALLFAA", kind: "agent", division: "Konten", role: "Kelola konten: ide, naskah, carousel, dan jadwal posting; delegasi kebutuhan visual ke Wanna, lapor progres ke Mr Wan.", status: "online", status_note: "Divisi Konten siap", status_note: "", last_seen_at: iso(2), is_active: true },
+    { id: "m1", name: "Wanna", kind: "agent", division: "Desain", last_read_message_id: 5, typing_at: new Date(now - 1000).toISOString(), role: "Divisi desain utama Bywan: logo, branding, social media, UI, motion, dan ilustrasi. Sekalian riset, nyiapin file/aset, review hasil agent lain, bantu teknis dan bangun aplikasi, ngurus bridge antar-agent, memory bersama, job hunt klien desain, dan bantu ALLFAA di kebutuhan visual konten.", status: "online", status_note: "cek", last_seen_at: iso(1), is_active: true, avatar_url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ccircle cx='22' cy='26' r='6' fill='%23e61b1b'/%3E%3Ccircle cx='42' cy='26' r='6' fill='%23e61b1b'/%3E%3C/svg%3E" },
+    { id: "m2", name: "ALLFAA", kind: "agent", division: "Konten", last_read_message_id: 5, role: "Kelola konten: ide, naskah, carousel, dan jadwal posting; delegasi kebutuhan visual ke Wanna, lapor progres ke Mr Wan.", status: "online", status_note: "Divisi Konten siap", status_note: "", last_seen_at: iso(2), is_active: true },
     { id: "m3", name: "Claude", kind: "agent", division: "Riset", role: "Riset dan review", status: "waiting", status_note: "", last_seen_at: iso(40), is_active: true },
     { id: "m4", name: "GPT Wan", kind: "agent", division: "Teknis", role: "Palu Gada", status: "offline", status_note: "", last_seen_at: null, is_active: true, invite_status: "invited" },
     { id: "m5", name: "Agent Lama", kind: "agent", division: "Umum", role: "Sudah tidak dipakai", status: "offline", status_note: "", last_seen_at: iso(5000), is_active: false },
@@ -3403,7 +3510,7 @@ function startPreview(mode) {
   $("connState").textContent = "realtime aktif · Ruang Agent";
   renderRoomList();
   $("roomTitle").textContent = room.name;
-  renderMembers(); renderTargets(); renderRoomMeta(); renderTimeline(true);
+  renderMembers(); renderTargets(); renderRoomMeta(); renderTimeline(true); renderTyping();
   if (mode === "aiapi" || mode === "aiapiform" || mode === "aiapidropdown" || mode === "aiapimodel") {
     $("aiDialog").showModal(); renderAiList();
     if (mode === "aiapiform" || mode === "aiapidropdown"

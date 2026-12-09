@@ -55,6 +55,11 @@
 #include <QPushButton>
 #include <QtMath>
 #include <QWheelEvent>
+#include <QMediaPlayer>
+#include <QVideoWidget>
+#include <QAudioOutput>
+#include <QSlider>
+#include <QVBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QProcess>
@@ -92,7 +97,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.16";
+static const char *VERSION = "1.0.17";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -595,6 +600,22 @@ private:
         // halaman agent remote TIDAK diberi jalur perintah ini.
         if (a.id == "talk")
             page->onConsole = [this](const QString &msg) { onTalkConsole(msg); };
+        else
+            page->onConsole = [this, id = a.id](const QString &msg) {
+                // Video MP4/H.264: Qt WebEngine open-source tidak
+                // membawa codec proprietary, video hitam di halaman.
+                // Tombol suntikan mengirim URL video ke sini; file
+                // diunduh lewat sesi profil agent (cookie ikut) lalu
+                // diputar pemutar native di dalam app (Media
+                // Foundation Windows yang decode H.264/AAC), bukan
+                // dilempar ke browser eksternal (Mr Wan 2026-12-09).
+                const QString mark = "BYWAN_PLAY_VIDEO:";
+                if (!msg.startsWith(mark)) return;
+                QUrl url(msg.mid(mark.size()));
+                if (url.scheme() != "https" && url.scheme() != "http") return;
+                if (QWebEngineView *v = views_.value(id))
+                    v->page()->download(url);
+            };
         auto *s = page->settings();
         s->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
         s->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, a.id == "talk");
@@ -602,6 +623,8 @@ private:
         // Viewer PDF internal Chromium: zoom/scroll dokumen dipegang
         // viewer-nya sendiri, bukan zoomFactor halaman.
         s->setAttribute(QWebEngineSettings::PdfViewerEnabled, true);
+        s->setAttribute(QWebEngineSettings::PlaybackRequiresUserGesture, false);
+        s->setAttribute(QWebEngineSettings::PluginsEnabled, true);
         page->onCreateWindow = [this, a](QWebEnginePage::WebWindowType) {
             if (state_["open_links_external"].toBool(false)) {
                 auto *tmp = new AgentPage(profileFor(a), this); enableClipboard(tmp);
@@ -647,6 +670,7 @@ private:
             qInfo() << "loadFinished" << id << ok;
             updatePdfDetection(id, view->url());
             probePdfContentType(id);
+            if (id != "talk") injectVideoFallback(view);
             if (id == activeId_) probePageBgLum();
             pushState();
         });
@@ -674,6 +698,42 @@ private:
         view->load(QUrl(a.id == "talk" ? talkLaunchUrl() : a.url));
         return view;
     }
+    void injectVideoFallback(QWebEngineView *view) {
+        // Hanya muncul kalau halaman punya <video> dan engine ini
+        // memang tidak bisa MP4/H.264. Ikon play + label (tidak
+        // universal), pojok kanan bawah, tidak menghalangi konten.
+        view->page()->runJavaScript(R"JS(
+(function(){
+  if (window.__bywanVideoFallback) return;
+  var probe = document.createElement('video');
+  if (probe.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')) return;
+  window.__bywanVideoFallback = true;
+  function scan(){
+    var vids = document.querySelectorAll('video');
+    var btn = document.getElementById('bywan-video-fallback');
+    if (!vids.length) { if (btn) btn.remove(); return; }
+    if (btn) return;
+    btn = document.createElement('button');
+    btn.id = 'bywan-video-fallback';
+    btn.textContent = '\u25B6 Putar video';
+    btn.title = 'Putar video ini di pemutar bawaan Bywan Agent';
+    btn.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;' +
+      'background:#111;color:#fff;border:1px solid #444;border-radius:999px;' +
+      'padding:8px 14px;font:600 13px system-ui;cursor:pointer;opacity:.92';
+    btn.onclick = function(){
+      var v = document.querySelector('video');
+      var src = v && (v.currentSrc || v.src ||
+        (v.querySelector('source') || {}).src);
+      if (src) console.log('BYWAN_PLAY_VIDEO:' + src);
+    };
+    document.body.appendChild(btn);
+  }
+  new MutationObserver(scan).observe(document.documentElement,
+    {childList:true, subtree:true});
+  scan();
+})();
+)JS");
+    }
     void closeView(const QString &id) {
         if (!views_.contains(id) || id == activeId_) return;
         auto *view = views_.take(id);
@@ -686,7 +746,10 @@ private:
         if (!state_["memory_saver"].toBool(true)) return;
         qint64 now = QDateTime::currentSecsSinceEpoch();
         for (auto id : views_.keys())
-            if (id != activeId_ && now - lastUsed_.value(id, now) > 90) closeView(id);
+            // Talk dikecualikan: view mati = pesan masuk tidak ada
+            // yang menandai unread, dot tidak pernah nyala.
+            if (id != activeId_ && id != "talk" &&
+                now - lastUsed_.value(id, now) > 90) closeView(id);
     }
     void switchAccount(const QString &id) {
         Account a = findAccount(id);
@@ -699,6 +762,13 @@ private:
         for (auto v : unread) if (v.toString() != id) kept.append(v);
         state_["unread"] = kept;
         stack_->setCurrentWidget(ensureView(a));
+        for (auto it = views_.cbegin(); it != views_.cend(); ++it)
+            it.value()->page()->runJavaScript(
+                it.key() == id ? "window.__bywanActive=true"
+                               : "window.__bywanActive=false");
+        if (id == "talk" && views_.contains("talk"))
+            views_["talk"]->page()->runJavaScript(
+                "document.title='Bywan Talk · Ruang Agent'");
         if (!pdfAgents_.contains(id) && zoomPillTimer_) {
             zoomPillTimer_->stop();
             toolbarFade_->stop();
@@ -711,8 +781,10 @@ private:
     }
     void onTitle(const QString &id, const QString &title) {
         // Sinyal belum-dibaca sederhana: judul "(n) ..." saat tidak aktif.
-        if (id == activeId_ || !state_["notifications"].toBool(true)) return;
-        static const QRegularExpression re("^\\((\\d+)\\)");
+        if (!state_["notifications"].toBool(true)) return;
+        if (id == activeId_ && isActiveWindow()) return;
+        static const QRegularExpression re(
+            "^\\((\\d+|•|●)\\)|^[•●]|\\(\\d+\\s+new\\)");
         if (!re.match(title).hasMatch()) return;
         QJsonArray unread = state_["unread"].toArray();
         for (auto v : unread) if (v.toString() == id) return;
@@ -995,6 +1067,12 @@ private:
     void setPdfAgent(const QString &id, bool pdf) {
         bool was = pdfAgents_.contains(id);
         if (pdf) pdfAgents_.insert(id); else pdfAgents_.remove(id);
+        // Selalu paksa zoomFactor, bukan cuma saat status berubah:
+        // zoom tersimpan bisa kepasang lagi sesudah deteksi pertama.
+        if (pdf) {
+            if (QWebEngineView *v = views_.value(id))
+                if (v->zoomFactor() != 1.0) v->setZoomFactor(1.0);
+        }
         if (was != pdf) {
             // setZoomFactor meng-scale SELURUH halaman termasuk UI
             // viewer PDF (laporan Mr Wan 2026-12-09: Ctrl+scroll di
@@ -1027,11 +1105,16 @@ private:
                     setPdfAgent(id, true);
                 } else if (r.isValid()) {
                     // JS jalan dan halaman bukan PDF/embed: cabut.
-                    // JS gagal (viewer PDF internal menolak script,
-                    // hasil invalid) bukan bukti bukan-PDF, status
-                    // lama dipertahankan, probe 2 dtk tidak ngebalik
-                    // PDF jadi web lalu zoom halaman nge-scale lagi.
                     setPdfAgent(id, false);
+                } else if (!at.isEmpty() && at.scheme() != "about") {
+                    // JS gagal total = halaman viewer PDF internal
+                    // (script ditolak) yang URL-nya tidak berakhiran
+                    // .pdf (blob/Drive/redirect). Dulu status tidak
+                    // pernah nyala di jalur ini, Ctrl+scroll tetap
+                    // nge-scale semuanya (laporan Mr Wan 2026-12-09
+                    // 16:20, sesudah 1.0.16). Halaman web biasa JS-nya
+                    // selalu jalan, jadi invalid di sini = PDF.
+                    setPdfAgent(id, true);
                 }
             });
     }
@@ -1409,8 +1492,115 @@ private:
         }
     }
 
+    // Pemutar video native di dalam app: QMediaPlayer di Windows
+    // memakai Media Foundation, H.264/AAC jalan tanpa codec
+    // proprietary di WebEngine. Jendela sendiri, kontrol ikon
+    // universal play/pause + slider + X tutup.
+    void openNativePlayer(const QString &path) {
+        auto *win = new QMainWindow();
+        win->setAttribute(Qt::WA_DeleteOnClose);
+        win->setWindowTitle("Video — Bywan Agent");
+        win->resize(720, 520);
+        auto *central = new QWidget(win);
+        auto *lay = new QVBoxLayout(central);
+        lay->setContentsMargins(0, 0, 0, 0);
+        lay->setSpacing(0);
+        auto *video = new QVideoWidget(central);
+        video->setStyleSheet("background:#000");
+        lay->addWidget(video, 1);
+        auto *bar = new QWidget(central);
+        auto *barLay = new QHBoxLayout(bar);
+        barLay->setContentsMargins(10, 6, 10, 6);
+        auto *playBtn = new QPushButton(bar);
+        playBtn->setToolTip("Jeda");
+        playBtn->setAccessibleName("Jeda");
+        auto *seek = new QSlider(Qt::Horizontal, bar);
+        auto *closeBtn = new QPushButton(bar);
+        closeBtn->setToolTip("Tutup");
+        closeBtn->setAccessibleName("Tutup");
+        barLay->addWidget(playBtn);
+        barLay->addWidget(seek, 1);
+        barLay->addWidget(closeBtn);
+        lay->addWidget(bar);
+        win->setCentralWidget(central);
+        auto *player = new QMediaPlayer(win);
+        auto *audio = new QAudioOutput(win);
+        player->setAudioOutput(audio);
+        player->setVideoOutput(video);
+        auto setPlayIcon = [playBtn](bool playing) {
+            QPixmap pm(28, 28); pm.fill(Qt::transparent);
+            QPainter pt(&pm);
+            pt.setRenderHint(QPainter::Antialiasing);
+            pt.setBrush(QColor(230, 230, 230));
+            pt.setPen(Qt::NoPen);
+            if (playing) {
+                pt.drawRect(7, 6, 5, 16);
+                pt.drawRect(16, 6, 5, 16);
+            } else {
+                pt.drawPolygon(QPolygon{{9, 6}, {9, 22}, {22, 14}});
+            }
+            playBtn->setIcon(QIcon(pm));
+            playBtn->setToolTip(playing ? "Jeda" : "Putar");
+            playBtn->setAccessibleName(playing ? "Jeda" : "Putar");
+        };
+        setPlayIcon(true);
+        {
+            QPixmap pm(28, 28); pm.fill(Qt::transparent);
+            QPainter pt(&pm);
+            pt.setRenderHint(QPainter::Antialiasing);
+            pt.setPen(QPen(QColor(230, 230, 230), 2.6,
+                           Qt::SolidLine, Qt::RoundCap));
+            pt.drawLine(8, 8, 20, 20);
+            pt.drawLine(20, 8, 8, 20);
+            closeBtn->setIcon(QIcon(pm));
+        }
+        connect(playBtn, &QPushButton::clicked, player, [player] {
+            if (player->playbackState() == QMediaPlayer::PlayingState)
+                player->pause();
+            else
+                player->play();
+        });
+        connect(player, &QMediaPlayer::playbackStateChanged, win,
+                [setPlayIcon](QMediaPlayer::PlaybackState st) {
+                    setPlayIcon(st == QMediaPlayer::PlayingState);
+                });
+        connect(player, &QMediaPlayer::durationChanged, seek,
+                [seek](qint64 d) { seek->setRange(0, int(d)); });
+        connect(player, &QMediaPlayer::positionChanged, seek,
+                [seek](qint64 pos) {
+                    if (!seek->isSliderDown()) seek->setValue(int(pos));
+                });
+        connect(seek, &QSlider::sliderReleased, player,
+                [player, seek] { player->setPosition(seek->value()); });
+        connect(closeBtn, &QPushButton::clicked, win, &QWidget::close);
+        player->setSource(QUrl::fromLocalFile(path));
+        win->show();
+        player->play();
+    }
+
     // ----- unduhan -----
     void onDownload(const QString &accountId, QWebEngineDownloadRequest *dl) {
+        // Unduhan video buat pemutar native: simpan ke temp, selesai
+        // langsung putar di app, tidak masuk folder Downloads.
+        QString dlName = dl->downloadFileName().toLower();
+        if (dlName.endsWith(".mp4") || dlName.endsWith(".mov") ||
+            dlName.endsWith(".m4v") || dlName.endsWith(".webm")) {
+            QString dir = QStandardPaths::writableLocation(
+                QStandardPaths::TempLocation) + "/bywan-video";
+            QDir().mkpath(dir);
+            dl->setDownloadDirectory(dir);
+            dl->setDownloadFileName(
+                QString("video-%1-%2").arg(++downloadSeq_).arg(dl->downloadFileName()));
+            QString path = dir + "/" + dl->downloadFileName();
+            connect(dl, &QWebEngineDownloadRequest::stateChanged,
+                    this, [this, dl, path] {
+                if (dl->state() ==
+                    QWebEngineDownloadRequest::DownloadCompleted)
+                    openNativePlayer(path);
+            });
+            dl->accept();
+            return;
+        }
         QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         dl->setDownloadDirectory(dir);
         QString name = dl->downloadFileName();

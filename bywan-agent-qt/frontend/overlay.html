@@ -144,7 +144,12 @@
   </section>
 
   <section aria-labelledby="talk-head">
-    <h3 class="section-head" id="talk-head"><span data-icon="talk"></span>Bywan Talk</h3>
+    <h3 class="section-head" id="talk-head"><span data-icon="talk"></span>Bywan Talk
+      <button type="button" id="btn-talk-toggle" class="section-toggle"
+        aria-expanded="true" aria-controls="talk-section-body"
+        aria-label="Sembunyikan seksi Bywan Talk" title="Sembunyikan">
+        <span data-icon="chevronDown"></span></button></h3>
+    <div id="talk-section-body">
     <p class="section-note">Project URL + anon key Supabase. Jangan pakai service_role.</p>
     <form class="talk-form" id="talk-form" novalidate>
       <label for="talk-url">Project URL</label>
@@ -160,6 +165,7 @@
         <button type="button" id="btn-talk-clear" class="ghost" hidden>Hapus key</button>
       </div>
     </form>
+    </div>
   </section>
 
   <section aria-labelledby="notif-head">

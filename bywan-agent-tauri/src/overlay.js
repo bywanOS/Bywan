@@ -466,6 +466,29 @@ function renderTalk(state) {
   }
 }
 
+// Seksi Bywan Talk bisa dilipat (hide/show), pilihan diingat.
+(function initTalkToggle() {
+  const btn = document.getElementById('btn-talk-toggle');
+  const body = document.getElementById('talk-section-body');
+  if (!btn || !body) return;
+  const KEY = 'bywan-talk-section-open';
+  function apply(open) {
+    body.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open
+      ? 'Sembunyikan seksi Bywan Talk' : 'Tampilkan seksi Bywan Talk');
+    btn.title = open ? 'Sembunyikan' : 'Tampilkan';
+  }
+  let open = true;
+  try { open = localStorage.getItem(KEY) !== '0'; } catch (e) { /* abaikan */ }
+  apply(open);
+  btn.addEventListener('click', () => {
+    open = body.hidden;
+    apply(open);
+    try { localStorage.setItem(KEY, open ? '1' : '0'); } catch (e) { /* abaikan */ }
+  });
+})();
+
 els.talkForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const result = await window.bywanAgent.setTalkConfig(

@@ -140,9 +140,15 @@ html[data-style="nebula"] {
   --radius-panel: 28px; --radius-item: 999px; --radius-btn: 999px;
   --radius-chip: 999px; --radius-input: 999px; --radius-icon: 999px;
   --radius-scroll: 999px; --radius-switch: 999px;
+  /* Gradien diturunkan dari warna tema terpilih (aksen/bg/surface
+     dicampur basis gelap) — dulu ungu-teal tetap, ganti warna tema
+     tidak ngaruh sama sekali (video Mr Wan 2026-12-09). Basis gelap
+     menjaga teks putih kontras di tema terang sekalipun. */
+  --nebula-ink: color-mix(in srgb, var(--accent) 52%, #12081f);
   --panel-bg: linear-gradient(155deg,
-    rgb(58 28 110 / 0.92) 0%, rgb(38 22 84 / 0.92) 42%,
-    rgb(10 62 78 / 0.92) 100%);
+    color-mix(in srgb, var(--accent) 50%, rgb(16 10 36 / 0.94)) 0%,
+    color-mix(in srgb, var(--bg) 32%, rgb(14 12 40 / 0.94)) 46%,
+    color-mix(in srgb, var(--surface) 34%, rgb(6 34 44 / 0.94)) 100%);
   --panel-blur: blur(22px) saturate(150%);
   --panel-border: rgb(255 255 255 / 0.22);
   --shadow: 0 24px 60px rgb(10 4 40 / 0.5),
@@ -155,11 +161,11 @@ html[data-style="nebula"] {
   --row-hover: rgb(255 255 255 / 0.16);
   --tile-bg: rgb(255 255 255 / 0.14);
   --tile-border: rgb(255 255 255 / 0.22); --tile-fg: #ffffff;
-  --active-bg: #ffffff; --active-fg: #241047;
-  --active-role-fg: rgb(36 16 71 / 0.68);
-  --active-tile-bg: rgb(36 16 71 / 0.08); --active-tile-fg: #241047;
-  --active-badge-border: rgb(36 16 71 / 0.3);
-  --active-badge-fg: #241047;
+  --active-bg: #ffffff; --active-fg: var(--nebula-ink);
+  --active-role-fg: color-mix(in srgb, var(--nebula-ink) 68%, transparent);
+  --active-tile-bg: color-mix(in srgb, var(--nebula-ink) 9%, transparent); --active-tile-fg: var(--nebula-ink);
+  --active-badge-border: color-mix(in srgb, var(--nebula-ink) 32%, transparent);
+  --active-badge-fg: var(--nebula-ink);
   --btn-bg: rgb(255 255 255 / 0.1);
   --btn-border: rgb(255 255 255 / 0.2);
   --input-bg: rgb(255 255 255 / 0.1);
@@ -199,21 +205,21 @@ html[data-style="nebula"] .agent-row.active .agent-key {
 /* Aksi utama Nebula: pill putih, teks ungu gelap. */
 html[data-style="nebula"] .open-btn,
 html[data-style="nebula"] .add-btn {
-  background: #ffffff; border-color: #ffffff; color: #241047;
+  background: #ffffff; border-color: #ffffff; color: var(--nebula-ink);
 }
 html[data-style="nebula"] .open-btn:hover:not(:disabled),
 html[data-style="nebula"] .add-btn:hover { background: rgb(255 255 255 / 0.86); }
 html[data-style="nebula"] .preset-chip.active {
-  background: #ffffff; border-color: #ffffff; color: #241047;
+  background: #ffffff; border-color: #ffffff; color: var(--nebula-ink);
 }
 html[data-style="nebula"] .head-tile.accent {
-  background: #ffffff; border-color: #ffffff; color: #241047;
+  background: #ffffff; border-color: #ffffff; color: var(--nebula-ink);
 }
 /* Label seksi kapital huruf renggang khas Nebula. */
 html[data-style="nebula"] .section-head {
   text-transform: uppercase; letter-spacing: 0.14em; font-size: 11.5px;
 }
-html[data-style="nebula"] .section-head .icon { color: rgb(45 212 191 / 0.9); }
+html[data-style="nebula"] .section-head .icon { color: color-mix(in srgb, var(--accent) 62%, #ffffff); }
 html[data-style="nebula"] .custom-form > label,
 html[data-style="nebula"] .field-label,
 html[data-style="nebula"] .talk-form > label {
@@ -249,7 +255,7 @@ html[data-style="nebula"] .style-card.active,
 html[data-style="nebula"] .theme-btn.active .theme-swatch {
   border-color: #ffffff;
 }
-html[data-style="nebula"] .style-card-name .icon { color: rgb(45 212 191 / 0.95); }
+html[data-style="nebula"] .style-card-name .icon { color: color-mix(in srgb, var(--accent) 62%, #ffffff); }
 
 html[data-style="nebula"] .theme-swatch { border-radius: 16px; }
 html[data-style="nebula"] .form-error,
@@ -257,7 +263,7 @@ html[data-style="nebula"] .delete-session-row { border-radius: 20px; }
 html[data-style="nebula"] button:focus-visible,
 html[data-style="nebula"] input:focus-visible,
 html[data-style="nebula"] select:focus-visible {
-  outline-color: rgb(45 212 191 / 0.95);
+  outline-color: color-mix(in srgb, var(--accent) 62%, #ffffff);
 }
 
 
@@ -329,7 +335,10 @@ body.overlay-window, body.popout-window { background: transparent; }
    WebEngine lain bikin isi Talk tembus & flicker (video 2026-12-08). */
 html.shell-window { --panel-blur: none; }
 html.shell-window[data-style="glass"] { --panel-bg: color-mix(in srgb, var(--bg) 94%, var(--accent)); }
-html.shell-window[data-style="nebula"] { --panel-bg: linear-gradient(155deg, rgb(58 28 110) 0%, rgb(38 22 84) 42%, rgb(10 62 78) 100%); }
+html.shell-window[data-style="nebula"] { --panel-bg: linear-gradient(155deg,
+  color-mix(in srgb, var(--accent) 50%, #100a24) 0%,
+  color-mix(in srgb, var(--bg) 32%, #0e0c28) 46%,
+  color-mix(in srgb, var(--surface) 34%, #06222c) 100%); }
 [data-icon] { display: inline-grid; place-items: center; }
 
 /* Scrollbar modern tipis di semua permukaan shell, bukan bawaan lama. */
@@ -693,6 +702,19 @@ html[data-style="glass"] .preset-chip.active {
   color: var(--text);
 }
 .section-head .icon { width: 16px; height: 16px; color: var(--muted); }
+/* Lipat/buka seksi (Bywan Talk): chevron universal tanpa label,
+   tooltip + aria tetap; berputar saat seksi tersembunyi. */
+.section-toggle {
+  margin-left: auto; display: inline-grid; place-items: center;
+  width: 32px; height: 32px; padding: 0;
+  background: transparent; border: none; cursor: pointer;
+  border-radius: var(--radius-btn); color: var(--muted);
+}
+.section-toggle:hover { color: var(--text); background: var(--row-hover); }
+.section-toggle .icon { width: 18px; height: 18px; transition: transform 0.18s ease; }
+.section-toggle[aria-expanded="false"] .icon { transform: rotate(-90deg); }
+html[data-style="nebula"] .section-toggle { color: rgb(255 255 255 / 0.72); }
+html[data-style="nebula"] .section-toggle:hover { color: #ffffff; }
 .section-note {
   margin-top: 4px; font-size: 12.5px; line-height: 1.55; color: var(--muted);
 }
@@ -829,7 +851,10 @@ html[data-style="glass"] .preset-chip.active {
 .style-preview[data-preview="nebula"] {
   border-radius: 20px;
   font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
-  background: linear-gradient(155deg, #3a1c6e 0%, #261654 42%, #0a3e4e 100%);
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--accent) 50%, #100a24) 0%,
+    color-mix(in srgb, var(--bg) 32%, #0e0c28) 46%,
+    color-mix(in srgb, var(--surface) 34%, #06222c) 100%);
   border-color: rgb(255 255 255 / 0.22);
 }
 .style-preview[data-preview="nebula"] .sp-row {
@@ -839,14 +864,14 @@ html[data-style="glass"] .preset-chip.active {
   color: #ffffff;
 }
 .style-preview[data-preview="nebula"] .sp-row.sp-active {
-  background: #ffffff; color: #241047;
+  background: #ffffff; color: color-mix(in srgb, var(--accent) 52%, #12081f);
 }
 .style-preview[data-preview="nebula"] .sp-tile {
   border-radius: 999px; border-color: rgb(255 255 255 / 0.22);
   background: rgb(255 255 255 / 0.14); color: #ffffff;
 }
 .style-preview[data-preview="nebula"] .sp-row.sp-active .sp-tile {
-  background: rgb(36 16 71 / 0.08); border-color: transparent; color: #241047;
+  background: color-mix(in srgb, var(--accent) 9%, transparent); border-color: transparent; color: color-mix(in srgb, var(--accent) 52%, #12081f);
 }
 .style-preview[data-preview="nebula"] .sp-badge { border-radius: 999px; }
 
@@ -1207,7 +1232,7 @@ html[data-style="nebula"] .guide-row {
   border-color: rgb(255 255 255 / 0.16); background: rgb(255 255 255 / 0.08);
 }
 html[data-style="nebula"] .guide-row p { color: rgb(255 255 255 / 0.72); }
-html[data-style="nebula"] .guide-row .row-icon { color: rgb(45 212 191 / 0.9); }
+html[data-style="nebula"] .guide-row .row-icon { color: color-mix(in srgb, var(--accent) 62%, #ffffff); }
 /* Menu baris: radius dibatasi (Nebula pill 999 = kapsul aneh),
    permukaan ikut panel di Nebula (bukan putih tema terang),
    dan bisa membuka ke atas di baris bawah (.menu-up dari JS). */

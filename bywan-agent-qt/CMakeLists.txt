@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(BywanAgent VERSION 1.0.16 LANGUAGES CXX)
+project(BywanAgent VERSION 1.0.17 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,7 +7,7 @@ set(CMAKE_AUTOMOC ON)
 
 # Qt 6 open source (LGPLv3), dynamic linking: DLL Qt ikut di folder
 # install dan bisa diganti pengguna. WebEngine = Chromium (LGPLv2.1).
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebEngineWidgets Network)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebEngineWidgets Network Multimedia MultimediaWidgets)
 
 # Frontend DITANAM di exe (Qt resource) — build terinstall tidak lagi
 # bergantung folder frontend/ di samping exe (penyebab jendela kosong
@@ -22,7 +22,8 @@ if(WIN32)
 endif()
 add_executable(BywanAgent WIN32 src/main.cpp ${FRONTEND_RESOURCES} ${APP_ICON_RC})
 target_link_libraries(BywanAgent PRIVATE
-    Qt6::Widgets Qt6::WebEngineWidgets Qt6::Network)
+    Qt6::Widgets Qt6::WebEngineWidgets Qt6::Network
+    Qt6::Multimedia Qt6::MultimediaWidgets)
 if(WIN32)
     # shell32: SetCurrentProcessExplicitAppUserModelID.
     target_link_libraries(BywanAgent PRIVATE shell32)

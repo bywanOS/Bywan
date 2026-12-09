@@ -30,6 +30,8 @@
     pencil: '<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/>',
     back: '<path d="M14.5 5L8 12l6.5 7"/>',
     forward: '<path d="M9.5 5L16 12l-6.5 7"/>',
+    // Lucide chevron-down (lipat/buka seksi).
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
     reload: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/>',
     update: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>',
     // Phosphor Gear (regular, MIT, phosphoricons.com) — path asli
