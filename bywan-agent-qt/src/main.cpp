@@ -78,6 +78,8 @@
 #include <QWebEngineDownloadRequest>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
+#include <QWebEngineUrlRequestInterceptor>
+#include <QWebEngineUrlRequestInfo>
 #include <algorithm>
 #include <QWebEngineScript>
 #include <QWebEngineSettings>
@@ -97,7 +99,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.23";
+static const char *VERSION = "1.0.24";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -238,6 +240,22 @@ public:
         if (full.endsWith(".css")) mime = "text/css";
         if (full.endsWith(".html")) mime = "text/html";
         job->reply(mime, file);
+    }
+};
+
+// Tangkap URL request media di level jaringan: URL video Muse
+// tidak ketemu dari DOM/performance (blob/tanpa ekstensi), tapi
+// request jaringannya selalu lewat sini (Mr Wan 2026-12-10).
+class MediaInterceptor : public QWebEngineUrlRequestInterceptor {
+public:
+    std::function<void(const QUrl &)> onMedia;
+    void interceptRequest(QWebEngineUrlRequestInfo &info) override {
+        if (info.resourceType() ==
+                QWebEngineUrlRequestInfo::ResourceTypeMedia ||
+            info.requestUrl().path().contains(".mp4") ||
+            info.requestUrl().path().contains(".webm")) {
+            if (onMedia) onMedia(info.requestUrl());
+        }
     }
 };
 
@@ -399,6 +417,7 @@ private:
     // Zoom per agent + toolbar PDF / pill persen (lihat seksi zoom).
     QSet<QString> pdfAgents_;
     QSet<QString> pendingVideoUrls_;
+    QMap<QString, QUrl> lastMediaUrl_;
     QSet<QString> canvasZoomAgents_;
     QWidget *pdfToolbar_ = nullptr;
     QPushButton *zoomOutBtn_ = nullptr, *zoomInBtn_ = nullptr, *zoomFitBtn_ = nullptr;
@@ -547,6 +566,11 @@ private:
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/158.0.0.0 Safari/537.36");
         profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
+        auto *mediaIx = new MediaInterceptor();
+        mediaIx->onMedia = [this, id = a.id](const QUrl &u) {
+            lastMediaUrl_[id] = u;
+        };
+        profile->setUrlRequestInterceptor(mediaIx);
         connect(profile, &QWebEngineProfile::downloadRequested, this,
                 [this, id = a.id](QWebEngineDownloadRequest *dl) { onDownload(id, dl); });
         profiles_[a.id] = profile;
@@ -614,6 +638,8 @@ private:
                 const QString mark = "BYWAN_PLAY_VIDEO:";
                 if (!msg.startsWith(mark)) return;
                 QUrl url(msg.mid(mark.size()));
+                if (url.scheme() != "https" && url.scheme() != "http")
+                    url = lastMediaUrl_.value(id);
                 if (url.scheme() != "https" && url.scheme() != "http") return;
                 pendingVideoUrls_.insert(url.toString());
                 if (QWebEngineView *v = views_.value(id))
@@ -769,7 +795,7 @@ private:
       'padding:8px 14px;font:600 13px system-ui;cursor:pointer;opacity:.92';
     btn.onclick = function(){
       var src = findSrc();
-      if (src) {
+      if (true) {
         btn.textContent = 'Mengunduh video\u2026';
         console.log('BYWAN_PLAY_VIDEO:' + src);
         setTimeout(function(){
@@ -794,7 +820,7 @@ private:
       var src = findSrc();
       if (src || ++tries > 30) {
         clearInterval(iv);
-        if (src) console.log('BYWAN_PLAY_VIDEO:' + src);
+        console.log('BYWAN_PLAY_VIDEO:' + (src || ''));
       }
     }, 200);
   }, true);
