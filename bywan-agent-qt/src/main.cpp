@@ -92,7 +92,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.15";
+static const char *VERSION = "1.0.16";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -599,6 +599,9 @@ private:
         s->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
         s->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, a.id == "talk");
         s->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
+        // Viewer PDF internal Chromium: zoom/scroll dokumen dipegang
+        // viewer-nya sendiri, bukan zoomFactor halaman.
+        s->setAttribute(QWebEngineSettings::PdfViewerEnabled, true);
         page->onCreateWindow = [this, a](QWebEnginePage::WebWindowType) {
             if (state_["open_links_external"].toBool(false)) {
                 auto *tmp = new AgentPage(profileFor(a), this); enableClipboard(tmp);
@@ -992,19 +995,44 @@ private:
     void setPdfAgent(const QString &id, bool pdf) {
         bool was = pdfAgents_.contains(id);
         if (pdf) pdfAgents_.insert(id); else pdfAgents_.remove(id);
-        if (was != pdf && id == activeId_) layoutPdfToolbar();
+        if (was != pdf) {
+            // setZoomFactor meng-scale SELURUH halaman termasuk UI
+            // viewer PDF (laporan Mr Wan 2026-12-09: Ctrl+scroll di
+            // PDF malah ngezoom semuanya, PDF tidak bisa scroll).
+            // Di PDF zoomFactor wajib 100%, zoom dokumen dipegang
+            // viewer internal; zoom web tersimpan tidak ditimpa.
+            if (QWebEngineView *v = views_.value(id))
+                v->setZoomFactor(pdf ? 1.0 : savedZoom(id));
+            if (id == activeId_) layoutPdfToolbar();
+        }
     }
     void updatePdfDetection(const QString &id, const QUrl &url) {
-        setPdfAgent(id, isPdfUrl(url));
+        // URL .pdf langsung pasti PDF. URL bukan .pdf JANGAN langsung
+        // dicabut: PDF bisa disajikan tanpa .pdf di URL (blob/drive),
+        // pencabutan diputus probe contentType sesudah load. Cabut
+        // buru-buru bikin zoom web balik nge-scale viewer sesaat.
+        if (isPdfUrl(url)) setPdfAgent(id, true);
     }
     void probePdfContentType(const QString &id) {
         QWebEngineView *v = views_.value(id);
         if (!v || isPdfUrl(v->url())) return; // URL .pdf sudah cukup
         QUrl at = v->url();
-        v->page()->runJavaScript("document.contentType||''",
+        v->page()->runJavaScript(
+            "(document.contentType==='application/pdf'||"
+            "!!document.querySelector('embed[type=\"application/pdf\"],"
+            "object[type=\"application/pdf\"]'))?'application/pdf':''",
             [this, id, v, at](const QVariant &r) {
                 if (views_.value(id) != v || v->url() != at) return;
-                setPdfAgent(id, r.toString() == "application/pdf");
+                if (r.toString() == "application/pdf") {
+                    setPdfAgent(id, true);
+                } else if (r.isValid()) {
+                    // JS jalan dan halaman bukan PDF/embed: cabut.
+                    // JS gagal (viewer PDF internal menolak script,
+                    // hasil invalid) bukan bukti bukan-PDF, status
+                    // lama dipertahankan, probe 2 dtk tidak ngebalik
+                    // PDF jadi web lalu zoom halaman nge-scale lagi.
+                    setPdfAgent(id, false);
+                }
             });
     }
     QIcon zoomIcon(int kind, const QColor &color) {
@@ -1136,6 +1164,7 @@ private:
         if (!pdfToolbar_) return;
         refreshPdfToolbar();
         bool pdf = pdfAgents_.contains(activeId_);
+        if (pdf) { pdfToolbar_->hide(); return; }
         bool pill = zoomPillTimer_ && zoomPillTimer_->isActive();
         bool fading = toolbarFade_ &&
                       toolbarFade_->state() == QAbstractAnimation::Running;
@@ -1195,15 +1224,38 @@ private:
         lastZoomKeyMs_ = now;
         return true;
     }
+    // Teruskan zoom ke viewer PDF internal sebagai Ctrl+wheel /
+    // Ctrl+0 sintetis di tengah view: dokumen yang zoom, bukan
+    // seluruh halaman.
+    void forwardPdfZoom(QWebEngineView *v, int dir) {
+        QWidget *target = v->focusProxy() ? v->focusProxy() : v;
+        QPoint pos = target->rect().center();
+        if (dir == 0) {
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_0,
+                            Qt::ControlModifier, "0");
+            QKeyEvent release(QEvent::KeyRelease, Qt::Key_0,
+                              Qt::ControlModifier, "0");
+            QApplication::sendEvent(target, &press);
+            QApplication::sendEvent(target, &release);
+            return;
+        }
+        QWheelEvent we(pos, target->mapToGlobal(pos), QPoint(),
+                       QPoint(0, dir > 0 ? 120 : -120),
+                       Qt::NoButton, Qt::ControlModifier,
+                       Qt::NoScrollPhase, false);
+        QApplication::sendEvent(target, &we);
+    }
     void zoomStep(const QString &id, int dir) {
         QWebEngineView *v = views_.value(id);
         if (!v || !zoomKeyGuard()) return;
+        if (pdfAgents_.contains(id)) { forwardPdfZoom(v, dir); return; }
         setZoomFor(id, v->zoomFactor() * (dir > 0 ? 1.2 : 1.0 / 1.2),
                    v->rect().center());
     }
     void resetZoom(const QString &id) {
         QWebEngineView *v = views_.value(id);
         if (!v || !zoomKeyGuard()) return;
+        if (pdfAgents_.contains(id)) { forwardPdfZoom(v, 0); return; }
         setZoomFor(id, 1.0, v->rect().center());
     }
     bool handleZoomEvent(QObject *o, QEvent *e) {
@@ -1259,6 +1311,7 @@ private:
         case QEvent::Wheel: {
             auto *we = static_cast<QWheelEvent *>(e);
             if (!(we->modifiers() & Qt::ControlModifier)) return false;
+            if (pdfAgents_.contains(id)) return false; // viewer PDF
             mark();
             double factor = view->zoomFactor();
             if (we->angleDelta().y() != 0)
@@ -1273,6 +1326,7 @@ private:
         case QEvent::NativeGesture: {
             auto *ng = static_cast<QNativeGestureEvent *>(e);
             if (ng->gestureType() != Qt::ZoomNativeGesture) return false;
+            if (pdfAgents_.contains(id)) return false; // viewer PDF
             mark();
             setZoomFor(id, view->zoomFactor() * (1.0 + ng->value()),
                        widget->mapTo(view, ng->position().toPoint()));
@@ -1282,7 +1336,7 @@ private:
             auto *ge = static_cast<QGestureEvent *>(e);
             auto *pinch = static_cast<QPinchGesture *>(
                 ge->gesture(Qt::PinchGesture));
-            if (!pinch) return false;
+            if (!pinch || pdfAgents_.contains(id)) return false;
             mark();
             if (pinch->state() == Qt::GestureStarted) lastPinchScale_ = 1.0;
             double scale = pinch->scaleFactor();
@@ -1299,8 +1353,9 @@ private:
         case QEvent::KeyPress: {
             auto *ke = static_cast<QKeyEvent *>(e);
             if (!(ke->modifiers() & Qt::ControlModifier) ||
-                (ke->modifiers() & Qt::AltModifier))
-                return false;
+                (ke->modifiers() & Qt::AltModifier) ||
+                pdfAgents_.contains(id))
+                return false; // PDF: shortcut zoom milik viewer
             if (ke->key() == Qt::Key_Plus || ke->key() == Qt::Key_Equal) {
                 mark(); zoomStep(id, 1); return true;
             }
@@ -1313,7 +1368,9 @@ private:
             bool panButton = me->button() == Qt::MiddleButton ||
                 (me->button() == Qt::LeftButton &&
                  (me->modifiers() & Qt::ControlModifier));
-            if (!panButton || !pdfAgents_.contains(id) ||
+            // Pan drag di PDF dipegang viewer internal; intercept
+            // kita bikin scroll dokumen mati.
+            if (!panButton || pdfAgents_.contains(id) ||
                 view->zoomFactor() <= 1.001)
                 return false;
             mark();
