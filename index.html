@@ -7,17 +7,6 @@
 <link rel="icon" href="assets/logo-bywan.svg" type="image/svg+xml">
 <title>Bywan — Brand &amp; Motion Designer</title>
 <meta name="description" content="Bywan — Branding and Motion designer dari Depok. Portfolio, motion graphic, case study, produk digital, testimoni, dan kontak.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://bywan.my.id/">
-  <meta property="og:title" content="Bywan — Brand &amp; Motion Designer">
-  <meta property="og:description" content="Bywan — Branding and Motion designer dari Depok. Portfolio, motion graphic, case study, produk digital, testimoni, dan kontak.">
-  <meta property="og:image" content="https://bywan.my.id/og-image.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Bywan — Brand &amp; Motion Designer">
-  <meta name="twitter:description" content="Bywan — Branding and Motion designer dari Depok. Portfolio, motion graphic, case study, produk digital, testimoni, dan kontak.">
-  <meta name="twitter:image" content="https://bywan.my.id/og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -505,21 +494,35 @@ body.locked{overflow:hidden}
 .vl-top{position:sticky;top:0;z-index:5;background:#000;border-bottom:1px solid var(--line)}
 .vl-top-in{max-width:1080px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;gap:16px}
 .vl-top-t{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
-.vl-wrap{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
-.vl-head h2{font-family:var(--brand);font-weight:800;font-size:clamp(36px,6.5vw,54px);line-height:1.05;letter-spacing:-.02em;margin:0}
-.vl-sub{margin:12px 0 0;color:var(--muted);font-size:15px;line-height:1.7}
-.vl-note{margin-top:26px;border:1px solid var(--line-2);background:#070706;padding:12px 16px;font-size:13px;line-height:1.65;color:var(--muted)}
+.vl-wrap{max-width:1080px;margin:0 auto;padding:0 24px 80px}
+/* Hero murni tipografi: lapang, satu aksen merah di titik judul */
+.vl-head{padding:clamp(48px,10vw,72px) 0 clamp(36px,8vw,48px);border-bottom:1px solid var(--line)}
+.vl-head h2{font-family:var(--brand);font-weight:800;font-size:clamp(44px,10vw,88px);line-height:1.02;letter-spacing:-.03em;margin:0}
+.vl-dot{color:#FF0000}
+.vl-sub{margin:20px 0 0;color:var(--off);font-size:16px;line-height:1.6}
+.vl-meta{margin:28px 0 0;min-height:1.6em;font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);line-height:1.6}
+.vl-meta b{color:var(--white);font-weight:700}
+/* Pencarian link: rigid, target sentuh 52px, fokus jelas */
+.vl-search{margin-top:36px;max-width:640px}
+.vl-search-label{display:block;font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.vl-search-input{display:block;width:100%;min-height:52px;background:#070706;border:1px solid var(--line-2);color:var(--white);font:inherit;font-size:16px;line-height:1.4;padding:12px 16px;-webkit-appearance:none;appearance:none;transition:border-color .2s ease}
+.vl-search-input::placeholder{color:var(--muted)}
+.vl-search-input:hover{border-color:#4A4A44}
+.vl-search-input:focus{outline:1px solid var(--white);outline-offset:0;border-color:var(--white)}
+.vl-search-input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+@media (prefers-reduced-motion: reduce){.vl-search-input{transition:none}}
+.vl-note{margin:0 0 16px;border:1px solid var(--line-2);background:#070706;padding:12px 16px;font-size:13px;line-height:1.65;color:var(--muted)}
 .vl-note b{color:var(--off)}
 .vl-sec{margin-top:52px}
-.vl-sec-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-.vl-sec-head i{width:9px;height:9px;background:#FF0000;flex:none}
+.vl-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding-top:20px;margin-bottom:20px}
 .vl-sec-head h3{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;margin:0;color:var(--white)}
-.vl-sec-head span{font-family:var(--mono);font-size:11px;color:#FF0000;letter-spacing:.08em}
+.vl-sec-head span{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.08em}
 .vl-grid{display:grid;grid-template-columns:1fr;gap:10px}
 @media(min-width:520px){.vl-grid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:820px){.vl-grid{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1100px){.vl-grid{grid-template-columns:repeat(4,1fr)}}
 .vl-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);background:#070706;padding:0;text-decoration:none;min-height:136px}
+.vl-card[hidden]{display:none}
 .vl-thumb{display:block;aspect-ratio:16/10;background:#111110;border-bottom:1px solid var(--line);flex:none}
 .vl-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .vl-body{position:relative;display:flex;flex-direction:column;padding:18px;flex:1}
@@ -538,12 +541,12 @@ body.locked{overflow:hidden}
 .vl-p-head b{font-size:15.5px;font-weight:800;line-height:1.4}
 .vl-p-meta{display:flex;align-items:center;gap:10px;flex:none}
 .vl-tag{border:1px solid var(--line-2);color:var(--off);font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;white-space:nowrap}
-.vl-copy{appearance:none;background:none;border:1px solid var(--line-2);color:var(--off);font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:9px 14px;min-height:40px;cursor:pointer;white-space:nowrap}
+.vl-copy{appearance:none;background:none;border:1px solid var(--line-2);color:var(--off);font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:9px 14px;min-height:44px;cursor:pointer;white-space:nowrap}
 .vl-copy:hover{background:var(--white);color:#000;border-color:var(--white)}
 .vl-copy.done{background:#FF0000;border-color:#FF0000;color:#fff}
 .vl-p-text{margin:14px 0 0;background:#0A0A09;border:1px solid var(--line);padding:14px 16px;font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:13px;line-height:1.7;color:var(--off);white-space:pre-wrap;word-break:break-word;max-height:280px;overflow-y:auto}
 .vl-empty{border:1px solid var(--line);padding:18px;color:var(--muted);font-size:13.5px}
-.vl-loading{color:var(--muted);font-size:14px;margin-top:34px}
+.vl-loading{color:var(--muted);font-size:14px;margin-top:52px}
 
 /* ===== Scroll-craft devices ===== */
 /* kinetic: judul tersusun baris per baris dari balik mask */
@@ -958,9 +961,14 @@ body.sb-failed .pcols figure:has(img.sbimg:not([src])),body.sb-failed .prod-thum
     </div></div>
     <div class="vl-wrap">
       <div class="vl-head">
-        <h2 id="vlTitle">Valuable Link</h2>
+        <h2 id="vlTitle">Valuable Link<span class="vl-dot">.</span></h2>
         <p class="vl-sub">Usefull links for Creative People</p>
+        <p class="vl-meta" id="vlMeta"></p>
       </div>
+      <form class="vl-search" id="vlSearchForm" role="search">
+        <label class="vl-search-label" id="vlSearchLabel" for="vlSearch">Cari link</label>
+        <input class="vl-search-input" id="vlSearch" type="search" placeholder="Cari judul, deskripsi, atau domain" autocomplete="off" enterkeyhint="search">
+      </form>
       <div id="vlBody"><p class="vl-loading" data-i18n="vl.loading">Memuat…</p></div>
     </div>
   </div>
@@ -1156,7 +1164,7 @@ if('IntersectionObserver' in window){
       'vl.prompts': 'Prompts',
       'vl.copy': 'Salin',
       'vl.copied': 'Tersalin',
-      'vl.sample': 'Isi contoh bawaan — ganti lewat dashboard admin, tab Valuable.',
+      'vl.sample': 'Isi contoh bawaan. Ganti lewat dashboard admin, tab Valuable.',
       'vl.empty': 'Belum ada isi di bagian ini.',
       'vl.loading': 'Memuat…'
     },
@@ -1233,7 +1241,7 @@ if('IntersectionObserver' in window){
       'vl.prompts': 'Prompts',
       'vl.copy': 'Copy',
       'vl.copied': 'Copied',
-      'vl.sample': 'Starter sample content — replace it from the admin dashboard, Valuable tab.',
+      'vl.sample': 'Starter sample content. Replace it from the admin dashboard, Valuable tab.',
       'vl.empty': 'Nothing here yet.',
       'vl.loading': 'Loading…'
     }
@@ -2550,11 +2558,7 @@ if('IntersectionObserver' in window){
       { title: "Cultiv", desc: "TikTok AI affiliate platform", url: "https://github.com/bhottu/cultiv-tiktok-ai-affiliate-platform" , img: "https://opengraph.githubassets.com/1/bhottu/cultiv-tiktok-ai-affiliate-platform" },
       { title: "Bang Story", desc: "Open-source story app", url: "https://github.com/bangtutorial/bang-story" , img: "https://opengraph.githubassets.com/1/bangtutorial/bang-story" },
       { title: "OpenCode Hop", desc: "OpenCode helper tool", url: "https://github.com/TkgJamuKeliling/opencode-hop" , img: "https://opengraph.githubassets.com/1/TkgJamuKeliling/opencode-hop" },
-      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos", img: "https://opengraph.githubassets.com/1/hirmiwin/kopipos" },
-      { title: "antislop", desc: "Skill anti AI-slop buat UI, copywriting, layout mobile, dll", url: "https://github.com/miqdadbadjuber/anti-slop", img: "https://opengraph.githubassets.com/1/miqdadbadjuber/anti-slop" },
-      { title: "frontend-design", desc: "Skill desain UI resmi Anthropic, anti tampilan template AI", url: "https://github.com/anthropics/skills", img: "https://opengraph.githubassets.com/1/anthropics/skills" },
-      { title: "interface-design", desc: "Skill product UI: dashboard, tools, settings, design system", url: "https://github.com/dammyjay93/interface-design", img: "https://opengraph.githubassets.com/1/dammyjay93/interface-design" },
-      { title: "emil-design-eng", desc: "Skill design engineering Emil Kowalski, motion & micro-interaction", url: "https://github.com/emilkowalski/skills", img: "https://opengraph.githubassets.com/1/emilkowalski/skills" }
+      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos", img: "https://opengraph.githubassets.com/1/hirmiwin/kopipos" }
     ],
     prompts: [
       { title: "Arah Desain Logo dari Brief", tag: "Branding", text: "Act as a senior brand designer. Based on this brief: [paste the brief here], propose 3 distinct logo directions. For each direction give: the core concept in one sentence, the visual style, a typography suggestion, a color palette with hex codes, and one risk to avoid. Keep it practical for a small business — no generic corporate look." },
@@ -2562,8 +2566,8 @@ if('IntersectionObserver' in window){
     ]
   };
   var T = {
-    id: { links: "Links", prompts: "Prompts", copy: "Salin", copied: "Tersalin", sample: "Isi contoh bawaan — ganti lewat dashboard admin, tab Valuable.", empty: "Belum ada isi di bagian ini." },
-    en: { links: "Links", prompts: "Prompts", copy: "Copy", copied: "Copied", sample: "Starter sample content — replace it from the admin dashboard, Valuable tab.", empty: "Nothing here yet." }
+    id: { links: "Links", prompts: "Prompts", copy: "Salin", copied: "Tersalin", sample: "Isi contoh bawaan. Ganti lewat dashboard admin, tab Valuable.", empty: "Belum ada isi di bagian ini.", searchLabel: "Cari link", searchPh: "Cari judul, deskripsi, atau domain", searchEmpty: "Tidak ada link yang cocok. Coba kata lain atau kosongkan pencarian." },
+    en: { links: "Links", prompts: "Prompts", copy: "Copy", copied: "Copied", sample: "Starter sample content. Replace it from the admin dashboard, Valuable tab.", empty: "Nothing here yet.", searchLabel: "Search links", searchPh: "Search by title, description, or domain", searchEmpty: "No links match your search. Try another word or clear the search." }
   };
   var ARR = '<svg viewBox="0 0 30 31" style="fill:currentColor;fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2" aria-hidden="true" focusable="false"><g transform="matrix(1,0,0,1,-1647.731764,-413.566923)"><g transform="matrix(1,0,0,1,957.731764,-126.395748)"><g transform="matrix(0.5,0,0,0.44348,540,300.520997)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0,0.5,-0.44348,0,959.479003,390)"><rect x="300" y="540" width="60" height="4.51"/></g><g transform="matrix(0.473426,-0.473426,0.313587,0.313587,378.72515,541.058735)"><rect x="300" y="540" width="60" height="4.51"/></g></g></g></svg>';
   var view = document.getElementById("valuableView");
@@ -2597,18 +2601,60 @@ if('IntersectionObserver' in window){
       img.src = src + (src.indexOf("?") === -1 ? "?" : "&") + "vlretry=" + Date.now();
     }, 1500);
   };
+  var meta = document.getElementById("vlMeta");
+  var searchForm = document.getElementById("vlSearchForm");
+  var searchLabel = document.getElementById("vlSearchLabel");
+  var searchInput = document.getElementById("vlSearch");
+  // Label + placeholder pencarian dan meta hero mengikuti bahasa aktif.
+  // Jumlah di meta selalu dihitung dari data yang sedang dirender.
+  function syncChrome(){
+    var t = T[lang()];
+    searchLabel.textContent = t.searchLabel;
+    searchInput.placeholder = t.searchPh;
+    if(data) meta.innerHTML = "<b>" + data.links.length + "</b> " + esc(t.links) + " &middot; <b>" + data.prompts.length + "</b> " + esc(t.prompts);
+  }
+  function fold(s){
+    s = String(s || "").toLowerCase();
+    return s.normalize ? s.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : s;
+  }
+  // Filter kartu link berdasarkan judul, deskripsi, dan domain.
+  // Kartu yang tidak cocok disembunyikan, grid mengalir ulang.
+  function applyFilter(){
+    var terms = fold(searchInput.value).trim().split(/\s+/).filter(Boolean);
+    var cards = body.querySelectorAll(".vl-card");
+    var visible = 0;
+    cards.forEach(function(card){
+      var hay = card.getAttribute("data-vl-search") || "";
+      var show = terms.every(function(term){ return hay.indexOf(term) !== -1; });
+      card.hidden = !show;
+      if(show) visible++;
+    });
+    var empty = body.querySelector(".vl-search-empty");
+    if(empty) empty.hidden = !(terms.length && cards.length && !visible);
+  }
+  searchInput.addEventListener("input", applyFilter);
+  searchForm.addEventListener("submit", function(e){ e.preventDefault(); });
+  searchInput.addEventListener("keydown", function(e){
+    if(e.key === "Escape"){
+      e.stopPropagation();
+      if(searchInput.value){ searchInput.value = ""; applyFilter(); }
+    }
+  });
   function render(){
     if(!data) return;
     var t = T[lang()], h = "";
-    h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.links) + '</h3><span>' + String(data.links.length).padStart(2, "0") + '</span></div>';
+    syncChrome();
+    h += '<div class="vl-sec"><div class="vl-sec-head"><h3>' + esc(t.links) + '</h3><span>' + data.links.length + '</span></div>';
     if(data.links.length){
       h += '<div class="vl-grid">' + data.links.map(function(l){
         var thumb = l.img ? '<span class="vl-thumb"><img src="' + esc(l.img) + '" alt="' + esc(l.title) + '" loading="lazy" onerror="vlThumbErr(this)"></span>' : '';
-        return '<a class="vl-card" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + thumb + '<span class="vl-body"><span class="arr-ic" aria-hidden="true">' + ARR + '</span><b>' + esc(l.title) + '</b>' + (l.desc ? '<p>' + esc(l.desc) + '</p>' : '') + '<span class="vl-dom">' + esc(domainOf(l.url)) + '</span></span></a>';
+        var hay = fold(l.title + " " + (l.desc || "") + " " + domainOf(l.url));
+        return '<a class="vl-card" href="' + esc(l.url) + '" target="_blank" rel="noopener" data-vl-search="' + esc(hay) + '">' + thumb + '<span class="vl-body"><span class="arr-ic" aria-hidden="true">' + ARR + '</span><b>' + esc(l.title) + '</b>' + (l.desc ? '<p>' + esc(l.desc) + '</p>' : '') + '<span class="vl-dom">' + esc(domainOf(l.url)) + '</span></span></a>';
       }).join("") + '</div>';
+      h += '<div class="vl-empty vl-search-empty" role="status" hidden>' + esc(t.searchEmpty) + '</div>';
     } else h += '<div class="vl-empty">' + esc(t.empty) + '</div>';
     h += '</div>';
-    h += '<div class="vl-sec"><div class="vl-sec-head"><i aria-hidden="true"></i><h3>' + esc(t.prompts) + '</h3><span>' + String(data.prompts.length).padStart(2, "0") + '</span></div>';
+    h += '<div class="vl-sec"><div class="vl-sec-head"><h3>' + esc(t.prompts) + '</h3><span>' + data.prompts.length + '</span></div>';
     if(isSample) h += '<div class="vl-note"><b>Contoh.</b> ' + esc(t.sample) + '</div>';
     if(data.prompts.length){
       h += '<div class="vl-plist">' + data.prompts.map(function(p, i){
@@ -2617,6 +2663,7 @@ if('IntersectionObserver' in window){
     } else h += '<div class="vl-empty">' + esc(t.empty) + '</div>';
     h += '</div>';
     body.innerHTML = h;
+    applyFilter();
   }
   function load(){
     if(data || loading) return;
@@ -2692,8 +2739,9 @@ if('IntersectionObserver' in window){
     if(p) copyText(p.text, b);
   });
   document.querySelectorAll("[data-lang-btn]").forEach(function(b){
-    b.addEventListener("click", function(){ if(data && view.classList.contains("open")) render(); });
+    b.addEventListener("click", function(){ syncChrome(); if(data) render(); });
   });
+  syncChrome();
   sync();
 })();
 </script>
@@ -2998,11 +3046,7 @@ function defaultValuable(){
       { title: "Cultiv", desc: "TikTok AI affiliate platform", url: "https://github.com/bhottu/cultiv-tiktok-ai-affiliate-platform" , img: "https://opengraph.githubassets.com/1/bhottu/cultiv-tiktok-ai-affiliate-platform" },
       { title: "Bang Story", desc: "Open-source story app", url: "https://github.com/bangtutorial/bang-story" , img: "https://opengraph.githubassets.com/1/bangtutorial/bang-story" },
       { title: "OpenCode Hop", desc: "OpenCode helper tool", url: "https://github.com/TkgJamuKeliling/opencode-hop" , img: "https://opengraph.githubassets.com/1/TkgJamuKeliling/opencode-hop" },
-      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos", img: "https://opengraph.githubassets.com/1/hirmiwin/kopipos" },
-      { title: "antislop", desc: "Skill anti AI-slop buat UI, copywriting, layout mobile, dll", url: "https://github.com/miqdadbadjuber/anti-slop", img: "https://opengraph.githubassets.com/1/miqdadbadjuber/anti-slop" },
-      { title: "frontend-design", desc: "Skill desain UI resmi Anthropic, anti tampilan template AI", url: "https://github.com/anthropics/skills", img: "https://opengraph.githubassets.com/1/anthropics/skills" },
-      { title: "interface-design", desc: "Skill product UI: dashboard, tools, settings, design system", url: "https://github.com/dammyjay93/interface-design", img: "https://opengraph.githubassets.com/1/dammyjay93/interface-design" },
-      { title: "emil-design-eng", desc: "Skill design engineering Emil Kowalski, motion & micro-interaction", url: "https://github.com/emilkowalski/skills", img: "https://opengraph.githubassets.com/1/emilkowalski/skills" }
+      { title: "Kopipos", desc: "Open-source POS app", url: "https://github.com/hirmiwin/kopipos", img: "https://opengraph.githubassets.com/1/hirmiwin/kopipos" }
     ],
     prompts: [
       { title: "Arah Desain Logo dari Brief", tag: "Branding", text: "Act as a senior brand designer. Based on this brief: [paste the brief here], propose 3 distinct logo directions. For each direction give: the core concept in one sentence, the visual style, a typography suggestion, a color palette with hex codes, and one risk to avoid. Keep it practical for a small business — no generic corporate look." },
