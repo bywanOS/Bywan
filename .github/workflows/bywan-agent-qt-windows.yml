@@ -112,7 +112,7 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           & "C:\Program Files (x86)\NSIS\makensis.exe" bywan-agent-qt/installer/bywan-agent.nsi
-          $inst = Get-Item bywan-agent-qt/installer/BywanAgent-Setup-1.0.20.exe
+          $inst = Get-Item bywan-agent-qt/installer/BywanAgent-Setup-1.0.21.exe
           "Installer: $([math]::Round($inst.Length/1MB,1)) MB" | Tee-Object -Append size-report.txt
           (Get-FileHash $inst.FullName -Algorithm SHA256).Hash | Tee-Object -Append size-report.txt
 
@@ -124,7 +124,7 @@ jobs:
           '{"penanda":true}' | Set-Content "$data\state.json"
           # Start-Process -Wait ikut menunggu proses turunan; installer /S
           # membuka app lagi, jadi tunggu proses installer-nya saja.
-          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.20.exe -ArgumentList '/S' -PassThru
+          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.21.exe -ArgumentList '/S' -PassThru
           $instProc.WaitForExit()
           $exe = "$env:LOCALAPPDATA\Programs\Bywan Agent\Bywan Agent.exe"
           if (-not (Test-Path $exe)) { throw "Exe tidak terpasang di $exe" }
@@ -137,7 +137,7 @@ jobs:
       - name: Screenshot jendela asli build terinstall (anti-blank)
         shell: pwsh
         run: |
-          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.20.exe -ArgumentList '/S' -PassThru
+          $instProc = Start-Process bywan-agent-qt/installer/BywanAgent-Setup-1.0.21.exe -ArgumentList '/S' -PassThru
           $instProc.WaitForExit()
           $exe = "$env:LOCALAPPDATA\Programs\Bywan Agent\Bywan Agent.exe"
           $p = Start-Process $exe -PassThru
@@ -163,7 +163,7 @@ jobs:
         with:
           name: bywan-agent-qt-windows
           path: |
-            bywan-agent-qt/installer/BywanAgent-Setup-1.0.20.exe
+            bywan-agent-qt/installer/BywanAgent-Setup-1.0.21.exe
             size-report.txt
             bywan-agent-qt-window.png
             bywan-agent-exe-icon.png
