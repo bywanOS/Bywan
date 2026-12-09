@@ -97,7 +97,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.22";
+static const char *VERSION = "1.0.23";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -722,8 +722,12 @@ private:
     if (!src && performance.getEntriesByType) {
       var entries = performance.getEntriesByType('resource');
       for (var k = entries.length - 1; k >= 0 && !src; k--) {
-        if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(entries[k].name))
-          src = entries[k].name;
+        var n = entries[k].name;
+        if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(n) ||
+            (/(video|media)/i.test(n) &&
+             !/\.(js|css|png|jpe?g|svg|woff2?)(\?|#|$)/i.test(n) &&
+             entries[k].initiatorType === 'video'))
+          src = n;
       }
     }
     return src;
@@ -764,27 +768,7 @@ private:
       'background:#111;color:#fff;border:1px solid #444;border-radius:999px;' +
       'padding:8px 14px;font:600 13px system-ui;cursor:pointer;opacity:.92';
     btn.onclick = function(){
-      var src = '';
-      var vids = document.querySelectorAll('video');
-      for (var i = 0; i < vids.length && !src; i++) {
-        var cand = vids[i].currentSrc || vids[i].src ||
-          (vids[i].querySelector('source') || {}).src || '';
-        if (/^https?:/.test(cand)) src = cand;
-      }
-      if (!src) {
-        var links = document.querySelectorAll('a[href]');
-        for (var j = 0; j < links.length && !src; j++) {
-          if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(links[j].href))
-            src = links[j].href;
-        }
-      }
-      if (!src && performance.getEntriesByType) {
-        var entries = performance.getEntriesByType('resource');
-        for (var k = entries.length - 1; k >= 0 && !src; k--) {
-          if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(entries[k].name))
-            src = entries[k].name;
-        }
-      }
+      var src = findSrc();
       if (src) {
         btn.textContent = 'Mengunduh video\u2026';
         console.log('BYWAN_PLAY_VIDEO:' + src);
@@ -800,6 +784,20 @@ private:
     };
     document.body.appendChild(btn);
   }
+  document.addEventListener('click', function(ev){
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (!t.closest('video, [class*="video" i], [data-testid*="video" i]'))
+      return;
+    var tries = 0;
+    var iv = setInterval(function(){
+      var src = findSrc();
+      if (src || ++tries > 30) {
+        clearInterval(iv);
+        if (src) console.log('BYWAN_PLAY_VIDEO:' + src);
+      }
+    }, 200);
+  }, true);
   new MutationObserver(scan).observe(document.documentElement,
     {childList:true, subtree:true});
   scan();
