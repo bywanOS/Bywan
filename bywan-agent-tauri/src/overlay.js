@@ -150,6 +150,7 @@ const I18N = {
   'Config Talk tidak bisa disimpan.':'Talk config could not be saved.',
   'Key dihapus dari laptop ini.':'Key removed from this device.',
   'Key tidak bisa dihapus.':'Key could not be removed.',
+  'Unduh paket integrasi (.zip)':'Download the integration pack (.zip)',
   'Nyambungin Talk':'Connecting Talk',
   '1. Buat proyek gratis di supabase.com. 2. SQL Editor: jalankan skema Talk dari paket integrasi. 3. Authentication > Users: buat akun pemilik, centang Auto Confirm. 4. Project Settings > API: salin Project URL + anon key (jangan service_role). 5. Di app ini Pengaturan > Bywan Talk: tempel URL + anon key, Simpan Talk, buka tab Talk, login akun pemilik, buat ruang pertama.':'1. Create a free project at supabase.com. 2. SQL Editor: run the Talk schema from the integration pack. 3. Authentication > Users: create the owner account, tick Auto Confirm. 4. Project Settings > API: copy the Project URL + anon key (never service_role). 5. In this app, Settings > Bywan Talk: paste the URL + anon key, Save Talk, open the Talk tab, log in as the owner, create your first room.',
   'Agent biar bisa ngobrol sampai live':'Getting agents chatting, live',

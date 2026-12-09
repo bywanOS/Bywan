@@ -97,7 +97,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.20";
+static const char *VERSION = "1.0.21";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -1130,8 +1130,8 @@ private:
         v->page()->runJavaScript(
             "(function(){"
             "if(document.contentType==='application/pdf'||"
-            "document.querySelector('embed[type=\"application/pdf\"],"
-            "object[type=\"application/pdf\"]'))return 'application/pdf';"
+            "document.querySelector('embed,object'))"
+            "return 'application/pdf';"
             "function hasCanvas(d){try{return !!d.querySelector('canvas')}"
             "catch(e){return false}}"
             "var c=hasCanvas(document);"
@@ -1142,8 +1142,7 @@ private:
             "return c?'canvas':''})()",
             [this, id, v, at](const QVariant &r) {
                 if (views_.value(id) != v || v->url() != at) return;
-                if (r.toString() == "canvas" &&
-                    at.host().contains("muse.ai")) {
+                if (at.host().contains("muse.ai")) {
                     canvasZoomAgents_.insert(id);
                     setPdfAgent(id, false);
                 } else if (r.isValid()) {
