@@ -1,7 +1,7 @@
 name: Bywan Agent Qt Release
 
-# Sekali pakai untuk 1.0.15: ambil installer dari artifact CI run #27
-# (commit c21b865) dan jadikan asset release qt-v1.0.15, supaya file
+# Sekali pakai untuk 1.0.16: ambil installer dari artifact CI run #28
+# (commit 5759edd) dan jadikan asset release qt-v1.0.16, supaya file
 # exe yang dirilis persis file yang lolos cek ikon, bukan build ulang.
 on:
   workflow_dispatch:
@@ -14,27 +14,27 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifact CI run 27
+      - name: Download artifact CI run 28
         uses: actions/download-artifact@v4
         with:
           name: bywan-agent-qt-windows
-          run-id: 48189219636
+          run-id: 48250715770
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact
 
-      - name: Verifikasi installer + buat release qt-v1.0.15
+      - name: Verifikasi installer + buat release qt-v1.0.16
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.15.exe' | head -n 1)"
+          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.16.exe' | head -n 1)"
           test -n "$EXE"
           echo "installer: $EXE"
           ls -l "$EXE"
-          echo "180982751731700eb7f25eb5c75c9be3fed102838bc8d8a36c4edc4a15a59018  $EXE" | sha256sum -c -
-          gh release create qt-v1.0.15 "$EXE" \
+          echo "93138cd08014aaa7ca9ec25eebc251d8af86ed2860b0702fb83ff60e3c83ff91  $EXE" | sha256sum -c -
+          gh release create qt-v1.0.16 "$EXE" \
             --repo bywanOS/Bywan \
             --target main \
-            --title "Bywan Agent Qt 1.0.15" \
-            --notes "Fix renggang kartu gaya tema, preview mengisi kartu"
-          gh release view qt-v1.0.15 --repo bywanOS/Bywan --json tagName,name,url,assets
+            --title "Bywan Agent Qt 1.0.16" \
+            --notes "Fix PDF: Ctrl+scroll zoom dokumen, scroll jalan lagi"
+          gh release view qt-v1.0.16 --repo bywanOS/Bywan --json tagName,name,url,assets
