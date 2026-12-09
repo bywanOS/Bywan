@@ -97,7 +97,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.17";
+static const char *VERSION = "1.0.18";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -115,7 +115,7 @@ static const ThemeDef THEMES[] = {
     {"Abu", "#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111", false},
     {"Ikuti sistem", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff", true},
 };
-static const char *THEME_STYLES[] = {"Bywan", "Rounded", "Liquid Glass", "Android Modern", "Nebula"};
+static const char *THEME_STYLES[] = {"Bywan", "Rounded", "Liquid Glass", "Modern", "Nebula"};
 
 static QJsonObject themeJson(const ThemeDef &t) {
     return {{"name", t.name}, {"bg", t.bg}, {"accent", t.accent}, {"text", t.text},

@@ -89,7 +89,7 @@ const THEME_SHORT = ['Bywan', 'Putih', 'Kertas', 'Samudra', 'Hutan',
   'Unggu', 'Pink', 'Kuning', 'Abu', 'Sistem'];
 // Kunci gaya untuk data-preview kartu; nama resmi datang dari state.
 const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android', 'nebula'];
-const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Android Modern', 'Nebula'];
+const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Modern', 'Nebula'];
 
 
 // Bahasa ID/EN: kamus teks UI shell. Pilihan tersimpan di proses

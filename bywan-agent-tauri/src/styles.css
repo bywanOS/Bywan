@@ -728,8 +728,9 @@ html[data-style="nebula"] .section-toggle:hover { color: #ffffff; }
 .style-card:hover { border-color: var(--muted); }
 .style-card.active { border: 2px solid var(--accent); padding: 7px; }
 .style-card-name {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
   margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--muted);
+  text-align: center;
 }
 .style-card.active .style-card-name { color: var(--text); font-weight: 800; }
 .style-card-name .icon { width: 16px; height: 16px; color: var(--accent); }

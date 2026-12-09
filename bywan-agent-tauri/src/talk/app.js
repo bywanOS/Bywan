@@ -28,7 +28,7 @@ const PREVIEW = new URLSearchParams(location.search).get("preview");
 // dan tiap ganti tema; tanpa fragment, default Bywan hitam/merah.
 const THEME_STYLES = [
   ["bywan", "Bywan"], ["rounded", "Rounded"], ["glass", "Liquid Glass"],
-  ["android", "Android Modern"], ["nebula", "Nebula"],
+  ["android", "Modern"], ["nebula", "Nebula"],
 ];
 const THEME_COLORS = [
   ["Hitam Merah Bywan", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
