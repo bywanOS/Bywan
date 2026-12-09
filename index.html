@@ -2518,13 +2518,20 @@ if('IntersectionObserver' in window){
 // ===== Halaman Valuable Link — route hash #/valuable =====
 // Isi (links + prompts) dibaca dari Supabase: field "valuable" di data baris
 // site (sama seperti konten lain, diedit lewat dashboard tab "Valuable").
-// Kalau field itu belum ada / gagal dimuat, tampilkan konten contoh bawaan
-// yang diberi label jelas sebagai contoh.
+// Links yang dirender adalah gabungan: urutan dasar dari default (SAMPLE),
+// entri tersimpan menimpa entri default yang judulnya sama (tidak peka huruf
+// besar/kecil) atau URL-nya sama, lalu entri tersimpan yang tidak ada di
+// default ditambahkan di akhir sesuai urutan tersimpannya — tanpa kartu dobel.
+// Prompts tetap dari data tersimpan. Kalau field itu belum ada / gagal
+// dimuat, tampilkan konten contoh bawaan yang diberi label jelas sebagai contoh.
 (function(){
   var SB_URL = "https://uceghybuwnpnghrkahdm.supabase.co";
   var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjZWdoeWJ1d25wbmdocmthaGRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MDc3ODMsImV4cCI6MjEwNzA4Mzc4M30.SAEvnRWbWyE62JyQeg_V_f5h4zqcBnee7FlNVokHUqw";
   var SAMPLE = {
     links: [
+      { title: "Nomad", desc: "Notch-on-demand desktop app for Windows", url: "https://github.com/bywanOS/Nomad", img: "https://opengraph.githubassets.com/1/bywanOS/Nomad" },
+      { title: "ClipCut", desc: "Open-source clip and video editor", url: "https://github.com/bywanOS/ClipCut", img: "https://opengraph.githubassets.com/1/bywanOS/ClipCut" },
+      { title: "Receipts, Please", desc: "Build apps with AI, without vibecoding", url: "https://github.com/bywanOS/receipts-please", img: "https://opengraph.githubassets.com/1/bywanOS/receipts-please" },
       { title: "Lucide", desc: "1,500+ open-source icons", url: "http://lucide.dev" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Flucide.dev?w=800" },
       { title: "Remix Icon", desc: "Open-source icon library", url: "https://remixicon.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fremixicon.com?w=800" },
       { title: "Oversight Supply: Sections", desc: "70+ interactive web sections", url: "http://supply.madebyoversight.com/sections" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2Fsections?w=800" },
@@ -2583,6 +2590,35 @@ if('IntersectionObserver' in window){
     (Array.isArray(v.prompts) ? v.prompts : []).forEach(function(p){ if(p && p.text) o.prompts.push({ title: p.title || "", tag: p.tag || "", text: p.text }); });
     return o;
   }
+  // Gabungan links default + tersimpan (lihat komentar di atas): default
+  // menentukan urutan dasar, entri tersimpan yang cocok judul (tidak peka
+  // huruf besar/kecil) atau URL-nya menimpa slot default itu, sisanya
+  // ditambahkan di akhir sesuai urutan tersimpan. Entri lain yang ikut cocok
+  // dengan entri penimpa dibuang supaya tidak ada kartu dobel.
+  function mergedLinks(stored){
+    function titleKey(l){ return String((l && l.title) || "").trim().toLowerCase(); }
+    function urlKey(l){ return String((l && l.url) || "").trim(); }
+    function sameLink(a, b){
+      var at = titleKey(a), bt = titleKey(b);
+      if(at && bt && at === bt) return true;
+      var au = urlKey(a), bu = urlKey(b);
+      return !!(au && bu && au === bu);
+    }
+    var merged = SAMPLE.links.slice();
+    (Array.isArray(stored) ? stored : []).forEach(function(l){
+      if(!l || !l.url) return;
+      var at = -1;
+      for(var i = 0; i < merged.length; i++){ if(sameLink(merged[i], l)){ at = i; break; } }
+      if(at === -1){ merged.push(l); return; }
+      merged[at] = l;
+      merged = merged.filter(function(m, i){ return i === at || !sameLink(m, l); });
+    });
+    return merged;
+  }
+  // Daftar links yang benar-benar dirender (dan dihitung di meta hero +
+  // header LINKS, serta disaring pencarian). Saat data contoh yang dipakai,
+  // menggabungkannya dengan dirinya sendiri menghasilkan daftar yang sama.
+  function displayLinks(){ return data ? mergedLinks(data.links) : []; }
   // Gambar preview kartu: kalau gagal dimuat (mis. kena rate limit sesaat),
   // coba muat ulang satu kali setelah jeda 1,5 detik dengan cache-bust.
   // Hanya kalau percobaan kedua juga gagal, blok gambar dibuang bersih.
@@ -2611,7 +2647,7 @@ if('IntersectionObserver' in window){
     var t = T[lang()];
     searchLabel.textContent = t.searchLabel;
     searchInput.placeholder = t.searchPh;
-    if(data) meta.innerHTML = "<b>" + data.links.length + "</b> " + esc(t.links) + " &middot; <b>" + data.prompts.length + "</b> " + esc(t.prompts);
+    if(data) meta.innerHTML = "<b>" + displayLinks().length + "</b> " + esc(t.links) + " &middot; <b>" + data.prompts.length + "</b> " + esc(t.prompts);
   }
   function fold(s){
     s = String(s || "").toLowerCase();
@@ -2642,11 +2678,11 @@ if('IntersectionObserver' in window){
   });
   function render(){
     if(!data) return;
-    var t = T[lang()], h = "";
+    var t = T[lang()], h = "", links = displayLinks();
     syncChrome();
-    h += '<div class="vl-sec"><div class="vl-sec-head"><h3>' + esc(t.links) + '</h3><span>' + data.links.length + '</span></div>';
-    if(data.links.length){
-      h += '<div class="vl-grid">' + data.links.map(function(l){
+    h += '<div class="vl-sec"><div class="vl-sec-head"><h3>' + esc(t.links) + '</h3><span>' + links.length + '</span></div>';
+    if(links.length){
+      h += '<div class="vl-grid">' + links.map(function(l){
         var thumb = l.img ? '<span class="vl-thumb"><img src="' + esc(l.img) + '" alt="' + esc(l.title) + '" loading="lazy" onerror="vlThumbErr(this)"></span>' : '';
         var hay = fold(l.title + " " + (l.desc || "") + " " + domainOf(l.url));
         return '<a class="vl-card" href="' + esc(l.url) + '" target="_blank" rel="noopener" data-vl-search="' + esc(hay) + '">' + thumb + '<span class="vl-body"><span class="arr-ic" aria-hidden="true">' + ARR + '</span><b>' + esc(l.title) + '</b>' + (l.desc ? '<p>' + esc(l.desc) + '</p>' : '') + '<span class="vl-dom">' + esc(domainOf(l.url)) + '</span></span></a>';
@@ -3013,6 +3049,9 @@ function defaultValuable(){
   // publik; diganti dari tab "Valuable" lalu tersimpan ke Supabase.
   return {
     links: [
+      { title: "Nomad", desc: "Notch-on-demand desktop app for Windows", url: "https://github.com/bywanOS/Nomad", img: "https://opengraph.githubassets.com/1/bywanOS/Nomad" },
+      { title: "ClipCut", desc: "Open-source clip and video editor", url: "https://github.com/bywanOS/ClipCut", img: "https://opengraph.githubassets.com/1/bywanOS/ClipCut" },
+      { title: "Receipts, Please", desc: "Build apps with AI, without vibecoding", url: "https://github.com/bywanOS/receipts-please", img: "https://opengraph.githubassets.com/1/bywanOS/receipts-please" },
       { title: "Lucide", desc: "1,500+ open-source icons", url: "http://lucide.dev" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Flucide.dev?w=800" },
       { title: "Remix Icon", desc: "Open-source icon library", url: "https://remixicon.com" , img: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fremixicon.com?w=800" },
       { title: "Oversight Supply: Sections", desc: "70+ interactive web sections", url: "http://supply.madebyoversight.com/sections" , img: "https://s0.wp.com/mshots/v1/http%3A%2F%2Fsupply.madebyoversight.com%2Fsections?w=800" },
