@@ -97,7 +97,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.21";
+static const char *VERSION = "1.0.22";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -711,10 +711,50 @@ private:
   var probe = document.createElement('video');
   if (probe.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')) return;
   window.__bywanVideoFallback = true;
+  function findSrc(){
+    var src = '';
+    var vids = document.querySelectorAll('video');
+    for (var i = 0; i < vids.length && !src; i++) {
+      var cand = vids[i].currentSrc || vids[i].src ||
+        (vids[i].querySelector('source') || {}).src || '';
+      if (/^https?:/.test(cand)) src = cand;
+    }
+    if (!src && performance.getEntriesByType) {
+      var entries = performance.getEntriesByType('resource');
+      for (var k = entries.length - 1; k >= 0 && !src; k--) {
+        if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(entries[k].name))
+          src = entries[k].name;
+      }
+    }
+    return src;
+  }
+  // Kartu video Muse baru jadi <video> sesudah diklik lalu
+  // fullscreen hitam (codec tidak ada) dan tombol suntikan
+  // tertutup fullscreen. Tangkap fullscreen video: keluar,
+  // kirim URL ke pemutar native (Mr Wan 2026-12-09 19:34).
+  document.addEventListener('fullscreenchange', function(){
+    var fs = document.fullscreenElement;
+    if (!fs) return;
+    var vid = fs.tagName === 'VIDEO' ? fs : fs.querySelector('video');
+    if (!vid) return;
+    var tries = 0;
+    var iv = setInterval(function(){
+      var src = findSrc();
+      if (src || ++tries > 20) {
+        clearInterval(iv);
+        if (src) {
+          if (document.exitFullscreen) document.exitFullscreen();
+          console.log('BYWAN_PLAY_VIDEO:' + src);
+        }
+      }
+    }, 150);
+  });
   function scan(){
     var vids = document.querySelectorAll('video');
     var btn = document.getElementById('bywan-video-fallback');
-    if (!vids.length) { if (btn) btn.remove(); return; }
+    var card = document.querySelector(
+      '[class*="video" i], [data-testid*="video" i]');
+    if (!vids.length && !card) { if (btn) btn.remove(); return; }
     if (btn) return;
     btn = document.createElement('button');
     btn.id = 'bywan-video-fallback';
