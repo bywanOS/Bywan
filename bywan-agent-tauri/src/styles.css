@@ -1214,3 +1214,16 @@ html[data-style="nebula"] .agent-menu {
 html[data-style="nebula"] .agent-menu-item { color: #ffffff; }
 html[data-style="nebula"] .agent-menu-item:hover { background: rgb(255 255 255 / 0.14); }
 html[data-style="nebula"] .agent-menu-text { color: rgb(255 255 255 / 0.72); }
+
+/* Panduan bisa diklik: kepala baris tombol penuh, chevron
+   berputar, isi langkah muncul di bawahnya. */
+.guide-row{flex-direction:column;gap:0;padding:0;overflow:hidden}
+.guide-head{display:flex;align-items:center;gap:12px;width:100%;
+  padding:12px 14px;background:none;border:0;color:inherit;
+  font:inherit;text-align:left;cursor:pointer}
+.guide-head b{flex:1}
+.guide-chev{flex:0 0 auto;display:grid;place-items:center;
+  color:var(--muted);transition:transform .18s ease}
+.guide-head[aria-expanded="true"] .guide-chev{transform:rotate(180deg)}
+.guide-detail{padding:0 14px 14px 48px}
+@media (prefers-reduced-motion:reduce){.guide-chev{transition:none}}
