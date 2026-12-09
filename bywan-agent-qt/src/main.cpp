@@ -97,7 +97,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.18";
+static const char *VERSION = "1.0.19";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -398,6 +398,8 @@ private:
     QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr, *autoHideTimer_ = nullptr;
     // Zoom per agent + toolbar PDF / pill persen (lihat seksi zoom).
     QSet<QString> pdfAgents_;
+    QSet<QString> pendingVideoUrls_;
+    QSet<QString> canvasZoomAgents_;
     QWidget *pdfToolbar_ = nullptr;
     QPushButton *zoomOutBtn_ = nullptr, *zoomInBtn_ = nullptr, *zoomFitBtn_ = nullptr;
     QPushButton *zoomPercentBtn_ = nullptr;
@@ -613,6 +615,7 @@ private:
                 if (!msg.startsWith(mark)) return;
                 QUrl url(msg.mid(mark.size()));
                 if (url.scheme() != "https" && url.scheme() != "http") return;
+                pendingVideoUrls_.insert(url.toString());
                 if (QWebEngineView *v = views_.value(id))
                     v->page()->download(url);
             };
@@ -721,10 +724,39 @@ private:
       'background:#111;color:#fff;border:1px solid #444;border-radius:999px;' +
       'padding:8px 14px;font:600 13px system-ui;cursor:pointer;opacity:.92';
     btn.onclick = function(){
-      var v = document.querySelector('video');
-      var src = v && (v.currentSrc || v.src ||
-        (v.querySelector('source') || {}).src);
-      if (src) console.log('BYWAN_PLAY_VIDEO:' + src);
+      var src = '';
+      var vids = document.querySelectorAll('video');
+      for (var i = 0; i < vids.length && !src; i++) {
+        var cand = vids[i].currentSrc || vids[i].src ||
+          (vids[i].querySelector('source') || {}).src || '';
+        if (/^https?:/.test(cand)) src = cand;
+      }
+      if (!src) {
+        var links = document.querySelectorAll('a[href]');
+        for (var j = 0; j < links.length && !src; j++) {
+          if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(links[j].href))
+            src = links[j].href;
+        }
+      }
+      if (!src && performance.getEntriesByType) {
+        var entries = performance.getEntriesByType('resource');
+        for (var k = entries.length - 1; k >= 0 && !src; k--) {
+          if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(entries[k].name))
+            src = entries[k].name;
+        }
+      }
+      if (src) {
+        btn.textContent = 'Mengunduh video\u2026';
+        console.log('BYWAN_PLAY_VIDEO:' + src);
+        setTimeout(function(){
+          btn.textContent = '\u25B6 Putar video';
+        }, 8000);
+      } else {
+        btn.textContent = 'Video tidak ketemu';
+        setTimeout(function(){
+          btn.textContent = '\u25B6 Putar video';
+        }, 3000);
+      }
     };
     document.body.appendChild(btn);
   }
@@ -1096,16 +1128,32 @@ private:
         if (!v || isPdfUrl(v->url())) return; // URL .pdf sudah cukup
         QUrl at = v->url();
         v->page()->runJavaScript(
-            "(document.contentType==='application/pdf'||"
-            "!!document.querySelector('embed[type=\"application/pdf\"],"
-            "object[type=\"application/pdf\"]'))?'application/pdf':''",
+            "(function(){"
+            "if(document.contentType==='application/pdf'||"
+            "document.querySelector('embed[type=\"application/pdf\"],"
+            "object[type=\"application/pdf\"]'))return 'application/pdf';"
+            "function hasCanvas(d){try{return !!d.querySelector('canvas')}"
+            "catch(e){return false}}"
+            "var c=hasCanvas(document);"
+            "if(!c){var f=document.querySelectorAll('iframe');"
+            "for(var i=0;i<f.length;i++){"
+            "try{if(f[i].contentDocument&&hasCanvas(f[i].contentDocument))"
+            "{c=true;break}}catch(e){}}}"
+            "return c?'canvas':''})()",
             [this, id, v, at](const QVariant &r) {
                 if (views_.value(id) != v || v->url() != at) return;
-                if (r.toString() == "application/pdf") {
-                    setPdfAgent(id, true);
-                } else if (r.isValid()) {
-                    // JS jalan dan halaman bukan PDF/embed: cabut.
+                if (r.toString() == "canvas" &&
+                    at.host().contains("muse.ai")) {
+                    canvasZoomAgents_.insert(id);
                     setPdfAgent(id, false);
+                } else if (r.isValid()) {
+                    canvasZoomAgents_.remove(id);
+                    if (r.toString() == "application/pdf") {
+                    setPdfAgent(id, true);
+                    } else {
+                        // JS jalan dan halaman bukan PDF/embed: cabut.
+                        setPdfAgent(id, false);
+                    }
                 } else if (!at.isEmpty() && at.scheme() != "about") {
                     // JS gagal total = halaman viewer PDF internal
                     // (script ditolak) yang URL-nya tidak berakhiran
@@ -1394,7 +1442,8 @@ private:
         case QEvent::Wheel: {
             auto *we = static_cast<QWheelEvent *>(e);
             if (!(we->modifiers() & Qt::ControlModifier)) return false;
-            if (pdfAgents_.contains(id)) return false; // viewer PDF
+            if (pdfAgents_.contains(id) || canvasZoomAgents_.contains(id))
+                return false; // viewer PDF / canvas Space
             mark();
             double factor = view->zoomFactor();
             if (we->angleDelta().y() != 0)
@@ -1409,7 +1458,8 @@ private:
         case QEvent::NativeGesture: {
             auto *ng = static_cast<QNativeGestureEvent *>(e);
             if (ng->gestureType() != Qt::ZoomNativeGesture) return false;
-            if (pdfAgents_.contains(id)) return false; // viewer PDF
+            if (pdfAgents_.contains(id) || canvasZoomAgents_.contains(id))
+                return false; // viewer PDF / canvas Space
             mark();
             setZoomFor(id, view->zoomFactor() * (1.0 + ng->value()),
                        widget->mapTo(view, ng->position().toPoint()));
@@ -1419,7 +1469,8 @@ private:
             auto *ge = static_cast<QGestureEvent *>(e);
             auto *pinch = static_cast<QPinchGesture *>(
                 ge->gesture(Qt::PinchGesture));
-            if (!pinch || pdfAgents_.contains(id)) return false;
+            if (!pinch || pdfAgents_.contains(id) ||
+                canvasZoomAgents_.contains(id)) return false;
             mark();
             if (pinch->state() == Qt::GestureStarted) lastPinchScale_ = 1.0;
             double scale = pinch->scaleFactor();
@@ -1583,14 +1634,19 @@ private:
         // Unduhan video buat pemutar native: simpan ke temp, selesai
         // langsung putar di app, tidak masuk folder Downloads.
         QString dlName = dl->downloadFileName().toLower();
-        if (dlName.endsWith(".mp4") || dlName.endsWith(".mov") ||
-            dlName.endsWith(".m4v") || dlName.endsWith(".webm")) {
+        bool fromPlayButton =
+            pendingVideoUrls_.remove(dl->url().toString());
+        if (fromPlayButton || dlName.endsWith(".mp4") ||
+            dlName.endsWith(".mov") || dlName.endsWith(".m4v") ||
+            dlName.endsWith(".webm")) {
             QString dir = QStandardPaths::writableLocation(
                 QStandardPaths::TempLocation) + "/bywan-video";
             QDir().mkpath(dir);
             dl->setDownloadDirectory(dir);
+            QString fileName = dl->downloadFileName();
+            if (!fileName.contains('.')) fileName += ".mp4";
             dl->setDownloadFileName(
-                QString("video-%1-%2").arg(++downloadSeq_).arg(dl->downloadFileName()));
+                QString("video-%1-%2").arg(++downloadSeq_).arg(fileName));
             QString path = dir + "/" + dl->downloadFileName();
             connect(dl, &QWebEngineDownloadRequest::stateChanged,
                     this, [this, dl, path] {
