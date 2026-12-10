@@ -108,7 +108,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.31";
+static const char *VERSION = "1.0.32";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -782,6 +782,7 @@ private:
                 // diputar pemutar native di dalam app (Media
                 // Foundation Windows yang decode H.264/AAC), bukan
                 // dilempar ke browser eksternal (Mr Wan 2026-12-09).
+                if (handleDiagConsole(id, msg)) return;
                 if (handleBlobConsole(id, msg)) return;
                 const QString mark = "BYWAN_PLAY_VIDEO:";
                 if (!msg.startsWith(mark)) return;
@@ -789,6 +790,8 @@ private:
                 if (url.scheme() != "https" && url.scheme() != "http")
                     url = lastMediaUrl_.value(id);
                 if (url.scheme() != "https" && url.scheme() != "http") return;
+                writeVideoDiag(id, "play-video-url host=" + url.host() +
+                                       " path=" + url.path());
                 pendingVideoUrls_.insert(url.toString());
                 if (QWebEngineView *v = views_.value(id))
                     v->page()->download(url);
@@ -906,8 +909,50 @@ private:
         script.setSourceCode(js);
         script.setInjectionPoint(QWebEngineScript::DocumentCreation);
         script.setWorldId(QWebEngineScript::MainWorld);
-        script.setRunsOnSubFrames(false);
+        // Subframe ikut: preview file/galeri Muse bisa hidup di
+        // iframe, level 1 cuma frame atas dan tidak pernah kena.
+        script.setRunsOnSubFrames(true);
         profile->scripts()->insert(script);
+    }
+    // Diagnostik video level 2: kejadian di halaman (fetch/XHR
+    // video, MediaSource, blob dibuat, klik unduh/play) dikirim
+    // JS sebagai BYWAN_DIAG:<persen-encoding> dan ditulis ke
+    // %TEMP%/bywan-video-diag.log. JS sudah membuang query
+    // string URL (token); di sini baris disanitasi + dipotong
+    // dan log dirotasi 1 MB -> ekor 256 KB, pola sama log
+    // request interceptor.
+    static void writeVideoDiag(const QString &accountId,
+                               const QString &line) {
+        static std::mutex mutex;
+        std::lock_guard<std::mutex> lock(mutex);
+        QString logPath = QStandardPaths::writableLocation(
+                              QStandardPaths::TempLocation) +
+                          "/bywan-video-diag.log";
+        QFile f(logPath);
+        if (f.exists() && f.size() > 1024 * 1024) {
+            if (f.open(QIODevice::ReadOnly)) {
+                f.seek(f.size() - 256 * 1024);
+                QByteArray tail = f.readAll();
+                f.close();
+                if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    f.write(tail);
+                    f.close();
+                }
+            }
+        }
+        if (!f.open(QIODevice::Append | QIODevice::Text)) return;
+        QString clean = line.left(600);
+        clean.replace('\n', ' ').replace('\r', ' ');
+        f.write((QDateTime::currentDateTime().toString(Qt::ISODate) +
+                 " [" + accountId + "] " + clean + "\n").toUtf8());
+    }
+    bool handleDiagConsole(const QString &accountId,
+                           const QString &msg) {
+        const QString mark = "BYWAN_DIAG:";
+        if (!msg.startsWith(mark)) return false;
+        writeVideoDiag(accountId, QUrl::fromPercentEncoding(
+                                      msg.mid(mark.size()).toUtf8()));
+        return true;
     }
     void abortBlobTransfer(const QString &id, bool failed) {
         auto it = blobTransfers_.find(id);
@@ -982,6 +1027,10 @@ private:
                 pushState();
             }
             blobTransfers_[id] = tr;
+            writeVideoDiag(accountId, "blob-start kind=" + kind +
+                                          " mime=" + mime + " total=" +
+                                          QString::number(total) +
+                                          " nama=" + tr.filename);
             // Chunk macet (halaman ditutup di tengah) tidak boleh
             // meninggalkan file setengah + entri menggantung.
             QTimer::singleShot(10 * 60 * 1000, this, [this, id] {
@@ -992,6 +1041,8 @@ private:
 
         auto it = blobTransfers_.find(id);
         if (verb == "BYWAN_BLOB_ERROR") {
+            writeVideoDiag(accountId, "blob-error " +
+                QUrl::fromPercentEncoding(parts.value(2).toUtf8()));
             qWarning() << "blob video gagal" << id
                        << QUrl::fromPercentEncoding(parts.value(2).toUtf8());
             abortBlobTransfer(id, true);
@@ -1034,6 +1085,10 @@ private:
                 }
                 return true;
             }
+            writeVideoDiag(tr.accountId, "blob-done kind=" + tr.kind +
+                                             " diterima=" +
+                                             QString::number(tr.received) +
+                                             " path=" + tr.path);
             if (tr.kind == "video") {
                 openNativePlayer(tr.path);
             } else if (!tr.downloadId.isEmpty() &&
