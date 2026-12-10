@@ -38,6 +38,10 @@
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QMainWindow>
+#include <QMenu>
+#include <QAction>
+#include <QContextMenuEvent>
+#include <QMimeData>
 #include <QMimeDatabase>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -89,6 +93,7 @@
 #include <QWebEngineUrlScheme>
 #include <QWebEngineUrlSchemeHandler>
 #include <QWebEngineView>
+#include <QWebEngineContextMenuRequest>
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -101,7 +106,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.28";
+static const char *VERSION = "1.0.29";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -377,6 +382,26 @@ static void enableClipboard(QWebEnginePage *page) {
 struct DownloadRec {
     QString accountId, filename, path, state;
     qint64 received = 0, total = 0, started = 0;
+};
+
+
+// View agent dengan menu klik kanan kustom: menu default Qt
+// (panah hijau/biru, "View page source") jelek dan tidak ikut
+// tema/bahasa app (Mr Wan 2026-12-10 19:59 WIB). MainWindow yang
+// membangun menunya (tema, bahasa, panel Unduhan ada di sana).
+class AgentView : public QWebEngineView {
+public:
+    std::function<void(QWebEngineView *, const QPoint &)> onContextMenu;
+    explicit AgentView(QWidget *parent = nullptr) : QWebEngineView(parent) {}
+protected:
+    void contextMenuEvent(QContextMenuEvent *event) override {
+        if (onContextMenu) {
+            onContextMenu(this, event->globalPos());
+            event->accept();
+            return;
+        }
+        QWebEngineView::contextMenuEvent(event);
+    }
 };
 
 class MainWindow : public QMainWindow {
@@ -726,7 +751,10 @@ private:
     }
     QWebEngineView *ensureView(const Account &a) {
         if (views_.contains(a.id)) return views_[a.id];
-        auto *view = new QWebEngineView(this);
+        auto *view = new AgentView(this);
+        view->onContextMenu = [this](QWebEngineView *v, const QPoint &pos) {
+            showContextMenu(v, pos);
+        };
         auto *page = new AgentPage(profileFor(a), view);
         view->setPage(page);
         enableClipboard(page);
@@ -779,7 +807,10 @@ private:
             auto *win = new QMainWindow();
             win->setAttribute(Qt::WA_DeleteOnClose);
             win->resize(520, 720);
-            auto *popup = new QWebEngineView(win);
+            auto *popup = new AgentView(win);
+            popup->onContextMenu = [this](QWebEngineView *v, const QPoint &pos) {
+                showContextMenu(v, pos);
+            };
             auto *ppage = new AgentPage(profileFor(a), popup);
             enableClipboard(ppage);
             popup->setPage(ppage);
@@ -1017,6 +1048,7 @@ private:
     }
     QWebEngineView *makeShellView(const QString &page, bool opaque = false) {
         auto *view = new QWebEngineView(this);
+        view->setContextMenuPolicy(Qt::NoContextMenu);
         auto *p = new AgentPage(shellProfile(), view);
         enableClipboard(p);
         // Semua permukaan shell transparan: panel CSS opaque yang
@@ -1189,6 +1221,155 @@ private:
                                      org.y() + qBound(8, bp.y() + 60, qMax(8, height() - 100)), 340, 92);
             popoutView_->raise(); schedulePanelMask(popoutView_);
         }
+    }
+
+    // Ikon menu klik kanan: path yang sama persis dengan library
+    // frontend/icons.js (back/forward/reload/download/folder) +
+    // copy/clipboard Lucide yang juga ditambah ke icons.js,
+    // digambar QPainter karena QtSvg tidak dilink. Warna = teks
+    // tema, ketebalan/cap/join ikut gaya tema (styles.css).
+    QIcon menuIcon(const QString &name, const QColor &color, int style) {
+        static const double strokes[] = {1.8, 2.0, 1.5, 2.2, 1.8};
+        QPixmap pm(48, 48);
+        pm.fill(Qt::transparent);
+        QPainter pt(&pm);
+        pt.setRenderHint(QPainter::Antialiasing);
+        pt.scale(2, 2); // koordinat ikon 24px library
+        pt.setPen(QPen(color, strokes[style], Qt::SolidLine,
+                       style == 0 ? Qt::SquareCap : Qt::RoundCap,
+                       style == 0 ? Qt::MiterJoin : Qt::RoundJoin));
+        pt.setBrush(Qt::NoBrush);
+        auto line = [&pt](double x1, double y1, double x2, double y2) {
+            pt.drawLine(QPointF(x1, y1), QPointF(x2, y2));
+        };
+        if (name == "back") {          // M14.5 5L8 12l6.5 7
+            line(14.5, 5, 8, 12); line(8, 12, 14.5, 19);
+        } else if (name == "forward") { // M9.5 5L16 12l-6.5 7
+            line(9.5, 5, 16, 12); line(16, 12, 9.5, 19);
+        } else if (name == "reload") { // M20 12a8 8 0 1 1-2.3-5.6 + M20 3v5h-5
+            pt.drawArc(QRectF(4, 4, 16, 16), 55 * 16, 325 * 16);
+            line(20, 3, 20, 8); line(20, 8, 15, 8);
+        } else if (name == "copy") {   // Lucide copy
+            pt.drawRoundedRect(QRectF(9, 9, 13, 13), 2, 2);
+            QPainterPath path;
+            path.moveTo(5, 15); path.lineTo(4, 15);
+            path.arcTo(QRectF(2, 13, 4, 4), 270, 90);
+            path.lineTo(2, 4);
+            path.arcTo(QRectF(2, 2, 4, 4), 180, 90);
+            path.lineTo(13, 2);
+            path.arcTo(QRectF(13, 2, 4, 4), 90, 90);
+            path.lineTo(15, 5);
+            pt.drawPath(path);
+        } else if (name == "clipboard") { // Lucide clipboard
+            pt.drawRoundedRect(QRectF(8, 2, 8, 4), 1, 1);
+            QPainterPath path;
+            path.moveTo(16, 4); path.lineTo(18, 4);
+            path.arcTo(QRectF(18, 4, 4, 4), 90, -90);
+            path.lineTo(20, 20);
+            path.arcTo(QRectF(18, 18, 4, 4), 0, -90);
+            path.lineTo(6, 22);
+            path.arcTo(QRectF(4, 18, 4, 4), 270, -90);
+            path.lineTo(4, 6);
+            path.arcTo(QRectF(4, 4, 4, 4), 180, -90);
+            path.lineTo(8, 4);
+            pt.drawPath(path);
+        } else if (name == "download") { // M12 4v11M6.5 10.5L12 16l5.5-5.5M4 20h16
+            line(12, 4, 12, 15);
+            line(6.5, 10.5, 12, 16); line(12, 16, 17.5, 10.5);
+            line(4, 20, 20, 20);
+        } else if (name == "folder") { // path folder icons.js
+            QPainterPath path;
+            path.moveTo(3, 7);
+            path.arcTo(QRectF(3, 5, 4, 4), 180, -90);
+            path.lineTo(9, 5); path.lineTo(11, 7); path.lineTo(19, 7);
+            path.arcTo(QRectF(19, 7, 4, 4), 90, -90);
+            path.lineTo(21, 18);
+            path.arcTo(QRectF(19, 18, 4, 4), 0, -90);
+            path.lineTo(5, 20);
+            path.arcTo(QRectF(3, 18, 4, 4), 270, -90);
+            path.closeSubpath();
+            pt.drawPath(path);
+        }
+        pt.end();
+        return QIcon(pm);
+    }
+    void showContextMenu(QWebEngineView *view, const QPoint &globalPos) {
+        QJsonObject t = resolvedTheme(state_["theme"].toInt());
+        int style = qBound(0, state_["theme_style"].toInt(), 4);
+        bool en = state_["language"].toString("id") == "en";
+        QColor ink(t["text"].toString());
+        QColor muted(t["muted"].toString());
+        QColor bg(t["bg"].toString());
+        QColor accent(t["accent"].toString());
+        // Border = teks 24% di atas bg, sama --border styles.css.
+        QColor border = QColor::fromRgbF(
+            ink.redF() * 0.24 + bg.redF() * 0.76,
+            ink.greenF() * 0.24 + bg.greenF() * 0.76,
+            ink.blueF() * 0.24 + bg.blueF() * 0.76);
+        auto rgba = [](const QColor &c, double a) {
+            return QString("rgba(%1,%2,%3,%4)")
+                .arg(c.red()).arg(c.green()).arg(c.blue()).arg(a);
+        };
+        // Radius ikut gaya: Bywan rigid 0, lain rounded (panel
+        // 24/28 dibatasi biar menu tidak jadi kapsul).
+        static const int menuR[] = {0, 16, 18, 20, 20};
+        static const int itemR[] = {0, 12, 14, 16, 16};
+        QMenu menu(view);
+        menu.setAttribute(Qt::WA_TranslucentBackground);
+        menu.setStyleSheet(QString(
+            "QMenu{background:%1;color:%2;border:1px solid %3;"
+            "border-radius:%4px;padding:6px;font-size:13px;}"
+            "QMenu::item{padding:7px 18px 7px 38px;margin:1px 2px;"
+            "border-radius:%5px;background:transparent;}"
+            "QMenu::item:selected{background:%6;color:%2;}"
+            "QMenu::item:disabled{color:%7;}"
+            "QMenu::separator{height:1px;background:%3;margin:5px 12px;}"
+            "QMenu::icon{left:12px;width:18px;height:18px;}")
+            .arg(t["surface"].toString(), t["text"].toString(),
+                 border.name())
+            .arg(menuR[style]).arg(itemR[style])
+            .arg(rgba(accent, 0.18), muted.name()));
+        QWebEnginePage *page = view->page();
+        auto add = [&](const QString &icon, const QString &label,
+                       bool enabled, const std::function<void()> &fn) {
+            QAction *a = menu.addAction(menuIcon(icon, ink, style), label);
+            a->setEnabled(enabled);
+            connect(a, &QAction::triggered, view, fn);
+            return a;
+        };
+        add("back", en ? "Back" : "Kembali",
+            view->history()->canGoBack(),
+            [page] { page->triggerAction(QWebEnginePage::Back); });
+        add("forward", en ? "Forward" : "Maju",
+            view->history()->canGoForward(),
+            [page] { page->triggerAction(QWebEnginePage::Forward); });
+        add("reload", en ? "Reload" : "Muat ulang", true,
+            [page] { page->triggerAction(QWebEnginePage::Reload); });
+        // Salin hanya kalau ada seleksi, Tempel hanya di field teks.
+        QWebEngineContextMenuRequest *req = view->lastContextMenuRequest();
+        bool hasSelection = req && !req->selectedText().isEmpty();
+        bool editable = req && req->isContentEditable();
+        if (hasSelection || editable) {
+            menu.addSeparator();
+            if (hasSelection)
+                add("copy", en ? "Copy" : "Salin", true,
+                    [page] { page->triggerAction(QWebEnginePage::Copy); });
+            if (editable) {
+                const QMimeData *mime = QApplication::clipboard()->mimeData();
+                add("clipboard", en ? "Paste" : "Tempel",
+                    mime && mime->hasText(),
+                    [page] { page->triggerAction(QWebEnginePage::Paste); });
+            }
+        }
+        menu.addSeparator();
+        add("download", en ? "Save page" : "Simpan halaman", true,
+            [page] { page->triggerAction(QWebEnginePage::SavePage); });
+        // Panel Unduhan hanya dari view agent utama, bukan popup.
+        if (views_.values().contains(view))
+            add("folder", en ? "Downloads" : "Unduhan", true,
+                [this] { if (overlayKind_ != "downloads")
+                             toggleOverlay("downloads"); });
+        menu.exec(globalPos);
     }
     void toggleOverlay(const QString &kind) {
         if (overlayKind_ == kind) { closeOverlay(); return; }
