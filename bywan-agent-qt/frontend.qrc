@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/">
+    <file>frontend/blob-video.js</file>
     <file>frontend/bridge.js</file>
     <file>frontend/button-icon-rounded.png</file>
     <file>frontend/button-icon.png</file>

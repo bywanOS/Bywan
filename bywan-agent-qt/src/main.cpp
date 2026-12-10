@@ -89,6 +89,7 @@
 #include <algorithm>
 #include <mutex>
 #include <QWebEngineScript>
+#include <QWebEngineScriptCollection>
 #include <QWebEngineSettings>
 #include <QWebEngineUrlRequestJob>
 #include <QWebEngineUrlScheme>
@@ -107,7 +108,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.30";
+static const char *VERSION = "1.0.31";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -524,6 +525,14 @@ private:
     QSet<QString> pdfAgents_;
     QSet<QString> pendingVideoUrls_;
     QMap<QString, QUrl> lastMediaUrl_;
+    // Rakit file blob dari halaman (BYWAN_BLOB_* per chunk).
+    struct BlobTransfer {
+        QFile *file = nullptr;
+        QString path, kind, filename, accountId, downloadId;
+        qint64 total = 0, received = 0;
+        int nextSeq = 0;
+    };
+    QMap<QString, BlobTransfer> blobTransfers_;
     QSet<QString> autoPlayedMedia_;
     QSet<QString> canvasZoomAgents_;
     QWidget *pdfToolbar_ = nullptr;
@@ -705,6 +714,7 @@ private:
             });
         };
         profile->setUrlRequestInterceptor(mediaIx);
+        if (a.id != "talk") installBlobCapture(profile);
         connect(profile, &QWebEngineProfile::downloadRequested, this,
                 [this, id = a.id](QWebEngineDownloadRequest *dl) { onDownload(id, dl); });
         profiles_[a.id] = profile;
@@ -772,6 +782,7 @@ private:
                 // diputar pemutar native di dalam app (Media
                 // Foundation Windows yang decode H.264/AAC), bukan
                 // dilempar ke browser eksternal (Mr Wan 2026-12-09).
+                if (handleBlobConsole(id, msg)) return;
                 const QString mark = "BYWAN_PLAY_VIDEO:";
                 if (!msg.startsWith(mark)) return;
                 QUrl url(msg.mid(mark.size()));
@@ -867,10 +878,183 @@ private:
         view->load(QUrl(a.id == "talk" ? talkLaunchUrl() : a.url));
         return view;
     }
+
+    // ----- tangkap video blob dari halaman -----
+    // Log jaringan membuktikan file video Muse tidak pernah jadi
+    // request media/mp4: ia lahir sebagai blob di halaman, jadi
+    // interceptor tidak akan pernah kena (Mr Wan 2026-12-11).
+    // frontend/blob-video.js dipasang sejak DocumentCreation
+    // (hook URL.createObjectURL + klik anchor download/tombol
+    // unduh), isi blob dialirkan chunk base64 96 KB lewat console
+    // BYWAN_BLOB_*; di sini dirakit ke file lalu diputar pemutar
+    // native yang sama. Blob bukan video disimpan sebagai unduhan
+    // biasa supaya salah klasifikasi tidak berujung player kosong.
+    static QString blobVideoScript() {
+        static QString cached;
+        if (cached.isEmpty()) {
+            QFile f(":/frontend/blob-video.js");
+            if (f.open(QIODevice::ReadOnly | QIODevice::Text))
+                cached = QString::fromUtf8(f.readAll());
+        }
+        return cached;
+    }
+    void installBlobCapture(QWebEngineProfile *profile) {
+        QString js = blobVideoScript();
+        if (js.isEmpty()) return;
+        QWebEngineScript script;
+        script.setName("bywan-blob-video");
+        script.setSourceCode(js);
+        script.setInjectionPoint(QWebEngineScript::DocumentCreation);
+        script.setWorldId(QWebEngineScript::MainWorld);
+        script.setRunsOnSubFrames(false);
+        profile->scripts()->insert(script);
+    }
+    void abortBlobTransfer(const QString &id, bool failed) {
+        auto it = blobTransfers_.find(id);
+        if (it == blobTransfers_.end()) return;
+        BlobTransfer tr = it.value();
+        blobTransfers_.erase(it);
+        if (tr.file) { tr.file->close(); delete tr.file; }
+        QFile::remove(tr.path);
+        if (!tr.downloadId.isEmpty() && downloads_.contains(tr.downloadId)) {
+            downloads_[tr.downloadId].state = failed ? "failed" : "done";
+            persistDownloads();
+            pushState();
+        }
+    }
+    bool handleBlobConsole(const QString &accountId, const QString &msg) {
+        if (!msg.startsWith("BYWAN_BLOB_")) return false;
+        QStringList parts = msg.split(':');
+        const QString verb = parts.value(0);
+        const QString id = parts.value(1);
+        static const QRegularExpression idRe("^bv[0-9]+$");
+        if (!idRe.match(id).hasMatch()) return true;
+
+        if (verb == "BYWAN_BLOB_START" && parts.size() == 6) {
+            QString kind = parts[2];
+            qint64 total = parts[3].toLongLong();
+            QString mime = parts[4].toLower();
+            QString name = QFileInfo(QUrl::fromPercentEncoding(
+                parts[5].toUtf8())).fileName();
+            if (blobTransfers_.contains(id)) abortBlobTransfer(id, true);
+            if ((kind != "video" && kind != "file") ||
+                total <= 0 || total > (2LL << 30))
+                return true;
+            name.replace(QRegularExpression("[<>:\"/\\\\|?*\\x00-\\x1f]"), "_");
+            if (name.trimmed().isEmpty())
+                name = kind == "video" ? "video.mp4" : "unduhan";
+            if (kind == "video") {
+                QString suf = QFileInfo(name).suffix().toLower();
+                if (suf != "mp4" && suf != "mov" && suf != "m4v" &&
+                    suf != "webm" && suf != "mkv")
+                    name += mime.contains("webm") ? ".webm"
+                            : mime.contains("quicktime") ? ".mov" : ".mp4";
+            }
+            QString dir = kind == "video"
+                ? QStandardPaths::writableLocation(
+                      QStandardPaths::TempLocation) + "/bywan-video"
+                : downloadDir();
+            QDir().mkpath(dir);
+            QString fileName = kind == "video"
+                ? QString("blob-%1-%2").arg(++downloadSeq_).arg(name)
+                : name;
+            QString target = dir + "/" + fileName;
+            for (int i = 1; QFileInfo::exists(target); i++) {
+                QFileInfo fi(fileName);
+                target = QString("%1/%2 (%3).%4").arg(dir)
+                    .arg(fi.completeBaseName()).arg(i).arg(fi.suffix());
+            }
+            auto *file = new QFile(target, this);
+            if (!file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                delete file;
+                return true;
+            }
+            BlobTransfer tr;
+            tr.file = file; tr.path = target; tr.kind = kind;
+            tr.filename = QFileInfo(target).fileName();
+            tr.accountId = accountId; tr.total = total;
+            if (kind == "file") {
+                tr.downloadId = QString("dl%1").arg(++downloadSeq_);
+                downloads_[tr.downloadId] = {
+                    accountId, tr.filename, target, "progress", 0, total,
+                    QDateTime::currentMSecsSinceEpoch()};
+                persistDownloads();
+                pushState();
+            }
+            blobTransfers_[id] = tr;
+            // Chunk macet (halaman ditutup di tengah) tidak boleh
+            // meninggalkan file setengah + entri menggantung.
+            QTimer::singleShot(10 * 60 * 1000, this, [this, id] {
+                abortBlobTransfer(id, true);
+            });
+            return true;
+        }
+
+        auto it = blobTransfers_.find(id);
+        if (verb == "BYWAN_BLOB_ERROR") {
+            qWarning() << "blob video gagal" << id
+                       << QUrl::fromPercentEncoding(parts.value(2).toUtf8());
+            abortBlobTransfer(id, true);
+            return true;
+        }
+        if (it == blobTransfers_.end()) return true;
+
+        if (verb == "BYWAN_BLOB_CHUNK" && parts.size() == 4) {
+            int seq = parts[2].toInt();
+            auto decoded = QByteArray::fromBase64Encoding(
+                parts[3].toLatin1(),
+                QByteArray::AbortOnBase64DecodingErrors);
+            if (seq != it->nextSeq || !decoded ||
+                decoded.decoded.isEmpty() ||
+                it->received + decoded.decoded.size() > it->total ||
+                it->file->write(decoded.decoded) != decoded.decoded.size()) {
+                abortBlobTransfer(id, true);
+                return true;
+            }
+            it->received += decoded.decoded.size();
+            it->nextSeq++;
+            if (!it->downloadId.isEmpty() &&
+                downloads_.contains(it->downloadId))
+                downloads_[it->downloadId].received = it->received;
+            return true;
+        }
+
+        if (verb == "BYWAN_BLOB_DONE") {
+            BlobTransfer tr = it.value();
+            blobTransfers_.erase(it);
+            tr.file->close();
+            delete tr.file;
+            if (tr.received != tr.total || tr.received <= 1024) {
+                QFile::remove(tr.path);
+                if (!tr.downloadId.isEmpty() &&
+                    downloads_.contains(tr.downloadId)) {
+                    downloads_[tr.downloadId].state = "failed";
+                    persistDownloads();
+                    pushState();
+                }
+                return true;
+            }
+            if (tr.kind == "video") {
+                openNativePlayer(tr.path);
+            } else if (!tr.downloadId.isEmpty() &&
+                       downloads_.contains(tr.downloadId)) {
+                downloads_[tr.downloadId].state = "done";
+                downloads_[tr.downloadId].received = tr.received;
+                persistDownloads();
+                pushState();
+            }
+            return true;
+        }
+        return true;
+    }
     void injectVideoFallback(QWebEngineView *view) {
         // Hanya muncul kalau halaman punya <video> dan engine ini
         // memang tidak bisa MP4/H.264. Ikon play + label (tidak
         // universal), pojok kanan bawah, tidak menghalangi konten.
+        // Jaring pengaman: script blob normalnya sudah terpasang
+        // sejak DocumentCreation, ini menutup halaman yang lahir
+        // sebelum profilnya dipasangi script.
+        view->page()->runJavaScript(blobVideoScript());
         view->page()->runJavaScript(R"JS(
 (function(){
   if (window.__bywanVideoFallback) return;
@@ -898,6 +1082,21 @@ private:
     }
     return src;
   }
+  function findBlobSrc(){
+    var vids = document.querySelectorAll('video');
+    for (var i = 0; i < vids.length; i++) {
+      var cand = vids[i].currentSrc || vids[i].src ||
+        (vids[i].querySelector('source') || {}).src || '';
+      if (/^blob:/.test(cand)) return cand;
+    }
+    return '';
+  }
+  function playSrc(src){
+    if (/^blob:/.test(src) && window.__bywanSendBlobVideo)
+      return window.__bywanSendBlobVideo(src, 'video.mp4');
+    console.log('BYWAN_PLAY_VIDEO:' + src);
+    return true;
+  }
   // Kartu video Muse baru jadi <video> sesudah diklik lalu
   // fullscreen hitam (codec tidak ada) dan tombol suntikan
   // tertutup fullscreen. Tangkap fullscreen video: keluar,
@@ -909,12 +1108,12 @@ private:
     if (!vid) return;
     var tries = 0;
     var iv = setInterval(function(){
-      var src = findSrc();
+      var src = findSrc() || findBlobSrc();
       if (src || ++tries > 20) {
         clearInterval(iv);
         if (src) {
           if (document.exitFullscreen) document.exitFullscreen();
-          console.log('BYWAN_PLAY_VIDEO:' + src);
+          playSrc(src);
         }
       }
     }, 150);
@@ -934,10 +1133,10 @@ private:
       'background:#111;color:#fff;border:1px solid #444;border-radius:999px;' +
       'padding:8px 14px;font:600 13px system-ui;cursor:pointer;opacity:.92';
     btn.onclick = function(){
-      var src = findSrc();
-      if (true) {
+      var src = findBlobSrc() || findSrc();
+      if (src) {
         btn.textContent = 'Mengunduh video\u2026';
-        console.log('BYWAN_PLAY_VIDEO:' + src);
+        playSrc(src);
         setTimeout(function(){
           btn.textContent = '\u25B6 Putar video';
         }, 8000);
@@ -957,10 +1156,11 @@ private:
       return;
     var tries = 0;
     var iv = setInterval(function(){
-      var src = findSrc();
+      var src = findBlobSrc() || findSrc();
       if (src || ++tries > 30) {
         clearInterval(iv);
-        console.log('BYWAN_PLAY_VIDEO:' + (src || ''));
+        if (src) playSrc(src);
+        else console.log('BYWAN_PLAY_VIDEO:');
       }
     }, 200);
   }, true);
