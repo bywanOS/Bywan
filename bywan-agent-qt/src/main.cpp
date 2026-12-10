@@ -99,7 +99,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.24";
+static const char *VERSION = "1.0.25";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -250,10 +250,11 @@ class MediaInterceptor : public QWebEngineUrlRequestInterceptor {
 public:
     std::function<void(const QUrl &)> onMedia;
     void interceptRequest(QWebEngineUrlRequestInfo &info) override {
+        QString path = info.requestUrl().path().toLower();
         if (info.resourceType() ==
                 QWebEngineUrlRequestInfo::ResourceTypeMedia ||
-            info.requestUrl().path().contains(".mp4") ||
-            info.requestUrl().path().contains(".webm")) {
+            path.contains(".mp4") || path.contains(".webm") ||
+            path.contains("/video") || path.contains("media")) {
             if (onMedia) onMedia(info.requestUrl());
         }
     }
@@ -418,6 +419,7 @@ private:
     QSet<QString> pdfAgents_;
     QSet<QString> pendingVideoUrls_;
     QMap<QString, QUrl> lastMediaUrl_;
+    QSet<QString> autoPlayedMedia_;
     QSet<QString> canvasZoomAgents_;
     QWidget *pdfToolbar_ = nullptr;
     QPushButton *zoomOutBtn_ = nullptr, *zoomInBtn_ = nullptr, *zoomFitBtn_ = nullptr;
@@ -569,6 +571,16 @@ private:
         auto *mediaIx = new MediaInterceptor();
         mediaIx->onMedia = [this, id = a.id](const QUrl &u) {
             lastMediaUrl_[id] = u;
+            // Langsung unduh + putar native, tidak menunggu klik
+            // JS yang terbukti tidak sampai (2026-12-10). Dedupe
+            // per URL biar request range tidak dobel.
+            if (autoPlayedMedia_.contains(u.toString())) return;
+            autoPlayedMedia_.insert(u.toString());
+            QTimer::singleShot(0, this, [this, id, u] {
+                pendingVideoUrls_.insert(u.toString());
+                if (QWebEngineView *v = views_.value(id))
+                    v->page()->download(u);
+            });
         };
         profile->setUrlRequestInterceptor(mediaIx);
         connect(profile, &QWebEngineProfile::downloadRequested, this,
