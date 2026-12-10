@@ -99,7 +99,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.25";
+static const char *VERSION = "1.0.26";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -253,8 +253,7 @@ public:
         QString path = info.requestUrl().path().toLower();
         if (info.resourceType() ==
                 QWebEngineUrlRequestInfo::ResourceTypeMedia ||
-            path.contains(".mp4") || path.contains(".webm") ||
-            path.contains("/video") || path.contains("media")) {
+            path.contains(".mp4") || path.contains(".webm")) {
             if (onMedia) onMedia(info.requestUrl());
         }
     }
@@ -1726,8 +1725,14 @@ private:
             connect(dl, &QWebEngineDownloadRequest::stateChanged,
                     this, [this, dl, path] {
                 if (dl->state() ==
-                    QWebEngineDownloadRequest::DownloadCompleted)
-                    openNativePlayer(path);
+                    QWebEngineDownloadRequest::DownloadCompleted) {
+                    QFileInfo fi(path);
+                    QString suf = fi.suffix().toLower();
+                    if (fi.size() > 100000 &&
+                        (suf == "mp4" || suf == "mov" ||
+                         suf == "m4v" || suf == "webm"))
+                        openNativePlayer(path);
+                }
             });
             dl->accept();
             return;
