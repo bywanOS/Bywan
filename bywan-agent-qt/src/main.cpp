@@ -107,7 +107,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.29";
+static const char *VERSION = "1.0.30";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -519,7 +519,7 @@ private:
     double pageBgLum_ = -1; // 0..1000 latar halaman aktif, -1 belum tahu
     QWebEngineProfile *shellProfile_ = nullptr; // satu profil untuk semua shell lokal
     QJsonObject pendingPopout_;                  // payload popout sebelum halamannya siap
-    QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr, *autoHideTimer_ = nullptr;
+    QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr;
     // Zoom per agent + toolbar PDF / pill persen (lihat seksi zoom).
     QSet<QString> pdfAgents_;
     QSet<QString> pendingVideoUrls_;
@@ -1119,8 +1119,9 @@ private:
         popoutTimer_ = new QTimer(this);
         popoutTimer_->setSingleShot(true);
         connect(popoutTimer_, &QTimer::timeout, this, [this] { hidePopout(); });
-        autoHideTimer_ = new QTimer(this); autoHideTimer_->setSingleShot(true);
-        connect(autoHideTimer_, &QTimer::timeout, this, [this]{ if(!cursorInShell()) closeOverlay(); });
+        // Auto-hide overlay/popout = klik di luar + Esc (Mr Wan
+        // 2026-12-10 23:03), BUKAN kursor pergi: hover-leave lama
+        // nutup panel selagi ngetik kalau kursor parkir di luar.
         qApp->installEventFilter(this);
         auto *lumTimer = new QTimer(this);
         connect(lumTimer, &QTimer::timeout, this, [this] { probePageBgLum(); probePdfContentType(activeId_); });
@@ -1195,9 +1196,22 @@ private:
             (!overlayKind_.isEmpty() || (popoutView_ && popoutView_->isVisible()))) {
             if (!cursorInShell()) { closeOverlay(); hidePopout(); }
         }
-        if (e->type()==QEvent::MouseMove && !overlayKind_.isEmpty()) {
-            if (cursorInShell()) autoHideTimer_->stop();
-            else if (!autoHideTimer_->isActive()) autoHideTimer_->start(700);
+        // Klik di app lain / desktop: tidak ada MouseButtonPress
+        // yang sampai ke app ini, tandanya jendela kehilangan
+        // aktivasi. Cek sesaat sesudahnya: kalau yang aktif bukan
+        // jendela kita dan bukan dialog modal/popup menu kita
+        // (picker folder/avatar, QMenu klik kanan), panel nutup.
+        if (e->type()==QEvent::WindowDeactivate &&
+            (!overlayKind_.isEmpty() ||
+             (popoutView_ && popoutView_->isVisible()))) {
+            QTimer::singleShot(0, this, [this] {
+                if (QApplication::activeModalWidget() ||
+                    QApplication::activePopupWidget()) return;
+                QWidget *aw = QApplication::activeWindow();
+                if (aw == this || aw == buttonView_ ||
+                    aw == overlayView_ || aw == popoutView_) return;
+                closeOverlay(); hidePopout();
+            });
         }
         return QMainWindow::eventFilter(o,e);
     }

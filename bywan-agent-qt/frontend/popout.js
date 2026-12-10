@@ -72,6 +72,15 @@ window.bywanAgent.onPopout((raw) => {
     .setAttribute('aria-label', 'Buka ' + payload.agentName + ': ' + payload.title);
 });
 
+// Auto-hide: Esc nutup pop-out (klik di luar + timer di proses utama).
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const id = currentDownload ? currentDownload.id : null;
+  currentDownload = null;
+  currentId = null;
+  window.bywanAgent.dismissPopout(id);
+});
+
 document.getElementById('popout-close').addEventListener('click', (event) => {
   event.stopPropagation();
   const id = currentDownload ? currentDownload.id : null;

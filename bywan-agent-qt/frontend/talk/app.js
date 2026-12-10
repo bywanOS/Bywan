@@ -1089,11 +1089,19 @@ function renderContact(m) {
   msg.id = "contactMsg"; msg.setAttribute("role", "alert");
   body.append(msg);
 }
-// Tutup popout kontak: tombol X (form method=dialog), Esc bawaan
-// dialog, klik backdrop. Back Android = Esc di WebView dialog.
-$("contactDialog").addEventListener("click", (e) => {
-  if (e.target === $("contactDialog")) closeContact();
-});
+// Auto-hide semua dialog sheet (Mr Wan 2026-12-10 23:03: dropdown/
+// popout/panel melayang nutup pas klik di luar + Esc, jangan stay).
+// Esc bawaan <dialog> (Back Android = Esc di WebView). Klik backdrop
+// di pointerdown; kalau dropdown custom lagi kebuka, klik itu cuma
+// nutup dropdown-nya (handler dd di bawah), dialog tetap.
+for (const dlg of document.querySelectorAll("dialog.sheet")) {
+  dlg.addEventListener("pointerdown", (e) => {
+    if (e.target !== dlg) return;
+    if (typeof ddOpen !== "undefined" && ddOpen.size) return;
+    if (dlg.id === "contactDialog") closeContact();
+    else dlg.close();
+  });
+}
 $("contactDialog").addEventListener("close", () => { contactMemberId = null; });
 
 // ---------------------------------------------------------------- kontak global
@@ -1311,8 +1319,20 @@ $("monitorCloseBtn").onclick = () => {
   $("monitorPanel").classList.remove("open");
   $("membersToggleBtn").setAttribute("aria-expanded", "false");
 };
+function closeMonitorPanel() {
+  if (!$("monitorPanel").classList.contains("open")) return;
+  $("monitorPanel").classList.remove("open");
+  $("membersToggleBtn").setAttribute("aria-expanded", "false");
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!$("monitorPanel").classList.contains("open")) return;
+  if (e.target.closest("#monitorPanel, #membersToggleBtn")) return;
+  if (document.querySelector("dialog[open]")) return;
+  closeMonitorPanel();
+});
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") $("monitorPanel").classList.remove("open");
+  if (e.key === "Escape" && !document.querySelector("dialog[open]"))
+    closeMonitorPanel();
 });
 
 // ---------------------------------------------------------------- manajemen
@@ -2355,6 +2375,11 @@ function enhanceDropdown(select, iconFor) {
   document.addEventListener("pointerdown", (e) => {
     if (!menu.hidden && !wrap.contains(e.target)) close(false);
   });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) {
+      e.preventDefault(); e.stopPropagation(); close(true);
+    }
+  }, true);
   refresh();
 }
 function ddRefreshAll() {
@@ -3079,6 +3104,20 @@ function renderThread() {
   renderPending();
 }
 $("threadCloseBtn").onclick = closeThread;
+// Panel thread melayang: klik di luar / Esc nutup (draft di input
+// tetap kesimpan di DOM). Klik tombol Komentar/selPopup di luar
+// panel: nutup dulu, kliknya lalu membuka thread tujuannya.
+document.addEventListener("pointerdown", (e) => {
+  const panel = $("threadPanel");
+  if (!panel || panel.hidden) return;
+  if (e.target.closest("#threadPanel, #selPopup")) return;
+  if (document.querySelector("dialog[open]")) return;
+  closeThread();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("threadPanel").hidden
+      && !document.querySelector("dialog[open]")) closeThread();
+});
 $("threadSendBtn").onclick = async () => {
   const body = $("threadInput").value.trim();
   if (!body && !threadPendingFiles.length) return;
@@ -3292,6 +3331,11 @@ document.addEventListener("mouseup", () => setTimeout(showSelPopup, 10));
 document.addEventListener("touchend", () => setTimeout(showSelPopup, 10),
   { passive: true });
 $("timeline").addEventListener("scroll", hideSelPopup, { passive: true });
+document.addEventListener("pointerdown", (e) => {
+  if ($("selPopup").hidden || e.target.closest("#selPopup")) return;
+  hideSelPopup();
+  window.getSelection()?.removeAllRanges();
+});
 $("selReplyBtn").onclick = () => {
   if (!selState) return;
   const { message: m, text } = selState;
