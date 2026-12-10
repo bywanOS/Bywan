@@ -2,8 +2,8 @@
   "version": "4.8.8",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
   "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
-  "notes": "Unduhan macet 0% + zoom PDF preview",
-  "apk_version": "2.13.31",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.31/BywanAgent-2.13.31.apk",
-  "apk_sha256": "22102940bcefa4b3b78bc7798e4c3fc0188aac617af3fe0e8fb855ef26d06d89"
+  "notes": "File APK kedetek buat install",
+  "apk_version": "2.13.32",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.32/BywanAgent-2.13.32.apk",
+  "apk_sha256": "9b6260a4f6b800a8d07b4d3be8f1d6f83832198058b04a192be74290b2829ff7"
 }
