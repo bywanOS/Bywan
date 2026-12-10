@@ -82,6 +82,7 @@
 #include <QWebEngineUrlRequestInterceptor>
 #include <QWebEngineUrlRequestInfo>
 #include <algorithm>
+#include <mutex>
 #include <QWebEngineScript>
 #include <QWebEngineSettings>
 #include <QWebEngineUrlRequestJob>
@@ -100,7 +101,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.27";
+static const char *VERSION = "1.0.28";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -251,12 +252,87 @@ class MediaInterceptor : public QWebEngineUrlRequestInterceptor {
 public:
     std::function<void(const QUrl &)> onMedia;
     void interceptRequest(QWebEngineUrlRequestInfo &info) override {
-        QString path = info.requestUrl().path().toLower();
-        if (info.resourceType() ==
-                QWebEngineUrlRequestInfo::ResourceTypeMedia ||
-            path.contains(".mp4") || path.contains(".webm")) {
-            if (onMedia) onMedia(info.requestUrl());
+        QUrl url = info.requestUrl();
+        QString path = url.path().toLower();
+        auto type = info.resourceType();
+        logDiagnostic(info, url, path);
+        // Bukti kuat saja: request media beneran, atau path (query
+        // sudah tidak ikut di QUrl::path) berakhir .mp4/.webm.
+        // Kata "media" di path TIDAK dipakai: font/ikon ketangkap.
+        if (type == QWebEngineUrlRequestInfo::ResourceTypeMedia ||
+            path.endsWith(".mp4") || path.endsWith(".webm")) {
+            if (onMedia) onMedia(url);
         }
+    }
+private:
+    static QString typeName(QWebEngineUrlRequestInfo::ResourceType t) {
+        using RT = QWebEngineUrlRequestInfo;
+        switch (t) {
+        case RT::ResourceTypeMainFrame: return "main-frame";
+        case RT::ResourceTypeSubFrame: return "sub-frame";
+        case RT::ResourceTypeStylesheet: return "stylesheet";
+        case RT::ResourceTypeScript: return "script";
+        case RT::ResourceTypeImage: return "image";
+        case RT::ResourceTypeFontResource: return "font";
+        case RT::ResourceTypeSubResource: return "sub-resource";
+        case RT::ResourceTypeObject: return "object";
+        case RT::ResourceTypeMedia: return "media";
+        case RT::ResourceTypeWorker: return "worker";
+        case RT::ResourceTypeSharedWorker: return "shared-worker";
+        case RT::ResourceTypePrefetch: return "prefetch";
+        case RT::ResourceTypeFavicon: return "favicon";
+        case RT::ResourceTypeXhr: return "xhr/fetch";
+        case RT::ResourceTypePing: return "ping";
+        case RT::ResourceTypeServiceWorker: return "service-worker";
+        case RT::ResourceTypeCspReport: return "csp-report";
+        case RT::ResourceTypePluginResource: return "plugin";
+        default: return QString::number(int(t));
+        }
+    }
+    // Diagnostik video (2026-12-10): thumbnail Videos loading terus,
+    // interceptor tidak pernah kena. Catat request yang relevan saja
+    // ke %TEMP%/bywan-video-requests.log. Query string TIDAK dicatat
+    // (bisa berisi token); cuma waktu, tipe, host, path, first-party.
+    static void logDiagnostic(QWebEngineUrlRequestInfo &info,
+                              const QUrl &url, const QString &path) {
+        QString host = url.host().toLower();
+        bool pathHit = path.contains("video") || path.contains("media") ||
+                       path.contains("mp4") || path.contains("webm") ||
+                       path.contains("stream") || path.contains("thumb");
+        bool typeHit = (info.resourceType() ==
+                            QWebEngineUrlRequestInfo::ResourceTypeMedia ||
+                        info.resourceType() ==
+                            QWebEngineUrlRequestInfo::ResourceTypeXhr) &&
+                       (host.contains("muse") || host.contains("meta") ||
+                        host.contains("fbcdn"));
+        if (!pathHit && !typeHit) return;
+        static std::mutex mutex;
+        std::lock_guard<std::mutex> lock(mutex);
+        QString logPath = QStandardPaths::writableLocation(
+                              QStandardPaths::TempLocation) +
+                          "/bywan-video-requests.log";
+        QFile f(logPath);
+        if (f.exists() && f.size() > 1024 * 1024) {
+            // Rotasi: simpan ekor 256KB saja, jangan tumbuh tanpa batas.
+            if (f.open(QIODevice::ReadOnly)) {
+                f.seek(f.size() - 256 * 1024);
+                QByteArray tail = f.readAll();
+                f.close();
+                if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    f.write(tail);
+                    f.close();
+                }
+            }
+        }
+        if (!f.open(QIODevice::Append | QIODevice::Text)) return;
+        QString cleanPath = url.path();
+        cleanPath.replace('\n', ' ').replace('\r', ' ');
+        QString line = QDateTime::currentDateTime().toString(Qt::ISODate) +
+                       " type=" + typeName(info.resourceType()) +
+                       " host=" + host + " path=" + cleanPath +
+                       " firstParty=" +
+                       info.firstPartyUrl().host().toLower() + "\n";
+        f.write(line.toUtf8());
     }
 };
 
