@@ -108,7 +108,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.32";
+static const char *VERSION = "1.0.33";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -312,6 +312,16 @@ private:
                             QWebEngineUrlRequestInfo::ResourceTypeXhr) &&
                        (host.contains("muse") || host.contains("meta") ||
                         host.contains("fbcdn"));
+        // Gambar/GIF chat "Image not found" (2026-12-11): request
+        // gambar dari CDN media ikut dicatat biar kelihatan apakah
+        // img https-nya benar-benar jalan di jaringan atau mati
+        // sebagai blob di halaman. Host muse.ai sendiri dilewati
+        // (ikon statis membanjiri log), path media/thumb tetap
+        // kena lewat pathHit di atas.
+        if (info.resourceType() ==
+                QWebEngineUrlRequestInfo::ResourceTypeImage &&
+            (host.contains("meta") || host.contains("fbcdn")))
+            typeHit = true;
         if (!pathHit && !typeHit) return;
         static std::mutex mutex;
         std::lock_guard<std::mutex> lock(mutex);

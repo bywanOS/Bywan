@@ -9,7 +9,7 @@
 Unicode True
 RequestExecutionLevel user
 Name "Bywan Agent"
-OutFile "BywanAgent-Setup-1.0.32.exe"
+OutFile "BywanAgent-Setup-1.0.33.exe"
 InstallDir "$LOCALAPPDATA\Programs\Bywan Agent"
 SetCompressor /SOLID lzma
 
@@ -40,7 +40,7 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
     "UninstallString" "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bywan Agent" \
-    "DisplayVersion" "1.0.32"
+    "DisplayVersion" "1.0.33"
   ; Segarkan cache ikon shell: exe di path yang sama bisa tetap
   ; tampil ikon generik lama di Explorer/taskbar/shortcut.
   ; SHCNE_ASSOCCHANGED (0x08000000) + SHCNF_IDLIST (0).

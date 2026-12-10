@@ -18,6 +18,13 @@
 // BYWAN_BLOB_* yang sudah ada; C++ merakit + membuka pemutar
 // native. Tidak ada autoplay tanpa klik: galeri bisa preload
 // banyak video, pemutar tidak boleh meledak sendiri.
+//
+// Gambar/GIF chat juga "Image not found" (Mr Wan 2026-12-11
+// 05:34 WIB): keluarga media yang sama. Blob gambar disimpan
+// referensinya, img yang error disajikan ulang dari blob itu
+// (atau fetch ulang kredensial) dengan mime hasil sniff magic
+// bytes, karena blob octet-stream/salah mime bisa ditolak
+// decoder gambar. Hook video DILARANG menangkap image/*.
 (function () {
   if (window.__bywanBlobCapture) return;
   window.__bywanBlobCapture = true;
@@ -32,6 +39,8 @@
   var lastCapture = null; // {blob, name, at, source}
   var lastVideoUrl = ''; // src https elemen video terakhir
   var mediaSources = []; // MediaSource yang pernah dibuat halaman
+  var imgCache = new Map(); // origin+path -> {blob, at} hasil fetch gambar
+  var imgCacheBytes = 0;
 
   // --- diagnostik + feedback pill ---
   function safeUrl(u) {
@@ -78,6 +87,7 @@
   }
   function isVideoMime(mime) { return /^video\//i.test(mime || ''); }
   function classify(name, mime) {
+    if (isImageMime(mime) || isImageName(name)) return 'file';
     if (isVideoName(name) || isVideoMime(mime)) return 'video';
     if (/\.[a-z0-9]{2,5}$/i.test(name || '')) return 'file';
     if (mime && !/octet-stream/i.test(mime)) return 'file';
@@ -89,6 +99,53 @@
       var n = decodeURIComponent(p.split('/').pop() || '');
       return isVideoName(n) ? n : 'video.mp4';
     } catch (e) { return 'video.mp4'; }
+  }
+
+  function isImageMime(mime) { return /^image\//i.test(mime || ''); }
+  function isImageName(name) {
+    return /\.(gif|png|jpe?g|webp|avif|bmp|svg)(\?|#|$)/i.test(name || '');
+  }
+  // Mime dari magic bytes: blob gambar dari halaman sering
+  // octet-stream/kosong/salah label, decoder bisa menolaknya.
+  async function sniffImageMime(blob) {
+    try {
+      var head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+      var txt = '';
+      for (var i = 0; i < head.length; i++)
+        txt += String.fromCharCode(head[i]);
+      if (txt.indexOf('GIF8') === 0) return 'image/gif';
+      if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e &&
+          head[3] === 0x47) return 'image/png';
+      if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)
+        return 'image/jpeg';
+      if (txt.indexOf('RIFF') === 0 && txt.slice(8, 12) === 'WEBP')
+        return 'image/webp';
+      if (txt.slice(4, 8) === 'ftyp' &&
+          /avif|avis/.test(txt.slice(8, 16))) return 'image/avif';
+      if (txt.indexOf('BM') === 0) return 'image/bmp';
+      if (/^\s*(<\?xml|<svg)/.test(txt)) return 'image/svg+xml';
+    } catch (e) { /* sniff gagal, pemanggil pakai mime blob */ }
+    return '';
+  }
+  function cacheImageBlob(key, blob) {
+    if (!key || !blob || !blob.size || blob.size > 32 * 1024 * 1024)
+      return;
+    var old = imgCache.get(key);
+    if (old) imgCacheBytes -= old.blob.size;
+    imgCache.set(key, { blob: blob, at: Date.now() });
+    imgCacheBytes += blob.size;
+    while (imgCache.size > 60 || imgCacheBytes > 64 * 1024 * 1024) {
+      var first = imgCache.keys().next().value;
+      if (first === undefined) break;
+      imgCacheBytes -= imgCache.get(first).blob.size;
+      imgCache.delete(first);
+    }
+  }
+  function imgCacheKey(u) {
+    try {
+      var x = new URL(u, location.href);
+      return x.origin + x.pathname; // query dibuang, sama kayak diag
+    } catch (e) { return ''; }
   }
 
   function b64(bytes) {
@@ -277,18 +334,37 @@
           type: isMs ? '' : (obj && obj.type) || '',
           size: isMs ? 0 : (obj && obj.size) || 0,
           mediaSource: !!isMs,
-          ms: isMs ? obj : null
+          ms: isMs ? obj : null,
+          // Referensi blob disimpan: img blob yang error bisa
+          // disajikan ulang walau URL aslinya sudah di-revoke.
+          obj: isMs ? null : obj
         });
+        if (blobMap.size > 300) {
+          var oldest = blobMap.keys().next().value;
+          if (oldest !== url) blobMap.delete(oldest);
+        }
         diag('blob-dibuat', isMs ? 'mediasource'
           : 'mime=' + ((obj && obj.type) || '-') +
             ' ukuran=' + ((obj && obj.size) || 0));
-        if (!isMs && obj && obj.size &&
-            (isVideoMime(obj.type) ||
-             (obj.size > 100000 &&
-              (!obj.type || /octet-stream/i.test(obj.type))))) {
-          // Blob video lahir di halaman: simpan sebagai tangkapan
-          // (kirim hanya kalau ada niat klik, lihat capture()).
+        if (!isMs && obj && obj.size && isImageMime(obj.type)) {
+          diag('blob-gambar', 'mime=' + obj.type +
+            ' ukuran=' + obj.size);
+        } else if (!isMs && obj && obj.size && isVideoMime(obj.type)) {
           capture(obj, 'video.mp4', 'createObjectURL');
+        } else if (!isMs && obj && obj.size > 100000 &&
+                   (!obj.type || /octet-stream/i.test(obj.type))) {
+          // Octet-stream besar bisa video, bisa GIF/gambar tanpa
+          // label. Sniff dulu: gambar JANGAN masuk jalur video.
+          sniffImageMime(obj).then(function (mime) {
+            if (mime) {
+              var rec = blobMap.get(url);
+              if (rec) rec.sniffedMime = mime;
+              diag('blob-gambar-tanpa-label', 'mime=' + mime +
+                ' ukuran=' + obj.size);
+            } else {
+              capture(obj, 'video.mp4', 'createObjectURL');
+            }
+          });
         }
       } catch (e) { /* pemetaan gagal, URL tetap dikembalikan */ }
       return url;
@@ -304,7 +380,8 @@
     var path = '';
     try { path = new URL(url, location.href).pathname.toLowerCase(); }
     catch (e) { path = String(url || '').toLowerCase(); }
-    if (/\.(js|css|png|jpe?g|svg|gif|webp|woff2?|json|html?)$/.test(path))
+    if (isImageMime(mime)) return false;
+    if (/\.(js|css|png|jpe?g|svg|gif|webp|avif|bmp|woff2?|json|html?)$/.test(path))
       return false;
     if (isVideoMime(mime)) return true;
     if (/\.(mp4|mov|m4v|webm|mkv)$/.test(path)) return true;
@@ -331,6 +408,18 @@
             .split(';')[0].toLowerCase();
           var length = parseInt(
             resp.headers.get('content-length') || '0', 10) || 0;
+          if (isImageMime(mime) || isImageName(resp.url || url)) {
+            // Simpan blob gambar: kalau <img> https-nya gagal
+            // (cookie/CORS/decoder), rescue menyajikan dari sini.
+            if (resp.ok) resp.clone().blob().then(function (blob) {
+              cacheImageBlob(imgCacheKey(resp.url || url), blob);
+              if (mime === 'image/gif' || blob.size > 50000)
+                diag('fetch-gambar', 'mime=' + (mime || '-') +
+                  ' ukuran=' + blob.size + ' ' +
+                  safeUrl(resp.url || url));
+            }).catch(function () {});
+            return;
+          }
           if (!looksLikeVideo(resp.url || url, mime, length)) return;
           diag('fetch-video', 'status=' + resp.status + ' mime=' +
             (mime || '-') + ' panjang=' + length + ' ' +
@@ -436,9 +525,11 @@
         var m = muts[i];
         if (m.type === 'attributes' && m.target.tagName === 'VIDEO')
           inspectVideo(m.target);
+        if (m.type === 'attributes' && m.target.tagName === 'IMG')
+          fixImgBlobMime(m.target);
         for (var j = 0; j < m.addedNodes.length; j++) {
           var n = m.addedNodes[j];
-          if (n.nodeType === 1) scanVideos(n);
+          if (n.nodeType === 1) { scanVideos(n); scanImgs(n); }
         }
       }
     });
@@ -449,10 +540,120 @@
         attributes: true, attributeFilter: ['src']
       });
       scanVideos(document);
+      scanImgs(document);
     };
     if (document.documentElement) startObserve();
     else document.addEventListener('DOMContentLoaded', startObserve);
   } catch (e) { diag('observer-gagal', String(e)); }
+
+  // --- gambar/GIF chat "Image not found" ---
+  // img blob/data/https yang error disajikan ulang: blob dari
+  // referensi createObjectURL (selamat dari revoke), cache
+  // fetch gambar, atau fetch ulang dengan kredensial. Mime
+  // dikoreksi dari magic bytes. Sekali per src, anti loop.
+  async function rescueImg(img, reason) {
+    var src = '';
+    try { src = img.currentSrc || img.src || ''; } catch (e) {}
+    if (!src || img.dataset.bywanRescue === src ||
+        img.__bywanRescuedFrom === src) return false;
+    img.dataset.bywanRescue = src;
+    img.__bywanRescuedFrom = src;
+    diag('img-gagal', 'alasan=' + reason + ' ' + safeUrl(src));
+    try {
+      var blob = null;
+      if (/^blob:/.test(src)) {
+        var info = blobMap.get(src);
+        if (info && info.obj) blob = info.obj;
+        else {
+          var r0 = await fetch(src);
+          if (!r0.ok) throw new Error('blob fetch ' + r0.status);
+          blob = await r0.blob();
+        }
+      } else if (/^data:/.test(src)) {
+        var r1 = await fetch(src);
+        blob = await r1.blob();
+      } else if (/^https?:/.test(src)) {
+        var cached = imgCache.get(imgCacheKey(src));
+        if (cached) blob = cached.blob;
+        else {
+          var r2 = await fetch(src, { credentials: 'include' });
+          if (!r2.ok) throw new Error('fetch ' + r2.status);
+          blob = await r2.blob();
+          cacheImageBlob(imgCacheKey(src), blob);
+        }
+      } else {
+        diag('img-rescue-dilewati', 'skema=' + src.split(':')[0]);
+        return false;
+      }
+      if (!blob || !blob.size) throw new Error('blob gambar kosong');
+      var mime = await sniffImageMime(blob);
+      if (!mime && isImageMime(blob.type)) mime = blob.type;
+      if (!mime) {
+        diag('img-rescue-bukan-gambar', 'mime=' +
+          (blob.type || '-') + ' ukuran=' + blob.size);
+        return false;
+      }
+      var fixed = (blob.type === mime)
+        ? blob : new Blob([blob], { type: mime });
+      var newUrl = URL.createObjectURL(fixed);
+      img.removeAttribute('srcset');
+      img.dataset.bywanRescue = newUrl; // src baru jangan di-rescue ulang
+      img.src = newUrl;
+      diag('img-rescue-ok', 'mime=' + mime + ' ukuran=' + blob.size +
+        ' dari=' + (/^blob:/.test(src) ? 'blob'
+          : /^data:/.test(src) ? 'data' : 'https'));
+      return true;
+    } catch (e) {
+      diag('img-rescue-gagal', String(e && e.message || e) +
+        ' ' + safeUrl(src));
+      return false;
+    }
+  }
+  function imgBroken(img) {
+    try {
+      return !!(img.currentSrc || img.src) && img.complete &&
+        img.naturalWidth === 0;
+    } catch (e) { return false; }
+  }
+  function scanImgs(root) {
+    try {
+      var imgs = root.querySelectorAll
+        ? root.querySelectorAll('img') : [];
+      var n = 0;
+      for (var i = 0; i < imgs.length && n < 20; i++) {
+        if (imgBroken(imgs[i])) { rescueImg(imgs[i], 'scan'); n++; }
+      }
+      if (root.tagName === 'IMG' && imgBroken(root))
+        rescueImg(root, 'scan');
+    } catch (e) { /* scan gagal, listener error tetap jalan */ }
+  }
+  // img blob dengan mime salah label dikoreksi proaktif sebelum
+  // decoder menolaknya; mime image/* yang benar tidak disentuh.
+  function fixImgBlobMime(img) {
+    try {
+      var src = img.src || '';
+      if (!/^blob:/.test(src)) return;
+      var info = blobMap.get(src);
+      if (!info || !info.obj || isImageMime(info.type)) return;
+      if (img.dataset.bywanRescue === src) return;
+      sniffImageMime(info.obj).then(function (mime) {
+        if (!mime || img.src !== src) return;
+        diag('img-mime-salah', 'mime-blob=' + (info.type || '-') +
+          ' mime-asli=' + mime);
+        rescueImg(img, 'mime-salah');
+      });
+    } catch (e) { /* abaikan */ }
+  }
+  try {
+    // Error img tidak bubble, tapi fase capture kena.
+    document.addEventListener('error', function (e) {
+      var t = e.target;
+      if (t && t.tagName === 'IMG') rescueImg(t, 'error-event');
+    }, true);
+    // Chat virtualized: node dipakai ulang, src diganti diam-diam.
+    // Scan berkala menangkap yang lolos dari observer/listener.
+    setInterval(function () { scanImgs(document); }, 4000);
+  } catch (e) { diag('img-rescue-hook-gagal', String(e)); }
 
   // Dipakai tombol "Putar video" suntikan di main.cpp.
   window.__bywanSendBlobVideo = function (url, name) {
@@ -471,6 +672,12 @@
   };
   window.__bywanBlobInfo = function (url) {
     return blobMap.get(url) || null;
+  };
+  window.__bywanMediaTest = {
+    sniffImageMime: sniffImageMime,
+    looksLikeVideo: looksLikeVideo,
+    isImageMime: isImageMime,
+    rescueImg: rescueImg
   };
 
   function blobAnchorIn(scope) {
