@@ -47,6 +47,13 @@ const els = {
   forwardBtn: document.getElementById('btn-forward'),
   reloadBtn: document.getElementById('btn-reload'),
   openSettingsBtn: document.getElementById('btn-open-settings'),
+  downloads: document.getElementById('downloads'),
+  downloadList: document.getElementById('download-list'),
+  downloadEmpty: document.getElementById('download-empty'),
+  openDownloadsBtn: document.getElementById('btn-open-downloads'),
+  downloadsBackBtn: document.getElementById('btn-downloads-back'),
+  downloadDirPath: document.getElementById('download-dir-path'),
+  chooseDownloadDirBtn: document.getElementById('btn-choose-download-dir'),
   checkUpdateBtn: document.getElementById('btn-check-update'),
   applyUpdateBtn: document.getElementById('btn-apply-update'),
   notificationsToggle: document.getElementById('set-notifications'),
@@ -65,7 +72,8 @@ const els = {
 };
 
 let currentState = null;
-let kind = new URLSearchParams(location.search).get('kind') === 'settings' ? 'settings' : 'agents';
+const kindParam = new URLSearchParams(location.search).get('kind');
+let kind = kindParam === 'settings' || kindParam === 'downloads' ? kindParam : 'agents';
 // null = form tambah baru; id = form edit agent itu.
 let editingId = null;
 let editingCustom = false;
@@ -115,7 +123,11 @@ const I18N = {
   'Tahan baris lalu seret naik/turun. Urutan tersimpan.':'Hold a row and drag it up/down. The order is saved.',
   'Tambah / hapus agent':'Add / remove agents',
   'Tombol + buat agent baru. Bawaan dihapus = disembunyikan, sesi aman, balik lewat +. Kustom dihapus permanen.':'The + button adds an agent. Removing a built-in hides it, session safe, bring it back via +. Custom agents are deleted permanently.',
-  'Unduhan':'Downloads',
+  'Unduhan':'Downloads','Belum ada unduhan.':'No downloads yet.',
+  'Selesai':'Done','Gagal':'Failed','Mengunduh':'Downloading',
+  'Buka':'Open','Kembali ke daftar agent':'Back to agent list',
+  'File tidak ada lagi':'File no longer exists',
+  'Folder tujuan':'Download folder','Ubah':'Change',
   'File tersimpan di folder Downloads. Progres muncul sebagai pop-out.':'Files save to the Downloads folder. Progress shows as a pop-out.',
   'Klik member = kontak: edit, token, nonaktifkan, keluarkan dari satu ruang. Undang pakai token lama.':'Click a member for their contact: edit, token, deactivate, remove from one room. Invites reuse the old token.',
   'Tema':'Theme','Gaya + warna di Pengaturan. Talk mengikuti.':'Style + color in Settings. Talk follows.',
@@ -141,7 +153,7 @@ const I18N = {
   'Zoom halaman & Space':'Page & Space zoom',
   'Halaman biasa: Ctrl+scroll zoom ke arah kursor, Ctrl + / - / 0 juga bisa, zoom tersimpan per agent. Space desain: Ctrl+scroll diteruskan ke canvas, jadi yang zoom canvas-nya.':'Normal pages: Ctrl+scroll zooms toward the cursor, Ctrl + / - / 0 works too, and zoom is saved per agent. Design Spaces: Ctrl+scroll goes to the canvas, so the canvas zooms.',
   'Pengaturan > Tampilan: pilih gaya (Bywan, Rounded, Liquid Glass, Modern, Nebula) lalu warna. Nama gaya di tengah kartu, centang = aktif. Nebula mengikuti warna yang dipilih. Talk mengikuti tema app. Seksi Bywan Talk di Pengaturan bisa dilipat pakai panah di kanan judulnya.':'Settings > Appearance: pick a style (Bywan, Rounded, Liquid Glass, Modern, Nebula), then a color. The style name sits centered on the card; the check marks the active one. Nebula follows your chosen color. Talk follows the app theme. The Bywan Talk section in Settings folds with the arrow at the right of its title.',
-  'File tersimpan di folder Downloads, progres muncul sebagai pop-out. Video dari tombol Putar video tidak masuk Downloads, langsung diputar.':'Files save to the Downloads folder and progress shows as a pop-out. Videos from the Play video button skip Downloads and play right away.',
+  'File tersimpan di folder Downloads, progres muncul sebagai pop-out. Ikon unduhan di daftar agent membuka riwayatnya: buka file atau foldernya dari sana. Video dari tombol Putar video tidak masuk Downloads, langsung diputar.':'Files save to the Downloads folder and progress shows as a pop-out. The download icon in the agent list opens the history: open the file or its folder from there. Videos from the Play video button skip Downloads and play right away.',
   'Penghemat memori':'Memory saver',
   'Tab agent yang nganggur lebih dari 90 detik ditutup, sesi tetap aman, dibuka lagi pas diklik. Talk dikecualikan supaya titik belum dibaca tetap jalan. Matikan di Pengaturan kalau RAM cukup dan mau semua tab selalu hidup.':'Agent tabs idle for over 90 seconds close; sessions stay safe and reopen on click. Talk is exempt so its unread dot keeps working. Turn it off in Settings if you have RAM to spare and want every tab always alive.',
   'Pengaturan > Update > Periksa. Kalau ada versi baru, unduh lalu pasang dari app. Windows mungkin menampilkan SmartScreen: More info > Run anyway.':'Settings > Update > Check. If a new version exists, download and install it from the app. Windows may show SmartScreen: More info > Run anyway.',
@@ -225,7 +237,7 @@ function applyUiLang() {
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = w.nextNode())) {
-    if (n.parentElement && n.parentElement.closest('script,style,.agent-name,.agent-role')) continue;
+    if (n.parentElement && n.parentElement.closest('script,style,.agent-name,.agent-role,.download-name,.download-dir-path')) continue;
     const v = trUi(n.nodeValue);
     if (v !== n.nodeValue) n.nodeValue = v;
   }
@@ -265,9 +277,10 @@ if (els.guideBackBtn) els.guideBackBtn.addEventListener('click', () => showGuide
 
 function showKind(next) {
   if (els.guide) els.guide.hidden = true;
-  kind = next === 'settings' ? 'settings' : 'agents';
+  kind = next === 'settings' || next === 'downloads' ? next : 'agents';
   els.dialog.hidden = kind !== 'agents';
   els.settings.hidden = kind !== 'settings';
+  if (els.downloads) els.downloads.hidden = kind !== 'downloads';
   if (kind === 'agents') {
     if (formOpen) {
       els.name.focus();
@@ -275,9 +288,72 @@ function showKind(next) {
       const active = els.agentList.querySelector('.agent-item.active');
       if (active) active.focus();
     }
+  } else if (kind === 'downloads') {
+    if (els.downloadsBackBtn) els.downloadsBackBtn.focus();
   } else {
     els.settingsClose.focus();
   }
+}
+
+// Panel Unduhan: riwayat dari state.downloads (proses utama yang
+// menyimpan, maks 50). Buka file/folder lewat bridge open_download
+// yang sama dengan pop-out.
+function formatBytes(n) {
+  if (!n || n < 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? String(Math.round(n)) : n.toFixed(1)) + ' ' + units[i];
+}
+function renderDownloads(state) {
+  if (els.downloadDirPath && state.downloadDir)
+    els.downloadDirPath.textContent = state.downloadDir;
+  if (!els.downloadList) return;
+  const items = Array.isArray(state.downloads) ? state.downloads : [];
+  els.downloadEmpty.hidden = items.length > 0;
+  els.downloadList.innerHTML = '';
+  items.forEach((d) => {
+    const li = document.createElement('li');
+    li.className = 'download-row';
+    const main = document.createElement('div');
+    const name = document.createElement('div');
+    name.className = 'download-name';
+    name.textContent = d.filename || '';
+    const meta = document.createElement('div');
+    meta.className = 'download-meta';
+    const pct = d.total > 0 ? Math.min(100, Math.round(d.received / d.total * 100)) : null;
+    let status = d.state === 'done' ? 'Selesai'
+      : d.state === 'failed' ? 'Gagal' : 'Mengunduh';
+    if (d.state === 'done' && !d.exists) status = 'File tidak ada lagi';
+    meta.textContent = status
+      + (d.state === 'progress' && pct !== null ? ' ' + pct + '%' : '')
+      + (d.total > 0 ? ' \u00b7 ' + formatBytes(d.state === 'done' ? d.total : d.received)
+          + (d.state === 'progress' ? ' / ' + formatBytes(d.total) : '') : '');
+    main.append(name, meta);
+    if (d.state === 'progress') {
+      const bar = document.createElement('div');
+      bar.className = 'download-bar';
+      const fill = document.createElement('span');
+      fill.style.width = (pct === null ? 0 : pct) + '%';
+      bar.append(fill);
+      main.append(bar);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'download-actions';
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button'; openBtn.className = 'ghost';
+    openBtn.textContent = 'Buka';
+    openBtn.disabled = !(d.state === 'done' && d.exists);
+    openBtn.addEventListener('click', () => window.bywanAgent.openDownload(d.id, 'file'));
+    const folderBtn = document.createElement('button');
+    folderBtn.type = 'button'; folderBtn.className = 'ghost';
+    folderBtn.textContent = 'Folder';
+    folderBtn.disabled = !d.exists && d.state !== 'done';
+    folderBtn.addEventListener('click', () => window.bywanAgent.openDownload(d.id, 'folder'));
+    actions.append(openBtn, folderBtn);
+    li.append(main, actions);
+    els.downloadList.append(li);
+  });
 }
 
 // Menu tahan-klik / klik kanan baris agent (paritas APK):
@@ -638,6 +714,7 @@ function render(state) {
     presetsReady = true;
   }
   renderAgentList(state);
+  renderDownloads(state);
   applyUiLang();
   // Avatar otomatis bisa tiba selagi form edit terbuka (deteksi dari
   // halaman agent): segarkan preview-nya tanpa menyentuh manual.
@@ -1027,6 +1104,12 @@ els.backBtn.addEventListener('click', () => window.bywanAgent.nav('back'));
 els.forwardBtn.addEventListener('click', () => window.bywanAgent.nav('forward'));
 els.reloadBtn.addEventListener('click', () => window.bywanAgent.nav('reload'));
 els.openSettingsBtn.addEventListener('click', () => window.bywanAgent.toggleOverlay('settings'));
+if (els.openDownloadsBtn) els.openDownloadsBtn.addEventListener('click',
+  () => window.bywanAgent.toggleOverlay('downloads'));
+if (els.downloadsBackBtn) els.downloadsBackBtn.addEventListener('click',
+  () => window.bywanAgent.toggleOverlay('agents'));
+if (els.chooseDownloadDirBtn) els.chooseDownloadDirBtn.addEventListener('click',
+  async () => { try { await window.bywanAgent.chooseDownloadDir(); } catch (e) {} });
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {

@@ -26,6 +26,8 @@
           <span data-icon="forward"></span></button>
         <button type="button" id="btn-reload" class="nav-btn" aria-label="Muat ulang" title="Muat ulang">
           <span data-icon="reload"></span></button>
+        <button type="button" id="btn-open-downloads" class="nav-btn" aria-label="Unduhan" title="Unduhan">
+          <span data-icon="download"></span></button>
         <button type="button" id="btn-open-settings" class="nav-btn" aria-label="Pengaturan" title="Pengaturan">
           <span data-icon="gear"></span></button>
       </div>
@@ -258,11 +260,29 @@
     <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="external" aria-hidden="true"></span><b>Video MP4</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>Video MP4 di halaman agent tidak bisa diputar mesin browser dalam app. Kalau ada video, tombol Putar video muncul di pojok kanan bawah. Klik, tunggu unduhan, video muter di pemutar bawaan app: play/pause, slider, X buat tutup.</p></div>
     <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="layers" aria-hidden="true"></span><b>Zoom halaman &amp; Space</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>Halaman biasa: Ctrl+scroll zoom ke arah kursor, Ctrl + / - / 0 juga bisa, zoom tersimpan per agent. Space desain: Ctrl+scroll diteruskan ke canvas, jadi yang zoom canvas-nya.</p></div>
     <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="palette" aria-hidden="true"></span><b>Tema</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>Pengaturan &gt; Tampilan: pilih gaya (Bywan, Rounded, Liquid Glass, Modern, Nebula) lalu warna. Nama gaya di tengah kartu, centang = aktif. Nebula mengikuti warna yang dipilih. Talk mengikuti tema app. Seksi Bywan Talk di Pengaturan bisa dilipat pakai panah di kanan judulnya.</p></div>
-    <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="download" aria-hidden="true"></span><b>Unduhan</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>File tersimpan di folder Downloads, progres muncul sebagai pop-out. Video dari tombol Putar video tidak masuk Downloads, langsung diputar.</p></div>
+    <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="download" aria-hidden="true"></span><b>Unduhan</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>File tersimpan di folder Downloads, progres muncul sebagai pop-out. Ikon unduhan di daftar agent membuka riwayatnya: buka file atau foldernya dari sana. Video dari tombol Putar video tidak masuk Downloads, langsung diputar.</p></div>
     <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="gauge" aria-hidden="true"></span><b>Penghemat memori</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>Tab agent yang nganggur lebih dari 90 detik ditutup, sesi tetap aman, dibuka lagi pas diklik. Talk dikecualikan supaya titik belum dibaca tetap jalan. Matikan di Pengaturan kalau RAM cukup dan mau semua tab selalu hidup.</p></div>
     <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="circleArrowUp" aria-hidden="true"></span><b>Update</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>Pengaturan &gt; Update &gt; Periksa. Kalau ada versi baru, unduh lalu pasang dari app. Windows mungkin menampilkan SmartScreen: More info &gt; Run anyway.</p></div>
     <div class="guide-row"><button type="button" class="guide-head" aria-expanded="false"><span class="row-icon" data-icon="info" aria-hidden="true"></span><b>Kalau ada yang aneh</b><span class="guide-chev" data-icon="chevronDown" aria-hidden="true"></span></button><p class="guide-detail" hidden>Video tidak muter: pakai tombol Putar video, bukan klik videonya. Titik tidak nyala: cek penghemat memori. PDF ikut ke-zoom semua: update app dulu. Masih aneh, screenshot dan kirim ke Wanna.</p></div>
   </div>
+</section>
+
+<section class="settings downloads" id="downloads" role="dialog" aria-label="Unduhan" hidden>
+  <div class="settings-head">
+    <button type="button" id="btn-downloads-back" class="icon-close-btn"
+      aria-label="Kembali ke daftar agent" title="Kembali"><span data-icon="back"></span></button>
+    <span class="head-tile" aria-hidden="true"><span data-icon="download"></span></span>
+    <div class="settings-head-text"><h2>Unduhan</h2></div>
+  </div>
+  <div class="setting-row download-dir-row">
+    <span class="row-icon" data-icon="folder" aria-hidden="true"></span>
+    <span class="setting-row-text">Folder tujuan
+      <span class="toggle-note download-dir-path" id="download-dir-path">Downloads</span>
+    </span>
+    <button type="button" id="btn-choose-download-dir" class="ghost">Ubah</button>
+  </div>
+  <p class="download-empty" id="download-empty">Belum ada unduhan.</p>
+  <ul class="download-list" id="download-list"></ul>
 </section>
 
 <script src="bridge.js"></script>

@@ -29,6 +29,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
@@ -99,7 +100,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.26";
+static const char *VERSION = "1.0.27";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -297,7 +298,10 @@ static void enableClipboard(QWebEnginePage *page) {
     s->setAttribute(QWebEngineSettings::JavascriptCanPaste, true);
 }
 
-struct DownloadRec { QString accountId, filename, path, state; };
+struct DownloadRec {
+    QString accountId, filename, path, state;
+    qint64 received = 0, total = 0, started = 0;
+};
 
 class MainWindow : public QMainWindow {
 public:
@@ -399,7 +403,7 @@ private:
 
     QJsonObject state_;           // isi state.json apa adanya (field asing dipertahankan)
     QString activeId_ = "muse";
-    QString overlayKind_;         // "", "agents", "settings"
+    QString overlayKind_;         // "", "agents", "settings", "downloads"
     QStackedWidget *stack_ = nullptr;
     QSystemTrayIcon *tray_ = nullptr;
     QMap<QString, QWebEngineView *> views_;
@@ -407,7 +411,7 @@ private:
     QMap<QString, qint64> lastUsed_;
     QMap<QString, DownloadRec> downloads_;
     QSet<QString> dismissedDownloads_; qint64 lastDownloadPopout_=0;
-    int downloadSeq_ = 0;
+    int downloadSeq_ = 0; qint64 lastDownloadPush_ = 0;
     QString lastNotifyId_;
     QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
     double pageBgLum_ = -1; // 0..1000 latar halaman aktif, -1 belum tahu
@@ -467,6 +471,23 @@ private:
         if (pruned) {
             state_["account_auto_avatars"] = autoAvatars;
             saveState();
+        }
+        // Riwayat unduhan panel Unduhan: yang masih "progress" saat
+        // app ditutup tidak akan lanjut, tandai gagal.
+        for (auto v : state_["downloads"].toArray()) {
+            QJsonObject o = v.toObject();
+            QString id = o["id"].toString();
+            if (id.isEmpty()) continue;
+            DownloadRec rec;
+            rec.accountId = o["accountId"].toString();
+            rec.filename = o["filename"].toString();
+            rec.path = o["path"].toString();
+            rec.state = o["state"].toString() == "done" ? "done" : "failed";
+            rec.received = qint64(o["received"].toDouble());
+            rec.total = qint64(o["total"].toDouble());
+            rec.started = qint64(o["started"].toDouble());
+            downloads_[id] = rec;
+            downloadSeq_ = qMax(downloadSeq_, id.mid(2).toInt());
         }
     }
     void saveState() {
@@ -1704,6 +1725,58 @@ private:
     }
 
     // ----- unduhan -----
+    // Riwayat disimpan di state.json (field "downloads", maks 50
+    // terbaru) supaya panel Unduhan tidak kosong sesudah restart.
+    void persistDownloads() {
+        QList<QPair<qint64, QString>> order;
+        for (auto it = downloads_.begin(); it != downloads_.end(); ++it)
+            order.append({it->started, it.key()});
+        std::sort(order.begin(), order.end());
+        while (order.size() > 50) {
+            auto oldest = order.takeFirst();
+            if (downloads_[oldest.second].state != "progress")
+                downloads_.remove(oldest.second);
+        }
+        QJsonArray arr;
+        for (auto &kv : order) {
+            if (!downloads_.contains(kv.second)) continue;
+            const auto &r = downloads_[kv.second];
+            arr.append(QJsonObject{{"id", kv.second},
+                                   {"accountId", r.accountId},
+                                   {"filename", r.filename},
+                                   {"path", r.path},
+                                   {"state", r.state},
+                                   {"received", double(r.received)},
+                                   {"total", double(r.total)},
+                                   {"started", double(r.started)}});
+        }
+        state_["downloads"] = arr;
+        saveState();
+    }
+    QJsonArray downloadsJson() {
+        QList<QPair<qint64, QString>> order;
+        for (auto it = downloads_.begin(); it != downloads_.end(); ++it)
+            order.append({it->started, it.key()});
+        std::sort(order.begin(), order.end(),
+                  [](const auto &a, const auto &b) { return a > b; });
+        QJsonArray arr;
+        for (auto &kv : order) {
+            const auto &r = downloads_[kv.second];
+            arr.append(QJsonObject{{"id", kv.second},
+                                   {"filename", r.filename},
+                                   {"state", r.state},
+                                   {"received", double(r.received)},
+                                   {"total", double(r.total)},
+                                   {"exists", QFileInfo::exists(r.path)}});
+        }
+        return arr;
+    }
+    QString downloadDir() {
+        QString custom = state_["download_dir"].toString().trimmed();
+        if (!custom.isEmpty() && QFileInfo(custom).isDir()) return custom;
+        return QStandardPaths::writableLocation(
+            QStandardPaths::DownloadLocation);
+    }
     void onDownload(const QString &accountId, QWebEngineDownloadRequest *dl) {
         // Unduhan video buat pemutar native: simpan ke temp, selesai
         // langsung putar di app, tidak masuk folder Downloads.
@@ -1737,7 +1810,8 @@ private:
             dl->accept();
             return;
         }
-        QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        QString dir = downloadDir();
+        QDir().mkpath(dir);
         dl->setDownloadDirectory(dir);
         QString name = dl->downloadFileName();
         QString target = dir + "/" + name;
@@ -1747,9 +1821,23 @@ private:
         }
         dl->setDownloadFileName(QFileInfo(target).fileName());
         QString id = QString("dl%1").arg(++downloadSeq_);
-        downloads_[id] = {accountId, QFileInfo(target).fileName(), target, "progress"};
+        downloads_[id] = {accountId, QFileInfo(target).fileName(), target,
+                          "progress", 0, 0,
+                          QDateTime::currentMSecsSinceEpoch()};
+        persistDownloads();
+        pushState();
         Account a = findAccount(accountId);
         auto progress = [this, id, a, dl] {
+            downloads_[id].received = dl->receivedBytes();
+            downloads_[id].total = dl->totalBytes();
+            // Panel Unduhan terbuka: segarkan progresnya (maks 2x/detik),
+            // walau pop-out-nya sudah ditutup pengguna.
+            qint64 nowPush = QDateTime::currentMSecsSinceEpoch();
+            if (overlayKind_ == "downloads" &&
+                nowPush - lastDownloadPush_ >= 500) {
+                lastDownloadPush_ = nowPush;
+                pushState();
+            }
             if (dismissedDownloads_.contains(id)) return;
             qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
             bool fin = downloads_[id].state != "progress";
@@ -1768,6 +1856,12 @@ private:
             else if (dl->state() == QWebEngineDownloadRequest::DownloadInterrupted ||
                      dl->state() == QWebEngineDownloadRequest::DownloadCancelled)
                 downloads_[id].state = "failed";
+            if (downloads_[id].state != "progress") {
+                downloads_[id].received = dl->receivedBytes();
+                downloads_[id].total = dl->totalBytes();
+                persistDownloads();
+                pushState();
+            }
             progress();
         });
         dl->accept();
@@ -1872,6 +1966,8 @@ private:
                                           "Login tiap tab sekali, sesi tersimpan di laptop ini.")
                                       .arg(qMin(9, int(roster.size())))},
                 {"hiddenBuiltins", hiddenBuiltins()},
+                {"downloads", downloadsJson()},
+                {"downloadDir", downloadDir()},
                 {"accounts", accountsJson}};
     }
     void emitTo(QWebEngineView *view, const QString &event, const QJsonValue &payload) {
@@ -2165,12 +2261,34 @@ private:
         if (cmd == "open_download") {
             auto rec = downloads_.value(args["id"].toString());
             if (!rec.path.isEmpty()) {
-                if (args["target"].toString() == "folder")
-                    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(rec.path).absolutePath()));
-                else
+                if (args["target"].toString() == "folder") {
+                    // Buka lokasi file: Explorer menyorot file-nya;
+                    // file sudah hilang -> foldernya saja.
+#ifdef Q_OS_WIN
+                    if (QFileInfo::exists(rec.path))
+                        QProcess::startDetached(
+                            "explorer.exe",
+                            {"/select,", QDir::toNativeSeparators(rec.path)});
+                    else
+#endif
+                        QDesktopServices::openUrl(QUrl::fromLocalFile(
+                            QFileInfo(rec.path).absolutePath()));
+                } else if (QFileInfo::exists(rec.path)) {
                     QDesktopServices::openUrl(QUrl::fromLocalFile(rec.path));
+                }
             }
             ok(); return;
+        }
+        if (cmd == "choose_download_dir") {
+            QString picked = QFileDialog::getExistingDirectory(
+                this, "Folder tujuan unduhan", downloadDir());
+            if (!picked.isEmpty()) {
+                state_["download_dir"] = picked;
+                saveState();
+                pushState();
+            }
+            ok(QJsonObject{{"ok", true}, {"downloadDir", downloadDir()}});
+            return;
         }
         if (cmd == "check_update") { checkUpdate(view, id); return; }
         if (cmd == "apply_update") { applyUpdate(view, id); return; }
