@@ -67,6 +67,7 @@
 #include <QVBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QRegularExpression>
