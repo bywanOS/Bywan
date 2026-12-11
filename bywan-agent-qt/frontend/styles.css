@@ -711,7 +711,7 @@ html[data-style="glass"] .preset-chip.active {
   border-radius: var(--radius-btn); color: var(--muted);
 }
 .section-toggle:hover { color: var(--text); background: var(--row-hover); }
-.section-toggle .icon { width: 18px; height: 18px; transition: transform 0.18s ease; }
+.section-toggle .icon { width: 18px; height: 18px; transition: transform 180ms var(--ease-out); }
 .section-toggle[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 html[data-style="nebula"] .section-toggle { color: rgb(255 255 255 / 0.72); }
 html[data-style="nebula"] .section-toggle:hover { color: #ffffff; }
@@ -927,13 +927,13 @@ html[data-style="nebula"] .section-toggle:hover { color: #ffffff; }
   background: color-mix(in srgb, var(--text) 22%, var(--surface));
   border: 1px solid var(--border);
   border-radius: var(--radius-switch);
-  transition: background .15s ease;
+  transition: background-color 150ms ease;
 }
 .switch::after {
   content: ""; position: absolute; top: 3px; left: 3px;
   width: 20px; height: 20px;
   background: var(--muted); border-radius: var(--radius-switch);
-  transition: transform .15s ease, background .15s ease;
+  transition: transform 180ms var(--ease-out), background-color 150ms ease;
 }
 .switch:checked { background: var(--accent); border-color: var(--accent); }
 .switch:checked::after {
@@ -1104,8 +1104,10 @@ html[data-style="glass"] .popout:hover {
   background: var(--accent); align-self: flex-start; margin-top: 5px;
 }
 
+/* Reduced motion diatur blok RP-124 di akhir file: fade tetap,
+   gerak posisi hilang. Progress tak tentu berhenti berputar. */
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  .popout-progress.indeterminate .popout-progress-fill { animation: none; width: 100%; opacity: .6; }
 }
 
 .popout-close {
@@ -1256,7 +1258,7 @@ html[data-style="nebula"] .agent-menu-text { color: rgb(255 255 255 / 0.72); }
   font:inherit;text-align:left;cursor:pointer}
 .guide-head b{flex:1}
 .guide-chev{flex:0 0 auto;display:grid;place-items:center;
-  color:var(--muted);transition:transform .18s ease}
+  color:var(--muted);transition:transform 180ms var(--ease-out)}
 .guide-head[aria-expanded="true"] .guide-chev{transform:rotate(180deg)}
 .guide-detail{padding:0 14px 14px 48px}
 @media (prefers-reduced-motion:reduce){.guide-chev{transition:none}}
@@ -1291,3 +1293,83 @@ html[data-style="nebula"] .agent-menu-text { color: rgb(255 255 255 / 0.72); }
 .download-dir-row { margin-top: 12px; }
 .download-dir-path { overflow-wrap: anywhere; }
 .download-dir-row .ghost { min-height: 36px; padding: 0 12px; font-size: 12.5px; }
+
+/* --- Gerak Receipts x Emil (RP-124) -----------------------------------
+   Nilai dari skill Emil, bukan karangan: ease-out kuat
+   cubic-bezier(0.23,1,0.32,1), press 160ms scale .97, popover
+   180ms dari pemicu, tooltip 125ms. Sering dilihat = cepat/minim;
+   keyboard tidak dianimasikan. Hanya transform+opacity. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+/* Press state semua tombol shell: umpan balik sekejap, interruptible
+   (transition, bukan keyframes). Baris agent dikecualikan: dia
+   permukaan drag urutan, scale mengganggu gestur. */
+button:not(.agent-item):not(:disabled) {
+  transition: transform 160ms var(--ease-out),
+    background-color 150ms ease, color 150ms ease,
+    border-color 150ms ease;
+}
+button:not(.agent-item):not(:disabled):active { transform: scale(0.97); }
+.avatar-pick { transition: transform 160ms var(--ease-out); }
+.avatar-pick:active { transform: scale(0.97); }
+.float-btn img { transition: transform 160ms var(--ease-out); }
+.float-btn:active img { transform: scale(0.95); }
+/* Hover hanya perangkat penunjuk halus: sentuh tidak kena hover palsu. */
+@media (hover: none) {
+  .agent-row:hover, .nav-btn:hover, .ghost:hover, .preset-chip:hover,
+  .popout:hover, .section-toggle:hover { background: inherit; }
+}
+/* Panel masuk dari arah tombol melayang (sudut panel terdekat
+   pemicu), bukan dari tengah: scale .98 + geser 4px, 200ms.
+   Keluar tetap sekejap (hidden) supaya tutup terasa responsif. */
+@keyframes panel-in {
+  from { opacity: 0; transform: scale(0.98) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.agent-dialog, .settings, .guide {
+  transform-origin: bottom right;
+  animation: panel-in 200ms var(--ease-out);
+}
+/* Menu konteks baris: tumbuh dari baris pemicunya. */
+@keyframes menu-in {
+  from { opacity: 0; transform: scale(0.97) translateY(-3px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.agent-menu {
+  transform-origin: top right;
+  animation: menu-in 180ms var(--ease-out);
+}
+.agent-menu.menu-up { transform-origin: bottom right; }
+/* Pop-out notifikasi/unduhan: masuk dari tepi pemicu kanan. */
+@keyframes popout-in {
+  from { opacity: 0; transform: scale(0.98) translateX(6px); }
+  to { opacity: 1; transform: scale(1) translateX(0); }
+}
+.popout { transform-origin: center right; animation: popout-in 200ms var(--ease-out); }
+/* Tooltip kustom (overlay.js): delay pertama, berikutnya sekejap. */
+.bywan-tip {
+  position: fixed; z-index: 999; pointer-events: none;
+  max-width: 240px; padding: 5px 9px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-btn);
+  font-size: 12px; font-weight: 600; line-height: 1.35;
+  opacity: 0; transform: scale(0.97) translateY(2px);
+  transform-origin: bottom center;
+  transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out);
+}
+.bywan-tip.show { opacity: 1; transform: scale(1) translateY(0); }
+.bywan-tip.instant { transition-duration: 0ms; }
+/* Reduced motion: gerak posisi hilang, fade penjelas keadaan tetap. */
+@media (prefers-reduced-motion: reduce) {
+  .agent-dialog, .settings, .guide, .agent-menu, .popout {
+    animation: panel-fade 160ms ease;
+  }
+  @keyframes panel-fade { from { opacity: 0; } to { opacity: 1; } }
+  button:not(.agent-item):not(:disabled):active,
+  .avatar-pick:active, .float-btn:active img { transform: none; }
+  .bywan-tip { transform: none; transition: opacity 125ms ease; }
+  .bywan-tip.show { transform: none; }
+  .section-toggle .icon, .guide-chev { transition: none; }
+}

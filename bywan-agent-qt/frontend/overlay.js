@@ -1206,3 +1206,59 @@ document.querySelectorAll('.guide-head').forEach((head) => {
     if (detail) detail.hidden = open;
   });
 });
+
+// Tooltip Emil (RP-124): hover pertama menunggu 450ms (tidak muncul
+// sekejap), tooltip berikutnya dalam 350ms sesudah yang lama tutup
+// muncul sekejap tanpa animasi. Title bawaan ditahan selama tooltip
+// kustom tampil supaya tidak dobel; aria-label tidak disentuh.
+(function initTooltips() {
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const tip = document.createElement('div');
+  tip.className = 'bywan-tip';
+  tip.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(tip);
+  let timer = 0, current = null, lastClosedAt = -1e9;
+  function hide() {
+    clearTimeout(timer);
+    if (current && current.dataset.bywanTitle) {
+      current.title = current.dataset.bywanTitle;
+      delete current.dataset.bywanTitle;
+    }
+    if (tip.classList.contains('show')) lastClosedAt = performance.now();
+    tip.classList.remove('show', 'instant');
+    current = null;
+  }
+  function show(el, instant) {
+    const text = el.dataset.bywanTitle || el.title;
+    if (!text) return;
+    el.dataset.bywanTitle = text;
+    el.removeAttribute('title');
+    tip.textContent = text;
+    tip.classList.toggle('instant', instant);
+    const r = el.getBoundingClientRect();
+    tip.style.visibility = 'hidden';
+    tip.classList.add('show');
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let x = r.left + r.width / 2 - tw / 2;
+    x = Math.max(6, Math.min(x, innerWidth - tw - 6));
+    let y = r.top - th - 8;
+    if (y < 6) y = r.bottom + 8;
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+    tip.style.visibility = '';
+  }
+  document.addEventListener('mouseover', (e) => {
+    const el = e.target.closest('[title]');
+    if (!el || el === current) return;
+    hide();
+    current = el;
+    const instant = performance.now() - lastClosedAt < 350;
+    if (instant) show(el, true);
+    else timer = setTimeout(() => { if (current === el) show(el, false); }, 450);
+  });
+  document.addEventListener('mouseout', (e) => {
+    if (current && !current.contains(e.relatedTarget)) hide();
+  });
+  document.addEventListener('mousedown', hide, true);
+  document.addEventListener('keydown', hide, true);
+})();
