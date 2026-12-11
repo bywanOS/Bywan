@@ -108,7 +108,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.35";
+static const char *VERSION = "1.0.36";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -1518,7 +1518,7 @@ private:
     }
 
     // Ikon menu klik kanan: path yang sama persis dengan library
-    // frontend/icons.js (back/forward/reload/download/folder) +
+    // frontend/icons.js (back/forward/reload/download/save) +
     // copy/clipboard Lucide yang juga ditambah ke icons.js,
     // digambar QPainter karena QtSvg tidak dilink. Warna = teks
     // tema, ketebalan/cap/join ikut gaya tema (styles.css).
@@ -1567,22 +1567,39 @@ private:
             path.arcTo(QRectF(4, 4, 4, 4), 180, -90);
             path.lineTo(8, 4);
             pt.drawPath(path);
-        } else if (name == "download") { // M12 4v11M6.5 10.5L12 16l5.5-5.5M4 20h16
-            line(12, 4, 12, 15);
-            line(6.5, 10.5, 12, 16); line(12, 16, 17.5, 10.5);
-            line(4, 20, 20, 20);
-        } else if (name == "folder") { // path folder icons.js
-            QPainterPath path;
-            path.moveTo(3, 7);
-            path.arcTo(QRectF(3, 5, 4, 4), 180, -90);
-            path.lineTo(9, 5); path.lineTo(11, 7); path.lineTo(19, 7);
-            path.arcTo(QRectF(19, 7, 4, 4), 90, -90);
-            path.lineTo(21, 18);
-            path.arcTo(QRectF(19, 18, 4, 4), 0, -90);
-            path.lineTo(5, 20);
-            path.arcTo(QRectF(3, 18, 4, 4), 270, -90);
-            path.closeSubpath();
-            pt.drawPath(path);
+        } else if (name == "download") { // Lucide download resmi, sama icons.js/APK
+            QPainterPath tray;
+            tray.moveTo(21, 15); tray.lineTo(21, 19);
+            tray.arcTo(QRectF(17, 17, 4, 4), 0, -90);
+            tray.lineTo(5, 21);
+            tray.arcTo(QRectF(3, 17, 4, 4), 270, -90);
+            tray.lineTo(3, 15);
+            pt.drawPath(tray);
+            line(7, 10, 12, 15); line(12, 15, 17, 10);
+            line(12, 15, 12, 3);
+        } else if (name == "save") { // Lucide save resmi, sama icons.js
+            QPainterPath body;
+            body.moveTo(5, 21);
+            body.arcTo(QRectF(3, 17, 4, 4), 270, -90);
+            body.lineTo(3, 5);
+            body.arcTo(QRectF(3, 3, 4, 4), 180, -90);
+            body.lineTo(15.2, 3); body.lineTo(21, 8.8);
+            body.lineTo(21, 19);
+            body.arcTo(QRectF(17, 17, 4, 4), 0, -90);
+            body.closeSubpath();
+            pt.drawPath(body);
+            QPainterPath slot;
+            slot.moveTo(17, 21); slot.lineTo(17, 14);
+            slot.arcTo(QRectF(15, 13, 2, 2), 0, 90);
+            slot.lineTo(9, 13);
+            slot.arcTo(QRectF(7, 13, 2, 2), 90, 90);
+            slot.lineTo(7, 21);
+            pt.drawPath(slot);
+            QPainterPath tab;
+            tab.moveTo(7, 3); tab.lineTo(7, 7);
+            tab.arcTo(QRectF(7, 7, 2, 2), 180, -90);
+            tab.lineTo(15, 8);
+            pt.drawPath(tab);
         }
         pt.end();
         return QIcon(pm);
@@ -1656,11 +1673,11 @@ private:
             }
         }
         menu.addSeparator();
-        add("download", en ? "Save page" : "Simpan halaman", true,
+        add("save", en ? "Save page" : "Simpan halaman", true,
             [page] { page->triggerAction(QWebEnginePage::SavePage); });
         // Panel Unduhan hanya dari view agent utama, bukan popup.
         if (views_.values().contains(view))
-            add("folder", en ? "Downloads" : "Unduhan", true,
+            add("download", en ? "Downloads" : "Unduhan", true,
                 [this] { if (overlayKind_ != "downloads")
                              toggleOverlay("downloads"); });
         menu.exec(globalPos);
