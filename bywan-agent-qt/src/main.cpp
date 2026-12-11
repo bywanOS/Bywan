@@ -108,7 +108,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.33";
+static const char *VERSION = "1.0.34";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -545,6 +545,12 @@ private:
     QMap<QString, BlobTransfer> blobTransfers_;
     QSet<QString> autoPlayedMedia_;
     QSet<QString> canvasZoomAgents_;
+    // Kursor di atas canvas/iframe (Space, panel PDF): Ctrl+scroll
+    // diteruskan ke halaman. Di luar itu (preview gambar chat)
+    // app yang zoom, halaman tidak nge-zoom dari wheel.
+    // Dilaporkan hook JS BYWAN_ZOOM_TARGET, default teruskan
+    // sampai laporan pertama datang.
+    QSet<QString> zoomPassAgents_;
     QWidget *pdfToolbar_ = nullptr;
     QPushButton *zoomOutBtn_ = nullptr, *zoomInBtn_ = nullptr, *zoomFitBtn_ = nullptr;
     QPushButton *zoomPercentBtn_ = nullptr;
@@ -792,6 +798,13 @@ private:
                 // diputar pemutar native di dalam app (Media
                 // Foundation Windows yang decode H.264/AAC), bukan
                 // dilempar ke browser eksternal (Mr Wan 2026-12-09).
+                if (msg.startsWith("BYWAN_ZOOM_TARGET:")) {
+                    if (msg.endsWith(":canvas"))
+                        zoomPassAgents_.insert(id);
+                    else
+                        zoomPassAgents_.remove(id);
+                    return;
+                }
                 if (handleDiagConsole(id, msg)) return;
                 if (handleBlobConsole(id, msg)) return;
                 const QString mark = "BYWAN_PLAY_VIDEO:";
@@ -862,6 +875,7 @@ private:
         connect(view, &QWebEngineView::loadFinished, this, [this, id = a.id, view](bool ok) {
             qInfo() << "loadFinished" << id << ok;
             updatePdfDetection(id, view->url());
+            zoomPassAgents_.insert(id);
             probePdfContentType(id);
             if (id != "talk") injectVideoFallback(view);
             if (id == activeId_) probePageBgLum();
@@ -2074,8 +2088,10 @@ private:
         case QEvent::Wheel: {
             auto *we = static_cast<QWheelEvent *>(e);
             if (!(we->modifiers() & Qt::ControlModifier)) return false;
-            if (pdfAgents_.contains(id) || canvasZoomAgents_.contains(id))
-                return false; // viewer PDF / canvas Space
+            if (pdfAgents_.contains(id) ||
+                (canvasZoomAgents_.contains(id) &&
+                 zoomPassAgents_.contains(id)))
+                return false; // viewer PDF / canvas Space / panel PDF
             mark();
             double factor = view->zoomFactor();
             if (we->angleDelta().y() != 0)
@@ -2090,8 +2106,10 @@ private:
         case QEvent::NativeGesture: {
             auto *ng = static_cast<QNativeGestureEvent *>(e);
             if (ng->gestureType() != Qt::ZoomNativeGesture) return false;
-            if (pdfAgents_.contains(id) || canvasZoomAgents_.contains(id))
-                return false; // viewer PDF / canvas Space
+            if (pdfAgents_.contains(id) ||
+                (canvasZoomAgents_.contains(id) &&
+                 zoomPassAgents_.contains(id)))
+                return false; // viewer PDF / canvas Space / panel PDF
             mark();
             setZoomFor(id, view->zoomFactor() * (1.0 + ng->value()),
                        widget->mapTo(view, ng->position().toPoint()));
@@ -2102,7 +2120,8 @@ private:
             auto *pinch = static_cast<QPinchGesture *>(
                 ge->gesture(Qt::PinchGesture));
             if (!pinch || pdfAgents_.contains(id) ||
-                canvasZoomAgents_.contains(id)) return false;
+                (canvasZoomAgents_.contains(id) &&
+                 zoomPassAgents_.contains(id))) return false;
             mark();
             if (pinch->state() == Qt::GestureStarted) lastPinchScale_ = 1.0;
             double scale = pinch->scaleFactor();

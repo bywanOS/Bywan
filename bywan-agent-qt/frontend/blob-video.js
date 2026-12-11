@@ -551,11 +551,22 @@
   // referensi createObjectURL (selamat dari revoke), cache
   // fetch gambar, atau fetch ulang dengan kredensial. Mime
   // dikoreksi dari magic bytes. Sekali per src, anti loop.
+  // Regresi zoom (Mr Wan 2026-12-11 07:55 WIB): rescue hanya
+  // img beneran rusak, srcset dipertahankan, klik gambar
+  // tidak dicegat. imgBroken dideklarasikan di bawah,
+  // hoisted, jadi aman dipanggil rescueImg.
   async function rescueImg(img, reason) {
     var src = '';
     try { src = img.currentSrc || img.src || ''; } catch (e) {}
     if (!src || img.dataset.bywanRescue === src ||
         img.__bywanRescuedFrom === src) return false;
+    // JANGAN sentuh img sehat / yang lagi loading src baru:
+    // rescue img yang tampil normal merusak zoom/lightbox Muse
+    // (src+srcset diganti di bawah React). Hanya yang beneran
+    // rusak (complete, naturalWidth 0) yang disajikan ulang.
+    // Error event pun lewat gerbang ini: kalau halaman sudah
+    // ganti src sesudah error, src baru tidak ikut di-rescue.
+    if (!imgBroken(img)) return false;
     img.dataset.bywanRescue = src;
     img.__bywanRescuedFrom = src;
     diag('img-gagal', 'alasan=' + reason + ' ' + safeUrl(src));
@@ -596,7 +607,28 @@
       var fixed = (blob.type === mime)
         ? blob : new Blob([blob], { type: mime });
       var newUrl = URL.createObjectURL(fixed);
-      img.removeAttribute('srcset');
+      // srcset JANGAN dibuang: zoom/lightbox Muse membaca
+      // kandidat+descriptor-nya. Kandidat ditulis ulang ke blob
+      // rescue (descriptor 1x/2x/800w utuh), aslinya disimpan.
+      // Tanpa ini browser memilih kandidat srcset rusak lagi
+      // dan src rescue tidak pernah tampil.
+      try {
+        var origSrcset = img.getAttribute('srcset') || '';
+        if (origSrcset && origSrcset.indexOf('data:') < 0) {
+          img.dataset.bywanOrigSrcset = origSrcset;
+          img.setAttribute('srcset', origSrcset
+            .split(/,\s+(?=\S)/).map(function (cand) {
+              var parts = cand.trim().split(/\s+/);
+              var desc = parts.length > 1 &&
+                /^\d+(\.\d+)?[wxh]$/.test(parts[parts.length - 1])
+                ? ' ' + parts[parts.length - 1] : '';
+              return newUrl + desc;
+            }).join(', '));
+        } else if (origSrcset) {
+          img.dataset.bywanOrigSrcset = origSrcset;
+          img.removeAttribute('srcset'); // data: tidak bisa di-parse aman
+        }
+      } catch (e) { /* srcset gagal ditulis, src tetap jalan */ }
       img.dataset.bywanRescue = newUrl; // src baru jangan di-rescue ulang
       img.src = newUrl;
       diag('img-rescue-ok', 'mime=' + mime + ' ukuran=' + blob.size +
@@ -615,16 +647,43 @@
         img.naturalWidth === 0;
     } catch (e) { return false; }
   }
+  var brokenSince = new WeakMap(); // img -> pertama terlihat rusak
+  function nearViewport(img) {
+    try {
+      var r = img.getBoundingClientRect();
+      if (!r || (!r.width && !r.height)) return true;
+      var m = 400; // margin: yang hampir masuk layar ikut dicek
+      return r.bottom > -m && r.right > -m &&
+        r.top < (window.innerHeight || 0) + m &&
+        r.left < (window.innerWidth || 0) + m;
+    } catch (e) { return true; }
+  }
+  function scanOneImg(img) {
+    // img loading=lazy di luar viewport: complete=true,
+    // naturalWidth=0 padahal BELUM dimuat. Dulu itu di-rescue
+    // massal tiap 4 detik, src/srcset img sehat diganti blob
+    // dan zoom Muse mati. Sekarang: hanya dekat viewport dan
+    // rusak konsisten >1 detik (dua scan) baru di-rescue.
+    // Yang beneran error tetap instan lewat listener error.
+    if (!imgBroken(img) || !nearViewport(img)) {
+      brokenSince.delete(img);
+      return false;
+    }
+    var since = brokenSince.get(img);
+    if (!since) { brokenSince.set(img, Date.now()); return false; }
+    if (Date.now() - since < 1000) return false;
+    brokenSince.delete(img);
+    rescueImg(img, 'scan');
+    return true;
+  }
   function scanImgs(root) {
     try {
       var imgs = root.querySelectorAll
         ? root.querySelectorAll('img') : [];
       var n = 0;
-      for (var i = 0; i < imgs.length && n < 20; i++) {
-        if (imgBroken(imgs[i])) { rescueImg(imgs[i], 'scan'); n++; }
-      }
-      if (root.tagName === 'IMG' && imgBroken(root))
-        rescueImg(root, 'scan');
+      for (var i = 0; i < imgs.length && n < 20; i++)
+        if (scanOneImg(imgs[i])) n++;
+      if (root.tagName === 'IMG') scanOneImg(root);
     } catch (e) { /* scan gagal, listener error tetap jalan */ }
   }
   // img blob dengan mime salah label dikoreksi proaktif sebelum
@@ -636,8 +695,13 @@
       var info = blobMap.get(src);
       if (!info || !info.obj || isImageMime(info.type)) return;
       if (img.dataset.bywanRescue === src) return;
+      // Img sehat (sudah tampil) atau lagi loading: jangan
+      // disentuh, mime octet-stream sering tetap ter-decode
+      // Chromium. Kalau decoder menolak, error event yang
+      // me-rescue. Koreksi proaktif img sehat = zoom rusak.
+      if (!imgBroken(img)) return;
       sniffImageMime(info.obj).then(function (mime) {
-        if (!mime || img.src !== src) return;
+        if (!mime || img.src !== src || !imgBroken(img)) return;
         diag('img-mime-salah', 'mime-blob=' + (info.type || '-') +
           ' mime-asli=' + mime);
         rescueImg(img, 'mime-salah');
@@ -729,6 +793,17 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    // Klik gambar = zoom/lightbox Muse, jangan dicegat handler
+    // blob/video (anchor blob pembungkus img dulu kena
+    // preventDefault+stopPropagation, zoom tidak pernah buka).
+    // Pengecualian: tombol unduh berlabel jelas yang ikonnya img.
+    if (t.closest('img, picture')) {
+      var ib = t.closest('button, [role="button"]');
+      var ilabel = ib ? ((ib.getAttribute('aria-label') || '') +
+        ' ' + (ib.textContent || '')).toLowerCase() : '';
+      if (ilabel.indexOf('download') < 0 &&
+          ilabel.indexOf('unduh') < 0) return;
+    }
 
     var a = t.closest('a[download], a[href^="blob:"], a[href^="data:"]');
     if (a && /^(blob:|data:)/.test(a.href || '')) {
@@ -795,6 +870,39 @@
         : 'klik-kartu-video');
     }
   }, true);
+
+  // Zoom gambar/PDF chat mati (Mr Wan 2026-12-11 07:56 WIB):
+  // host muse.ai selalu meneruskan Ctrl+scroll/pinch ke
+  // halaman demi canvas Space, tapi preview gambar/PDF chat
+  // tidak nge-zoom dari wheel itu dan zoomFactor app tidak
+  // pernah jalan. Laporkan elemen di bawah kursor ke C++:
+  // canvas/iframe (Space, panel PDF) = teruskan ke halaman,
+  // selain itu app yang zoom. Hanya kirim saat berubah.
+  try {
+    var zoomTarget = '';
+    var reportZoomTarget = function (kind) {
+      if (kind === zoomTarget) return;
+      zoomTarget = kind;
+      try { console.log('BYWAN_ZOOM_TARGET:' + kind); } catch (e) {}
+    };
+    if (window.top !== window) {
+      // Di dalam iframe (Space/panel preview): zoom milik frame ini.
+      document.addEventListener('mousemove', function () {
+        reportZoomTarget('canvas');
+      }, { passive: true, capture: true });
+    } else {
+      var zoomMoveAt = 0;
+      document.addEventListener('mousemove', function (e) {
+        var now = Date.now();
+        if (now - zoomMoveAt < 80) return;
+        zoomMoveAt = now;
+        var t = e.target;
+        var overCanvas = !!(t && t.closest &&
+          t.closest('canvas, iframe'));
+        reportZoomTarget(overCanvas ? 'canvas' : 'page');
+      }, { passive: true, capture: true });
+    }
+  } catch (e) { diag('zoom-target-hook-gagal', String(e)); }
 
   diag('hook-terpasang', 'frame=' +
     (window.top === window ? 'atas' : 'sub') + ' ' +
