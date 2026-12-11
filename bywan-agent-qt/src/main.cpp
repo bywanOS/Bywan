@@ -108,7 +108,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.34";
+static const char *VERSION = "1.0.35";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -1730,14 +1730,19 @@ private:
                 if (it.value() == cur) return it.key();
         return {};
     }
-    void installZoomFilters(QWidget *root) {
+    void installZoomFilters(QWidget *root, bool grabRoot = true) {
         if (!root) return;
         QList<QWidget *> targets{root};
         targets += root->findChildren<QWidget *>();
-        for (QWidget *w : targets) {
+        for (QWidget *w : targets)
             w->installEventFilter(this);
-            w->grabGesture(Qt::PinchGesture);
-        }
+        // Pinch gesture HANYA di view, jangan di child native
+        // WebEngine: grabGesture di child bikin recognizer Qt
+        // ikut memegang urutan sentuh dan scroll sentuh/touchpad
+        // bisa terkunci (laporan Mr Wan 2026-12-11 19:37 WIB
+        // tidak bisa scrolling). Pinch touchpad Windows tetap
+        // tertangani lewat Ctrl+wheel sintetis + NativeGesture.
+        if (grabRoot) root->grabGesture(Qt::PinchGesture);
     }
     static bool isPdfUrl(const QUrl &url) {
         return url.path().toLower().endsWith(".pdf") ||
@@ -2045,13 +2050,33 @@ private:
         default:
             return false;
         }
+        // Wheel TANPA Ctrl = scroll biasa, WAJIB lolos utuh di
+        // semua permukaan (chat, Space, PDF, galeri, panel).
+        // Keluar paling awal, sebelum guard dedupe di bawah:
+        // guard itu mengembalikan true untuk event yang pointer+
+        // timestamp-nya sama dengan event zoom terakhir, dan
+        // wheel polos yang kebetulan memakai ulang alamat event
+        // yang sama ikut tertelan (scroll mati sesudah zoom,
+        // laporan Mr Wan 2026-12-11 19:37 WIB). Wheel polos juga
+        // membatalkan pan yang nyangkut (release hilang di luar
+        // jendela) supaya MouseMove tidak terus melawan scroll.
+        if (e->type() == QEvent::Wheel &&
+            !(static_cast<QWheelEvent *>(e)->modifiers() &
+              Qt::ControlModifier)) {
+            if (panning_) {
+                panning_ = false;
+                panTarget_ = nullptr;
+                QApplication::restoreOverrideCursor();
+            }
+            return false;
+        }
         // Child native WebEngine lahir belakangan: pasang filter +
         // pinch ke child baru (pola ChildAdded fix sudut panel).
         if (e->type() == QEvent::ChildAdded) {
             if (!agentIdForObject(o).isEmpty()) {
                 auto *child = static_cast<QChildEvent *>(e)->child();
                 if (auto *w = qobject_cast<QWidget *>(child))
-                    installZoomFilters(w);
+                    installZoomFilters(w, false); // filter saja, tanpa grab
             }
             return false;
         }
@@ -2167,8 +2192,19 @@ private:
         }
         case QEvent::MouseMove: {
             if (!panning_ || !panTarget_) return false;
-            mark();
             auto *me = static_cast<QMouseEvent *>(e);
+            // Release bisa hilang (lepas di luar jendela / Alt+Tab):
+            // tanpa tombol tertahan pan wajib batal, kalau tidak
+            // semua MouseMove tertelan dan wheel sintetis pan
+            // melawan scroll pengguna terus-menerus.
+            if (!(me->buttons() &
+                  (Qt::LeftButton | Qt::MiddleButton))) {
+                panning_ = false;
+                panTarget_ = nullptr;
+                QApplication::restoreOverrideCursor();
+                return false;
+            }
+            mark();
             QPoint now = me->globalPosition().toPoint();
             QPoint delta = now - panLast_;
             panLast_ = now;
