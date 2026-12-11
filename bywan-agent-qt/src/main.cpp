@@ -58,6 +58,7 @@
 #include <QPointer>
 #include <QPropertyAnimation>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QtMath>
 #include <QWheelEvent>
 #include <QMediaPlayer>
@@ -108,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.36";
+static const char *VERSION = "1.0.37";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -460,7 +461,7 @@ public:
                 else zoomStep(activeId_, key.endsWith('-') ? -1 : 1);
             });
         }
-        switchAccount(activeId_);
+        switchAccount(activeId_, false);
         restoreBounds();
     }
 
@@ -516,6 +517,7 @@ private:
 
     QJsonObject state_;           // isi state.json apa adanya (field asing dipertahankan)
     QString activeId_ = "muse";
+    bool activeChanged_ = false; // switch eksplisit sesi ini
     QString overlayKind_;         // "", "agents", "settings", "downloads"
     QStackedWidget *stack_ = nullptr;
     QSystemTrayIcon *tray_ = nullptr;
@@ -618,11 +620,33 @@ private:
         }
     }
     void saveState() {
-        state_["active_id"] = activeId_;
+        // Instance kedua/basi (autostart, sisa installer) tidak
+        // boleh menimpa agent terakhir pilihan instance yang
+        // dipakai: active_id disk dipertahankan kecuali sesi ini
+        // memang switch eksplisit (Mr Wan 2026-12-11 23:14 WIB:
+        // close dari akun beda, buka lagi balik Wanna).
+        if (activeChanged_) {
+            state_["active_id"] = activeId_;
+        } else {
+            QFile cur(statePath());
+            if (cur.open(QIODevice::ReadOnly)) {
+                QString disk = QJsonDocument::fromJson(cur.readAll())
+                    .object()["active_id"].toString();
+                if (!disk.isEmpty()) state_["active_id"] = disk;
+                else state_["active_id"] = activeId_;
+            } else {
+                state_["active_id"] = activeId_;
+            }
+        }
         QDir().mkpath(dataDir());
-        QFile f(statePath());
-        if (f.open(QIODevice::WriteOnly))
+        // Tulis atomik: dua instance menulis bersamaan tidak
+        // menghasilkan state.json korup/kosong (load kosong =
+        // roster+agent aktif balik default).
+        QSaveFile f(statePath());
+        if (f.open(QIODevice::WriteOnly)) {
             f.write(QJsonDocument(state_).toJson(QJsonDocument::Indented));
+            f.commit();
+        }
     }
     QList<Account> accounts() {
         bool legacy = state_["legacy_roster"].toBool();
@@ -1266,9 +1290,10 @@ private:
             if (id != activeId_ && id != "talk" &&
                 now - lastUsed_.value(id, now) > 90) closeView(id);
     }
-    void switchAccount(const QString &id) {
+    void switchAccount(const QString &id, bool userSwitch = true) {
         Account a = findAccount(id);
         if (a.id.isEmpty()) return;
+        if (userSwitch) activeChanged_ = true;
         lastUsed_[activeId_] = QDateTime::currentSecsSinceEpoch();
         activeId_ = id;
         lastUsed_[id] = QDateTime::currentSecsSinceEpoch();
