@@ -2,8 +2,8 @@
   "version": "4.8.8",
   "installer_url": "https://github.com/bywanOS/Bywan/releases/download/v4.8.8/BywanAgent-Setup-4.8.8.exe",
   "sha256": "47f769a5ece265c10a171084d7781efb7d3de8617791567b2713caa8ef50a470",
-  "notes": "Hide/show Bywan Talk di Setting, notifikasi Android beneran",
-  "apk_version": "2.13.33",
-  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.33/BywanAgent-2.13.33.apk",
-  "apk_sha256": "83d71b0ace9cf46a881ce159a967cdb56f85f95af294d079a46f0dcf509a25a7"
+  "notes": "Unduh PDF beneran tersimpan ke tablet",
+  "apk_version": "2.13.34",
+  "apk_url": "https://github.com/bywanOS/Bywan/releases/download/apk-v2.13.34/BywanAgent-2.13.34.apk",
+  "apk_sha256": "cceb8a8aa25fb95912c20c57b89c891d355bc5f6adf8f469b0a54164d69c6d56"
 }
