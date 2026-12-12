@@ -343,6 +343,7 @@ footer{border-top:1px solid var(--line)}
 .tcard{flex:0 0 84%;scroll-snap-align:start;border:1px solid var(--line);background:#070706;padding:18px;margin:0;display:flex;flex-direction:column}
 .tcard p{margin:0;font-size:14px;line-height:1.8;color:var(--off)}
 .tcard .testi-meta{margin-top:auto;padding-top:14px}
+.tcard.mentor{border-color:#FF1107}
 @media(min-width:620px){.mcard,.ccard,.pcard{flex-basis:47%}.tcard{flex-basis:47%}}
 @media (prefers-reduced-motion: reduce){.load-bar i{animation:none;left:30%}.vskel{animation:none}.spinner{animation-duration:2.4s}#loader img,#loader p,.load-bar{animation:none}}
 .rv{opacity:0;transform:translateY(14px);transition:opacity .62s ease-out,transform .62s cubic-bezier(.22,.61,.36,1)}
@@ -885,13 +886,16 @@ body.sb-failed .pcols figure:has(img.sbimg:not([src])),body.sb-failed .prod-thum
     </div>
   </section>
 
-  <section id="testimoni">
-    <div class="sec-label"><h2>Testimonials</h2><span class="sec-right"><span data-i18n="testi.label">What they say</span><span class="rail-nav"><button class="rail-btn" type="button" data-rail="rail-testi" data-dir="prev" data-i18n-aria="rail.prev" aria-label="Geser ke kiri">&larr;</button><button class="rail-btn" type="button" data-rail="rail-testi" data-dir="next" data-i18n-aria="rail.next" aria-label="Geser ke kanan">&rarr;</button></span></span></div>
-    <div class="rail" id="rail-testi" style="margin-top:24px">
-      <figure class="tcard"><p>“Hasil eksekusi visual dan motion-nya beneran gokil! Konsistensi branding dari stage visual sampai poster matchday bikin event kita keliatan makin mahal dan profesional. Bekerja sama dengan Bywan selalu memuaskan!”</p><figcaption class="testi-meta"><b>Rizky Pratama</b> — Founder @LevelUp Esports &nbsp;<span class="stars">★★★★★</span></figcaption></figure>
-      <figure class="tcard"><p>“Template Brand Identity-nya rapi banget layernya! Sangat hemat waktu garap project klien. Apalagi file Affinity &amp; Illustrator-nya lengkap banget. Worth it parah sih ini!”</p><figcaption class="testi-meta"><b>Aris S</b> — Graphic Designer &amp; Freelancer &nbsp;<span class="stars">★★★★★</span></figcaption></figure>
-      <figure class="tcard"><p>“Selalu ngikutin breakdown proses karyanya Bywan dari TikTok. Paham banget struktur visual dan motion design. Asset &amp; preset yang dibagiin di sini bener-bener ngebantu banget buat belajar.”</p><figcaption class="testi-meta"><b>Dimas K</b> — Content Creator &amp; Motion Enthusiast &nbsp;<span class="stars">★★★★★</span></figcaption></figure>
-      <figure class="tcard"><p>“Komunikasi enak, pengerjaan tepat waktu, dan ide konsep branding-nya out of the box. Brand identity usaha gw sekarang jadi jauh lebih berkarakter. Recommended bgt!”</p><figcaption class="testi-meta"><b>Kevin M</b> — Owner @KopiNuklir &nbsp;<span class="stars">★★★★★</span></figcaption></figure>
+  <section id="kata-mereka">
+    <div class="sec-label"><h2>Kata mereka</h2><span class="sec-right"><span>quote real, ada sumbernya</span><span class="rail-nav"><button class="rail-btn" type="button" data-rail="rail-kata" data-dir="prev" data-i18n-aria="rail.prev" aria-label="Geser ke kiri">&larr;</button><button class="rail-btn" type="button" data-rail="rail-kata" data-dir="next" data-i18n-aria="rail.next" aria-label="Geser ke kanan">&rarr;</button></span></span></div>
+    <p class="sec-sub">Belum ada testimoni klien berbayar, jadi ini jujur apa adanya: pujian real dari mentor dan sesama desainer, tanpa bintang dan tanpa jabatan karangan.</p>
+    <div class="rail" id="rail-kata" style="margin-top:24px">
+      <figure class="tcard mentor"><p>“Aku liat portonya keren gitu mas Bywan”</p><figcaption class="testi-meta"><b>Mas Rizal Ramadhany</b> — mentor Kreyativ, WhatsApp, 22 Sep 2026</figcaption></figure>
+      <figure class="tcard"><p>“Keren keren logonya”</p><figcaption class="testi-meta"><b>@aku.juna</b> — komentar di Threads, 6 Sep 2026</figcaption></figure>
+      <figure class="tcard"><p>“Looks so clean!! ✨✨✨”</p><figcaption class="testi-meta"><b>@dez_kadez</b> — komentar di Threads, 7 Sep 2026</figcaption></figure>
+      <figure class="tcard"><p>“ini keren kok mas”</p><figcaption class="testi-meta"><b>@affs.co</b> — komentar di Threads, 5 Des 2026</figcaption></figure>
+      <figure class="tcard"><p>“…hitam rigid gitu juga enak dilihat”</p><figcaption class="testi-meta"><b>@btrianurdin</b> — komentar di Threads, 5 Des 2026</figcaption></figure>
+      <figure class="tcard"><p>“keren bro👍”</p><figcaption class="testi-meta"><b>@ezarfausta.a</b> — komentar di Threads, 6 Sep 2026</figcaption></figure>
     </div>
   </section>
 
@@ -2081,7 +2085,7 @@ if('IntersectionObserver' in window){
 <script>
 // ===== Testimonials auto-loop: jalan sendiri, infinite, pause saat interaksi =====
 (function(){
-  var rail = document.getElementById('rail-testi');
+  var rail = document.getElementById('rail-kata');
   if(!rail) return;
   if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   var originals = Array.prototype.slice.call(rail.children);
@@ -2143,7 +2147,7 @@ if('IntersectionObserver' in window){
   rail.addEventListener('wheel', pause, {passive: true});
   rail.addEventListener('focusin', function(){ held = true; stop(); });
   rail.addEventListener('focusout', function(){ held = false; start(); });
-  document.querySelectorAll('[data-rail="rail-testi"]').forEach(function(b){
+  document.querySelectorAll('[data-rail="rail-kata"]').forEach(function(b){
     b.addEventListener('click', pause);
   });
   document.addEventListener('visibilitychange', function(){
