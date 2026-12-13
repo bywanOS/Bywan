@@ -225,6 +225,22 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
   text-decoration:none;font-weight:700;border-radius:var(--radius-btn);padding:9px 16px;min-height:40px}
 .attach-img{display:block;margin-top:7px}
 .attach-img img{max-width:min(320px,100%);max-height:320px;border-radius:var(--radius-s);display:block}
+/* Grid gambar ala WhatsApp (Mr Wan 2026-12-14): 1 gambar tampil
+   penuh seperti dulu, 2+ jadi grid rapat, 5+ cuma 4 tile + "+N". */
+.attach-grid{display:grid;gap:4px;margin-top:7px;max-width:min(320px,100%)}
+.attach-grid .attach-img{margin-top:0;position:relative}
+.attach-grid .attach-img img{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover}
+.attach-grid-1{grid-template-columns:1fr}
+.attach-grid-1 .attach-img img{width:auto;height:auto;max-width:100%;max-height:320px;object-fit:contain}
+.attach-grid-2{grid-template-columns:1fr 1fr}
+.attach-grid-2 .attach-img img{height:160px}
+.attach-grid-3{grid-template-columns:1fr 1fr}
+.attach-grid-3 .attach-img:first-child{grid-column:1/3}
+.attach-grid-3 .attach-img img{height:160px}
+.attach-grid-4,.attach-grid-more{grid-template-columns:1fr 1fr}
+.attach-grid-4 .attach-img img,.attach-grid-more .attach-img img{height:160px}
+.attach-grid .attach-img.more-hidden{display:none}
+.attach-more{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;font-weight:800;font-size:20px}
 .attach-file{display:flex;justify-content:space-between;gap:12px;margin-top:7px;
   border:1px solid var(--line);border-radius:var(--radius-s);
   padding:10px 14px;color:inherit;text-decoration:none}

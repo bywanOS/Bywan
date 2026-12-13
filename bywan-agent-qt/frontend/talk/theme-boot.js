@@ -165,7 +165,7 @@
     "Nama agent belum diisi.":"Agent name is empty.",
     "Nama ruang belum diisi.":"Room name is empty.",
     "Judul kartu belum diisi.":"Card title is empty.",
-    "Maksimal 5 lampiran per pesan.":"Maximum 5 attachments per message.",
+    "Maksimal 10 lampiran per pesan.":"Maximum 10 attachments per message.",
     "Buat/pilih ruang dulu.":"Create or pick a room first.",
     "Agent target tidak ditemukan lagi.":"Target agent no longer exists.",
     "Nama ruang sudah itu.":"That is already the room name.",

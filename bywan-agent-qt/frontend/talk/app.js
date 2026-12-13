@@ -2806,16 +2806,32 @@ function fmtSize(n) {
   if (n < 1048576) return Math.round(n / 1024) + " KB";
   return (n / 1048576).toFixed(1) + " MB";
 }
+// Grid gambar ala WhatsApp (Mr Wan 2026-12-14): 1 gambar tampil
+// penuh seperti dulu, 2+ jadi grid rapat, 5+ cuma 4 tile + "+N".
 function renderAttachments(m, bubble) {
-  for (const a of m.attachments || []) {
+  const atts = m.attachments || [];
+  const imgTotal = atts.filter((a) => a && a.url && (a.type || "").startsWith("image/")).length;
+  let grid = null, gridCount = 0;
+  const flushGrid = () => {
+    if (!grid) return;
+    grid.className = "attach-grid attach-grid-" + (gridCount > 4 ? "more" : gridCount);
+    bubble.append(grid); grid = null; gridCount = 0;
+  };
+  for (const a of atts) {
     if (!a || !a.url) continue;
     if ((a.type || "").startsWith("image/")) {
+      if (!grid) { grid = el("div", "attach-grid"); gridCount = 0; }
+      gridCount++;
       const link = el("a", "attach-img");
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
       const img = document.createElement("img");
       img.src = a.url; img.alt = a.name || "gambar"; img.loading = "lazy";
-      link.append(img); bubble.append(link);
+      link.append(img);
+      if (gridCount === 4 && imgTotal > 4) link.append(el("span", "attach-more", "+" + (imgTotal - 4)));
+      if (gridCount > 4) link.classList.add("more-hidden");
+      grid.append(link);
     } else {
+      flushGrid();
       const link = el("a", "attach-file");
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
       link.download = a.name || "";
@@ -2824,6 +2840,7 @@ function renderAttachments(m, bubble) {
       bubble.append(link);
     }
   }
+  flushGrid();
 }
 function threadCount(m) {
   return messages.filter((x) => x.thread_id === m.id ||
@@ -3211,7 +3228,7 @@ function addFiles(fileList, inThread = false) {
   const list = inThread ? threadPendingFiles : pendingFiles;
   for (const f of fileList || []) {
     if (f.size > 25 * 1048576) { roomMsg(`"${f.name}" lebih dari 25 MB, dilewati.`); continue; }
-    if (list.length >= 5) { roomMsg("Maksimal 5 lampiran per pesan."); break; }
+    if (list.length >= 10) { roomMsg("Maksimal 10 lampiran per pesan."); break; }
     list.push(f);
   }
   renderPending();
