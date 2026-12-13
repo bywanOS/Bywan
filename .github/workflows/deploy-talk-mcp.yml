@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "bywan-agent-tauri/talk-mcp/**"
+      - "talk-mcp/**"
       - ".github/workflows/deploy-talk-mcp.yml"
 
 jobs:
@@ -17,6 +17,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: bywan-agent-tauri/talk-mcp
+          workingDirectory: talk-mcp
           wranglerVersion: "4"
           command: deploy index.ts --name bywan-talk-mcp --compatibility-date 2025-06-01 --keep-vars
