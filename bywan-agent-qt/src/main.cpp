@@ -109,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.39";
+static const char *VERSION = "1.0.40";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -744,9 +744,14 @@ private:
             lastMediaUrl_[id] = u;
             // Langsung unduh + putar native, tidak menunggu klik
             // JS yang terbukti tidak sampai (2026-12-10). Dedupe
-            // per URL biar request range tidak dobel.
-            if (autoPlayedMedia_.contains(u.toString())) return;
-            autoPlayedMedia_.insert(u.toString());
+            // per FILE, bukan per URL penuh: link media Muse
+            // berubah tiap load (tanda tangan kedaluwarsa di
+            // query), jadi kunci URL penuh tidak pernah kena dan
+            // jendela video yang sama nongol terus (2026-12-13).
+            QUrl bare = u; bare.setQuery(QString());
+            const QString key = bare.toString();
+            if (autoPlayedMedia_.contains(key)) return;
+            autoPlayedMedia_.insert(key);
             QTimer::singleShot(0, this, [this, id, u] {
                 pendingVideoUrls_.insert(u.toString());
                 if (QWebEngineView *v = views_.value(id))
@@ -2412,14 +2417,24 @@ private:
             QStandardPaths::DownloadLocation);
     }
     void onDownload(const QString &accountId, QWebEngineDownloadRequest *dl) {
-        // Unduhan video buat pemutar native: simpan ke temp, selesai
-        // langsung putar di app, tidak masuk folder Downloads.
-        QString dlName = dl->downloadFileName().toLower();
+        // Unduhan video buat pemutar native: video yang mau diputar
+        // simpan ke temp, selesai langsung putar di app, tidak masuk
+        // folder Downloads.
+        // Putar otomatis HANYA kalau video diminta lewat tombol play
+        // atau interceptor media (sudah didedupe per file); unduhan
+        // mp4 biasa (klik unduh file) tidak membuka jendela video
+        // sendiri (2026-12-13: jendela "Video — Bywan Agent" nongol
+        // terus tiap halaman minta ulang file yang sama).
         bool fromPlayButton =
             pendingVideoUrls_.remove(dl->url().toString());
-        if (fromPlayButton || dlName.endsWith(".mp4") ||
-            dlName.endsWith(".mov") || dlName.endsWith(".m4v") ||
-            dlName.endsWith(".webm")) {
+        QUrl dlBare = dl->url(); dlBare.setQuery(QString());
+        const bool fromMedia =
+            autoPlayedMedia_.contains(dlBare.toString());
+        const bool playOnDone = fromPlayButton || fromMedia;
+        // Hanya video yang mau diputar yang masuk temp; mp4 biasa
+        // yang diunduh sebagai file jatuh ke jalur unduhan normal
+        // di bawah (folder Downloads), bukan hilang di temp.
+        if (playOnDone) {
             QString dir = QStandardPaths::writableLocation(
                 QStandardPaths::TempLocation) + "/bywan-video";
             QDir().mkpath(dir);
@@ -2430,12 +2445,12 @@ private:
                 QString("video-%1-%2").arg(++downloadSeq_).arg(fileName));
             QString path = dir + "/" + dl->downloadFileName();
             connect(dl, &QWebEngineDownloadRequest::stateChanged,
-                    this, [this, dl, path] {
+                    this, [this, dl, path, playOnDone] {
                 if (dl->state() ==
                     QWebEngineDownloadRequest::DownloadCompleted) {
                     QFileInfo fi(path);
                     QString suf = fi.suffix().toLower();
-                    if (fi.size() > 100000 &&
+                    if (playOnDone && fi.size() > 100000 &&
                         (suf == "mp4" || suf == "mov" ||
                          suf == "m4v" || suf == "webm"))
                         openNativePlayer(path);
