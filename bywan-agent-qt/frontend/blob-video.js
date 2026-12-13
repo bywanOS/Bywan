@@ -38,6 +38,7 @@
   var CHUNK = 98304; // 96 KB biner -> 128 KB base64 per pesan console
   var lastCapture = null; // {blob, name, at, source}
   var lastVideoUrl = ''; // src https elemen video terakhir
+  var lastBlobUrl = ''; // src blob elemen video terakhir (dicatat, tidak dikirim)
   var mediaSources = []; // MediaSource yang pernah dibuat halaman
   var imgCache = new Map(); // origin+path -> {blob, at} hasil fetch gambar
   var imgCacheBytes = 0;
@@ -496,11 +497,12 @@
         : /^https?:/.test(src) ? 'https' : 'lain';
       diag('elemen-video', 'src=' + kind + ' ' + safeUrl(src));
       if (kind === 'https') lastVideoUrl = src;
-      if (kind === 'blob') {
-        var info = blobMap.get(src);
-        if (info && !info.mediaSource && info.size > 100000)
-          send(src, 'video.mp4', 'video'); // file blob utuh, langsung
-      }
+      // Blob video DICATAT saja, jangan langsung dikirim: video
+      // avatar di profil ikut ke-load di sini, dan kirim otomatis
+      // tiap loadedmetadata inilah yang bikin jendela video nongol
+      // tiap buka profil (2026-12-13). Kirim hanya pas pengguna
+      // klik (actOnIntent pakai lastBlobUrl di bawah).
+      if (kind === 'blob') lastBlobUrl = src;
     } catch (e) { /* elemen aneh, lewati */ }
   }
   function scanVideos(root) {
@@ -778,6 +780,11 @@
     if (lastVideoUrl) {
       diag('niat-url-https', safeUrl(lastVideoUrl));
       console.log('BYWAN_PLAY_VIDEO:' + lastVideoUrl);
+      return true;
+    }
+    if (lastBlobUrl) {
+      diag('niat-url-blob', safeUrl(lastBlobUrl));
+      send(lastBlobUrl, 'video.mp4', 'video');
       return true;
     }
     status('Menunggu file video dari halaman…', true);

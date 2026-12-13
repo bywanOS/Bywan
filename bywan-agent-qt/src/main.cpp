@@ -109,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.40";
+static const char *VERSION = "1.0.41";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -545,7 +545,6 @@ private:
         int nextSeq = 0;
     };
     QMap<QString, BlobTransfer> blobTransfers_;
-    QSet<QString> autoPlayedMedia_;
     QSet<QString> canvasZoomAgents_;
     // Kursor di atas canvas/iframe (Space, panel PDF): Ctrl+scroll
     // diteruskan ke halaman. Di luar itu (preview gambar chat)
@@ -741,22 +740,14 @@ private:
         profile->installUrlSchemeHandler("bywan", new LocalSchemeHandler(profile));
         auto *mediaIx = new MediaInterceptor();
         mediaIx->onMedia = [this, id = a.id](const QUrl &u) {
+            // Catat saja URL media terakhir; JANGAN unduh + putar
+            // otomatis tiap halaman minta video. Video avatar di
+            // profil ikut ke-load di sini, dan putar otomatis
+            // itulah yang bikin jendela video nongol tiap buka
+            // profil (2026-12-13). Putar hanya pas pengguna klik:
+            // BYWAN_PLAY_VIDEO, atau fallback niat-tidak-ketemu
+            // di handleDiagConsole yang memakai URL tercatat ini.
             lastMediaUrl_[id] = u;
-            // Langsung unduh + putar native, tidak menunggu klik
-            // JS yang terbukti tidak sampai (2026-12-10). Dedupe
-            // per FILE, bukan per URL penuh: link media Muse
-            // berubah tiap load (tanda tangan kedaluwarsa di
-            // query), jadi kunci URL penuh tidak pernah kena dan
-            // jendela video yang sama nongol terus (2026-12-13).
-            QUrl bare = u; bare.setQuery(QString());
-            const QString key = bare.toString();
-            if (autoPlayedMedia_.contains(key)) return;
-            autoPlayedMedia_.insert(key);
-            QTimer::singleShot(0, this, [this, id, u] {
-                pendingVideoUrls_.insert(u.toString());
-                if (QWebEngineView *v = views_.value(id))
-                    v->page()->download(u);
-            });
         };
         profile->setUrlRequestInterceptor(mediaIx);
         if (a.id != "talk") installBlobCapture(profile);
@@ -1003,8 +994,27 @@ private:
                            const QString &msg) {
         const QString mark = "BYWAN_DIAG:";
         if (!msg.startsWith(mark)) return false;
-        writeVideoDiag(accountId, QUrl::fromPercentEncoding(
-                                      msg.mid(mark.size()).toUtf8()));
+        QString text = QUrl::fromPercentEncoding(
+                                      msg.mid(mark.size()).toUtf8());
+        writeVideoDiag(accountId, text);
+        // Klik play tapi JS tidak menemukan video apa pun (elemen
+        // di luar jangkauan observer; terbukti 2026-12-13 17:13:
+        // 'niat-tidak-ketemu klik-play'). Putar URL media terakhir
+        // yang dicegat interceptor untuk akun ini — jadi video
+        // pesan tetap bisa diputar walau JS-nya tidak melihatnya,
+        // tanpa mengembalikan putar otomatis tiap halaman load.
+        if (text.startsWith("niat-tidak-ketemu klik-play") ||
+            text.startsWith("niat-tidak-ketemu klik-video") ||
+            text.startsWith("niat-tidak-ketemu klik-kartu-video")) {
+            QUrl u = lastMediaUrl_.value(accountId);
+            if (u.scheme() == "https" || u.scheme() == "http") {
+                writeVideoDiag(accountId, "niat-fallback-play host=" +
+                               u.host() + " path=" + u.path());
+                pendingVideoUrls_.insert(u.toString());
+                if (QWebEngineView *v = views_.value(accountId))
+                    v->page()->download(u);
+            }
+        }
         return true;
     }
     void abortBlobTransfer(const QString &id, bool failed) {
@@ -2420,21 +2430,16 @@ private:
         // Unduhan video buat pemutar native: video yang mau diputar
         // simpan ke temp, selesai langsung putar di app, tidak masuk
         // folder Downloads.
-        // Putar otomatis HANYA kalau video diminta lewat tombol play
-        // atau interceptor media (sudah didedupe per file); unduhan
-        // mp4 biasa (klik unduh file) tidak membuka jendela video
-        // sendiri (2026-12-13: jendela "Video — Bywan Agent" nongol
-        // terus tiap halaman minta ulang file yang sama).
+        // Putar HANYA kalau video diminta lewat tombol play
+        // (BYWAN_PLAY_VIDEO / fallback niat-tidak-ketemu); unduhan
+        // mp4 biasa dan media yang ke-load sendiri (mis. video
+        // avatar profil) tidak membuka jendela video (2026-12-13).
         bool fromPlayButton =
             pendingVideoUrls_.remove(dl->url().toString());
-        QUrl dlBare = dl->url(); dlBare.setQuery(QString());
-        const bool fromMedia =
-            autoPlayedMedia_.contains(dlBare.toString());
-        const bool playOnDone = fromPlayButton || fromMedia;
         // Hanya video yang mau diputar yang masuk temp; mp4 biasa
         // yang diunduh sebagai file jatuh ke jalur unduhan normal
         // di bawah (folder Downloads), bukan hilang di temp.
-        if (playOnDone) {
+        if (fromPlayButton) {
             QString dir = QStandardPaths::writableLocation(
                 QStandardPaths::TempLocation) + "/bywan-video";
             QDir().mkpath(dir);
@@ -2445,12 +2450,12 @@ private:
                 QString("video-%1-%2").arg(++downloadSeq_).arg(fileName));
             QString path = dir + "/" + dl->downloadFileName();
             connect(dl, &QWebEngineDownloadRequest::stateChanged,
-                    this, [this, dl, path, playOnDone] {
+                    this, [this, dl, path, fromPlayButton] {
                 if (dl->state() ==
                     QWebEngineDownloadRequest::DownloadCompleted) {
                     QFileInfo fi(path);
                     QString suf = fi.suffix().toLower();
-                    if (playOnDone && fi.size() > 100000 &&
+                    if (fromPlayButton && fi.size() > 100000 &&
                         (suf == "mp4" || suf == "mov" ||
                          suf == "m4v" || suf == "webm"))
                         openNativePlayer(path);
