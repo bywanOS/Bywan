@@ -784,7 +784,7 @@ async function loadMembers() {
   await syncPendingAvatars();
   renderMembers();
   renderTyping();
-  if (messages.length) renderTimeline();
+  refreshReadReceipts();
   renderTargets();
   renderRoomMeta();
 }
@@ -2864,6 +2864,14 @@ function messageBubble(m, byId) {
 // Sudah dibaca siapa (ikon saja) + sedang mengetik (Mr Wan
 // 2026-12-09). Avatar pembaca nempel di pesan terakhir yang dia
 // baca, ala Messenger; nama cuma di tooltip/aria.
+// Nama sendiri bisa beda spasi/huruf ("MrWan" vs "Mr Wan") antar
+// baris anggota dan displayName tersimpan; bandingkan tanpa spasi
+// + huruf kecil supaya ketikan sendiri tidak tampil sebagai
+// titik-tiga orang lain, dan pesan sendiri tetap di sisi kanan.
+function isOwnName(n) {
+  const norm = (x) => String(x || "").toLowerCase().replace(/\s+/g, "");
+  return norm(n) !== "" && norm(n) === norm(cfg.displayName);
+}
 function readersByMessage(shown) {
   const map = new Map();
   if (!shown.length) return map;
@@ -2872,7 +2880,7 @@ function readersByMessage(shown) {
   for (const mem of members) {
     const last = Number(mem.last_read_message_id || 0);
     if (!mem.is_active || mem.invite_status === "kicked" || last <= 0) continue;
-    if (mem.name === cfg.displayName) continue;
+    if (mem.kind === "human" || isOwnName(mem.name)) continue;
     const at = Math.min(last, maxId);
     // Nempel di pesan orang lain terakhir yang dia baca. Kalau pesan
     // terakhir itu balasan dia sendiri, ikon tetap di pesan sebelumnya,
@@ -2891,7 +2899,7 @@ function renderTyping() {
   const now = Date.now();
   const typing = members.filter((m) =>
     m.is_active && m.invite_status !== "kicked" &&
-    m.name !== cfg.displayName && m.typing_at &&
+    m.kind !== "human" && !isOwnName(m.name) && m.typing_at &&
     now - new Date(m.typing_at).getTime() < 6000);
   bar.replaceChildren();
   bar.hidden = !typing.length;
@@ -2962,7 +2970,7 @@ function renderTimeline(scrollBottom = false) {
       wrap.append(pill);
       continue;
     }
-    const mine = m.sender_name === cfg.displayName;
+    const mine = isOwnName(m.sender_name);
     const compact = m.sender_name === lastSender;
     lastSender = m.sender_name;
     const row = el("article", "msg-row" + (mine ? " mine" : "") + (compact ? " compact" : ""));
@@ -3016,6 +3024,36 @@ function renderTimeline(scrollBottom = false) {
   if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
 }
 
+// Perbarui ikon "sudah dibaca" di tempat tanpa membangun ulang
+// seluruh timeline. Dipakai loadMembers (realtime anggota berubah
+// tiap heartbeat ketikan/baca) supaya list pesan tidak kedip dan
+// scroll tidak lompat tiap ada perubahan anggota.
+function refreshReadReceipts() {
+  const wrap = $("timeline");
+  if (!wrap || !messages.length) return;
+  const q = ($("searchInput").value || "").trim().toLowerCase();
+  const shown = messages.filter((m) =>
+    !q || (m.body || "").toLowerCase().includes(q) ||
+    (m.sender_name || "").toLowerCase().includes(q));
+  const readers = readersByMessage(shown);
+  for (const row of wrap.querySelectorAll("[data-msg-id]")) {
+    const readBy = readers.get(Number(row.dataset.msgId));
+    let box = row.querySelector(".read-receipts");
+    if (!readBy || !readBy.length) { if (box) box.remove(); continue; }
+    if (!box) {
+      box = el("div", "read-receipts");
+      row.querySelector(".msg-col").append(box);
+    }
+    box.setAttribute("aria-label",
+      "Sudah dibaca " + readBy.map((r) => r.name).join(", "));
+    box.replaceChildren();
+    for (const r of readBy) {
+      const av = avatarFor(r.name, "read-avatar", r.avatar_url, r.kind);
+      av.title = r.name;
+      box.append(av);
+    }
+  }
+}
 function emptyState(q) {
   const box = el("div", "empty");
   if (q) {
