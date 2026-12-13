@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.43",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.43/BywanAgent-Setup-1.0.43.exe",
-  "sha256": "4CD1AC65F3DD24C3C67DEE453B986F53C48078D35DBB11129260D1030225EF92",
-  "notes": "Dot belum dibaca di daftar agent tampil lingkaran sempurna (tidak lagi terpotong frame)"
+  "version": "1.0.44",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.44/BywanAgent-Setup-1.0.44.exe",
+  "sha256": "2F52C7403F1657B2DE92485B6F56DC2C552D64714565AC8C0B43C5D921001D95",
+  "notes": "Dot belum dibaca di daftar agent + avatar tampil lingkaran sempurna (tidak lagi terpotong frame)"
 }
