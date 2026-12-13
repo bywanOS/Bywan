@@ -153,6 +153,8 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
 
 /* layout ruang */
 .layout{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr) 288px;min-height:0}
+.layout.monitor-hidden{grid-template-columns:240px minmax(0,1fr)}
+.layout.monitor-hidden .monitor{display:none}
 .rail{padding:12px;display:flex;flex-direction:column;gap:8px;
   border-right:1px solid var(--line);background:var(--panel-2);overflow-y:auto}
 .rail-head{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
@@ -179,7 +181,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
 .chat-title small{color:var(--muted)}
 .chat-tools{display:flex;gap:8px;align-items:center}
 .chat-tools input{width:min(240px,44vw)}
-.members-toggle{display:none}
+.members-toggle{display:grid}
 .timeline{flex:1;overflow-y:auto;padding:12px 20px 16px;display:flex;flex-direction:column;gap:4px}
 .date-divider{align-self:center;color:var(--muted);font-size:12px;font-weight:700;
   letter-spacing:.08em;text-transform:uppercase;margin:16px 0 8px;
@@ -270,7 +272,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
 /* monitor + thread */
 .monitor{border-left:1px solid var(--line);background:var(--panel-2);padding:16px 14px;overflow-y:auto}
 .monitor-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;min-height:38px}
-.monitor-close{display:none;width:36px;height:36px}
+.monitor-close{display:grid;width:36px;height:36px}
 .members{display:grid;gap:8px}
 .division-label{font-size:12px;letter-spacing:.12em;text-transform:uppercase;
   color:var(--muted);font-weight:800;margin:14px 2px 2px}
@@ -278,7 +280,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
   border:1px solid var(--line);border-radius:var(--radius-s);padding:11px 12px;background:var(--grad-panel);box-shadow:var(--shadow-s)}
 .avatar{width:38px;height:38px;border-radius:var(--radius-chip);flex:0 0 auto;color:var(--on-accent);
   display:grid;place-items:center;font-weight:800;position:relative}
-.dot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;
+.dot{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;
   border:2px solid var(--panel);background:#6b7280}
 .dot.online,.dot.working{background:var(--ok)}
 .dot.waiting{background:var(--warn)}
