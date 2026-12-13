@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.20",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.20/BywanAgent-Setup-1.0.20.exe",
-  "sha256": "808a5b2f3fa8e527f78171c974dc7553759dbf8710ac6178a9e434b8370485a0",
-  "notes": "Bywan Agent Qt 1.0.20."
+  "version": "1.0.38",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.38/BywanAgent-Setup-1.0.38.exe",
+  "sha256": "AE1FC86A93A207135B1FA9FC7B6E7CBA2BEA2E4B8BEB80739ACFD8209CB314A7",
+  "notes": "Gerak Emil: panel, popover, press state"
 }
