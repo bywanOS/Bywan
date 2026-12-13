@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Oasis — Open Audio Streaming &amp; Internal Songs</title>
+<meta name="description" content="Oasis — pemutar musik YouTube Music + lagu lokal. Lirik, terjemahan, playlist, dan panel Now Playing, di Android dan Windows. Gratis, tanpa iklan.">
+<link rel="icon" type="image/png" href="img/logo-oasis.png">
+<style>
+  :root{
+    --bg:#01090C; --bg2:#04141B; --bg3:#09222C;
+    --turq:#3ED6C5; --sand:#F2C078;
+    --text:#EAF6F3; --muted:#8FB3AC; --card:#06222B; --line:#0E3440;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;line-height:1.6}
+  a{color:var(--turq);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+
+  /* ---------- top bar ---------- */
+  header{position:sticky;top:0;z-index:10;background:rgba(1,9,12,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  header .wrap{display:flex;align-items:center;gap:12px;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:var(--text)}
+  .brand img{width:36px;height:36px}
+  .brand small{color:var(--muted);font-weight:400;font-size:13px}
+  nav{margin-left:auto;display:flex;gap:22px;font-size:14px}
+  nav a{color:var(--muted)}
+  nav a:hover{color:var(--turq);text-decoration:none}
+
+  /* ---------- hero ---------- */
+  .hero{padding:84px 0 56px;text-align:center;background:radial-gradient(720px 360px at 50% -40px,rgba(62,214,197,.16),transparent 70%),linear-gradient(180deg,var(--bg2),var(--bg))}
+  .hero img.logo{width:148px;height:148px;filter:drop-shadow(0 0 32px rgba(62,214,197,.35))}
+  .hero h1{font-size:52px;line-height:1.1;margin:22px 0 10px;letter-spacing:-.5px}
+  .hero h1 span{color:var(--turq)}
+  .hero p.tag{font-size:19px;color:var(--muted);max-width:640px;margin:0 auto 8px}
+  .hero p.sub{font-size:14px;color:var(--muted);opacity:.8}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:32px}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:14px 26px;border-radius:999px;font-weight:700;font-size:16px;border:1px solid transparent;cursor:pointer}
+  .btn:hover{text-decoration:none;transform:translateY(-1px)}
+  .btn-turq{background:var(--turq);color:#01211D}
+  .btn-ghost{background:transparent;color:var(--turq);border-color:var(--turq)}
+  .btn small{display:block;font-weight:400;font-size:12px;opacity:.85;line-height:1.2}
+  .ver-line{margin-top:18px;font-size:13px;color:var(--muted)}
+  .ver-line b{color:var(--sand)}
+
+  /* ---------- sections ---------- */
+  section{padding:64px 0}
+  section h2{font-size:30px;margin-bottom:8px}
+  section h2 span{color:var(--turq)}
+  .sec-sub{color:var(--muted);max-width:640px;margin-bottom:28px}
+
+  .features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .feat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .feat .ic{font-size:26px;line-height:1}
+  .feat h3{font-size:17px;margin:12px 0 6px}
+  .feat p{font-size:14px;color:var(--muted)}
+
+  .shots{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .shot{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .shot img{display:block;width:100%;height:auto}
+  .shot .cap{padding:14px 18px;font-size:14px}
+  .shot .cap b{display:block;font-size:15px;margin-bottom:2px}
+  .shot .cap span{color:var(--muted);font-size:13px}
+  .badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;border-radius:999px;padding:3px 9px;margin-bottom:6px}
+  .badge.real{background:rgba(62,214,197,.15);color:var(--turq)}
+  .badge.mock{background:rgba(242,192,120,.15);color:var(--sand)}
+  .shot.wide{grid-column:1 / -1}
+
+  .versions{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .ver{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+  .ver h3{font-size:19px}
+  .ver h3 span{color:var(--turq)}
+  .ver .vnum{color:var(--sand);font-weight:700}
+  .ver ul{margin:14px 0 0 18px;font-size:14px;color:var(--muted)}
+  .ver li{margin-bottom:6px}
+  .ver .dl{margin-top:18px}
+
+  .note{font-size:13px;color:var(--muted);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:24px}
+  .note b{color:var(--sand)}
+
+  footer{border-top:1px solid var(--line);padding:32px 0 40px;color:var(--muted);font-size:14px}
+  footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  footer .links{display:flex;gap:20px}
+
+  @media (max-width:720px){
+    .hero h1{font-size:36px}
+    .hero{padding:56px 0 40px}
+    .shots,.versions{grid-template-columns:1fr}
+    nav{display:none}
+    section{padding:44px 0}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="img/logo-oasis.png" alt="Logo Oasis"> Oasis <small>Open Audio Streaming</small></a>
+    <nav>
+      <a href="#fitur">Fitur</a>
+      <a href="#tampilan">Tampilan</a>
+      <a href="#versi">Versi</a>
+      <a href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <img class="logo" src="img/logo-oasis.png" alt="Logo Oasis — gelombang resonansi turquoise, tujuh cincin, titik pasir">
+    <h1>Dengarkan. <span>Liriknya ikut.</span></h1>
+    <p class="tag">Oasis adalah pemutar musik YouTube Music + lagu lokal di perangkatmu — dengan lirik, terjemahan, playlist, dan panel Now Playing yang rapi.</p>
+    <p class="sub">Gratis, tanpa iklan. Android &amp; Windows.</p>
+    <div class="cta">
+      <a class="btn btn-turq" href="Oasis.apk" download>
+        <span>⬇<br><small>Android</small></span>
+        <span>Download APK<small>v0.1.44 · 449 KB</small></span>
+      </a>
+      <a class="btn btn-ghost" href="Oasis.exe" download>
+        <span>⬇<br><small>Windows</small></span>
+        <span>Download Desktop<small>v0.1.47 · 4,1 MB</small></span>
+      </a>
+    </div>
+    <p class="ver-line">Versi terbaru: <b>Android 0.1.44</b> · <b>Desktop 0.1.47</b> — update otomatis dari dalam aplikasi.</p>
+  </div>
+</div>
+
+<section id="fitur">
+  <div class="wrap">
+    <h2>Kenapa <span>Oasis</span>?</h2>
+    <p class="sec-sub">Dibangun native — aplikasi Android dan desktop Windows (Rust + Direct2D) tanpa engine browser yang berat.</p>
+    <div class="features">
+      <div class="feat"><div class="ic">🎵</div><h3>YouTube Music + lagu lokal</h3><p>Streaming dari YouTube Music dan lagu di perangkatmu, dalam satu antrean yang sama.</p></div>
+      <div class="feat"><div class="ic">📝</div><h3>Lirik &amp; terjemahan</h3><p>Lirik tengah layar, terjemahan Indonesia, romanisasi, dan cari lirik manual (LRCLIB).</p></div>
+      <div class="feat"><div class="ic">🗂️</div><h3>List / Card</h3><p>Home dan detail playlist bisa tampil sebagai baris bernomor atau grid kartu 1:1 — pilihanmu tersimpan.</p></div>
+      <div class="feat"><div class="ic">🪟</div><h3>Flyout tray (Windows)</h3><p>Klik ikon tray: mini player muncul di atas taskbar — cover, judul, timeline, dan kontrol.</p></div>
+      <div class="feat"><div class="ic">🔄</div><h3>In-app update</h3><p>Cek dan unduh versi baru langsung dari Settings, tanpa unduh manual dari web.</p></div>
+      <div class="feat"><div class="ic">📥</div><h3>Download offline</h3><p>Unduh lagu untuk didengar offline, dengan verifikasi file dan halaman Downloaded.</p></div>
+      <div class="feat"><div class="ic">📻</div><h3>Radio &amp; autoplay</h3><p>Radio dari lagu yang sedang diputar, dan autoplay lanjut saat antrean habis.</p></div>
+      <div class="feat"><div class="ic">🎛️</div><h3>SMTC &amp; kontrol media</h3><p>Tombol media keyboard dan panel sistem Windows langsung mengendalikan Oasis.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="tampilan">
+  <div class="wrap">
+    <h2>Lihat <span>tampilannya</span></h2>
+    <p class="sec-sub">Tampilan desktop dan Android Oasis — apa yang kamu lihat di sini adalah yang benar-benar ada di aplikasi.</p>
+    <div class="shots">
+      <figure class="shot wide">
+        <img src="img/desktop-home.png" alt="Oasis desktop — Home dengan sapaan, chips mood, dan kartu lagu">
+        <figcaption class="cap"><span class="badge real">Screenshot asli</span><b>Desktop — Home</b><span>Sapaan, chips mood, quick picks, dan panel Now Playing. Desktop v0.1.47, di laptop.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/desktop-browse.png" alt="Oasis desktop — Browse dengan strip kategori dan tombol slide">
+        <figcaption class="cap"><span class="badge real">Screenshot asli</span><b>Desktop — Browse</b><span>Strip kategori dengan tombol slide di tepi, redup sampai di-hover. Desktop v0.1.47.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/desktop-flyout.png" alt="Oasis desktop — flyout tray dengan cover, judul, dan timeline">
+        <figcaption class="cap"><span class="badge real">Screenshot asli</span><b>Desktop — Flyout tray</b><span>Mini player di atas taskbar: cover, judul, timeline solid, kontrol. Desktop v0.1.46.</span></figcaption>
+      </figure>
+      <figure class="shot wide">
+        <img src="img/apk-home-mock.png" alt="Oasis Android — pratinjau Home List dan Card">
+        <figcaption class="cap"><span class="badge mock">Mock pratinjau</span><b>Android — Home List / Card</b><span>Pratinjau tampilan (bukan screenshot perangkat): toggle List/Card di Home. APK v0.1.44.</span></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="versi">
+  <div class="wrap">
+    <h2>Versi <span>terbaru</span></h2>
+    <p class="sec-sub">Dua jalur rilis: APK untuk Android/tablet, dan aplikasi desktop untuk Windows.</p>
+    <div class="versions">
+      <div class="ver">
+        <h3>🤖 Android <span class="vnum">v0.1.44</span></h3>
+        <ul>
+          <li>Toggle List/Card di Home (sebelumnya cuma di halaman detail)</li>
+          <li>Nol ikon play di card — klik kartu langsung memutar</li>
+          <li>Timeline Garis solid, repeat-one “1” tanpa lingkaran</li>
+          <li>Nav aktif tanpa blok, Home rapat, logout pintu-panah</li>
+        </ul>
+        <div class="dl"><a class="btn btn-turq" href="Oasis.apk" download>Download APK · 449 KB</a></div>
+      </div>
+      <div class="ver">
+        <h3>🖥️ Desktop Windows <span class="vnum">v0.1.47</span></h3>
+        <ul>
+          <li>Struktur Home ala Resona: sidebar, chips mood, Featured, panel Now Playing</li>
+          <li>Search bar di konten — tidak tertutup pill/aplikasi lain</li>
+          <li>Back/forward, drag antrean 6-titik, Tidak tertarik, cari lirik manual</li>
+          <li>Artist page, Radio, download offline, in-app update</li>
+        </ul>
+        <div class="dl"><a class="btn btn-ghost" href="Oasis.exe" download>Download Desktop · 4,1 MB</a></div>
+      </div>
+    </div>
+    <div class="note">
+      <b>Jujur soal batas:</b> mode Video (MV) di desktop belum bisa memutar video — masih tampil cover dengan status jujur. RAM desktop saat memutar masih di atas target 80&nbsp;MB dan terus dioptimasi. Detail lengkap ada di <a href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">repo GitHub</a>.
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 <b style="color:var(--text)">Oasis</b> — dibuat oleh <a href="https://bywan.my.id" target="_blank" rel="noopener">Bywan</a>. Gratis, tanpa iklan.</div>
+    <div class="links">
+      <a href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">GitHub — bywanOS/Oasis</a>
+      <a href="https://bywan.my.id" target="_blank" rel="noopener">bywan.my.id</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
