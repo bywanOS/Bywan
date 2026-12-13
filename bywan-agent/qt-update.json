@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.40",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.40/BywanAgent-Setup-1.0.40.exe",
-  "sha256": "2B7D82415F053617B9C2FDF002CFC2882BFCB73BA3E336499BAC4690DB7CD542",
-  "notes": "Talk: typing echo + timeline flicker fix, Member Monitor hide/show toggle, video player only on play"
+  "version": "1.0.41",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.41/BywanAgent-Setup-1.0.41.exe",
+  "sha256": "9A2CE036204844B95BF14EB059896B7A66D1ABDF506FB75A0684FF8EC3E21375",
+  "notes": "Video avatar di profil tidak lagi auto-play; video hanya diputar saat klik play"
 }
