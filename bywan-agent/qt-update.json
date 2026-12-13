@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.41",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.41/BywanAgent-Setup-1.0.41.exe",
-  "sha256": "9A2CE036204844B95BF14EB059896B7A66D1ABDF506FB75A0684FF8EC3E21375",
-  "notes": "Video avatar di profil tidak lagi auto-play; video hanya diputar saat klik play"
+  "version": "1.0.42",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.42/BywanAgent-Setup-1.0.42.exe",
+  "sha256": "F535E09B62C507CB81FB38F67873F53B350DA00AFB311F5004875CE16D1C10E7",
+  "notes": "Notif dot di avatar tampil lingkaran sempurna (tidak lagi terpotong frame)"
 }
