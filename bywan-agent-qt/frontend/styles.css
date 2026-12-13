@@ -522,7 +522,7 @@ html[data-style="android"] .agent-row.active .agent-key {
    Tidak ada tombol power yang muncul-tiba-tiba. */
 .agent-tile.sleeping { opacity: .45; filter: grayscale(.7); }
 .agent-dot {
-  position: absolute; top: -4px; right: -4px;
+  position: absolute; top: 0; right: 0;
   width: 11px; height: 11px; border-radius: 50%;
   background: var(--accent); border: 2px solid var(--bg);
 }
