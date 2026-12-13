@@ -1,7 +1,7 @@
 name: Bywan Agent Qt Release
 
-# Sekali pakai untuk 1.0.38: ambil installer dari artifact CI run #51
-# (commit 2d1c887) dan jadikan asset release qt-v1.0.38, supaya file
+# Sekali pakai untuk 1.0.40: ambil installer dari artifact CI run #53
+# (commit 542ef26) dan jadikan asset release qt-v1.0.40, supaya file
 # exe yang dirilis persis file yang lolos cek ikon, bukan build ulang.
 on:
   workflow_dispatch:
@@ -12,27 +12,27 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifact CI run 51
+      - name: Download artifact CI run 53
         uses: actions/download-artifact@v4
         with:
           name: bywan-agent-qt-windows
-          run-id: 48866888518
+          run-id: 49089961287
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact
-      - name: Verifikasi installer + buat release qt-v1.0.38
+      - name: Verifikasi installer + buat release qt-v1.0.40
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.38.exe' | head -n 1)"
+          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.40.exe' | head -n 1)"
           test -n "$EXE"
           echo "installer: $EXE"
           ls -l "$EXE"
-          test "$(stat -c %s "$EXE")" = "87458040"
-          echo "ae1fc86a93a207135b1fa9fc7b6e7cba2bea2e4b8beb80739acfd8209cb314a7  $EXE" | sha256sum -c -
-          gh release create qt-v1.0.38 "$EXE" \
+          test "$(stat -c %s "$EXE")" = "87474430"
+          echo "2b7d82415f053617b9c2fdf002cfc2882bfcb73ba3e336499bac4690db7cd542  $EXE" | sha256sum -c -
+          gh release create qt-v1.0.40 "$EXE" \
             --repo bywanOS/Bywan \
             --target main \
-            --title "Bywan Agent Qt 1.0.38" \
-            --notes "Bywan Agent Qt 1.0.38 — installer Windows dari CI run #51 (48866888518). SHA-256: AE1FC86A93A207135B1FA9FC7B6E7CBA2BEA2E4B8BEB80739ACFD8209CB314A7, ukuran 87458040 byte."
-          gh release view qt-v1.0.38 --repo bywanOS/Bywan --json tagName,name,url,assets
+            --title "Bywan Agent Qt 1.0.40" \
+            --notes "Talk: typing echo + timeline flicker fix, Member Monitor hide/show toggle, video player only on play (dedupe per file)"
+          gh release view qt-v1.0.40 --repo bywanOS/Bywan --json tagName,name,url,assets
