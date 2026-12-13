@@ -374,7 +374,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
 .avatar img,.msg-avatar img,.room-avatar img,.manage-avatar img{
   width:100%;height:100%;object-fit:cover;display:block;
   border-radius:inherit}
-.avatar,.msg-avatar,.room-avatar,.manage-avatar{overflow:hidden}
+.msg-avatar,.room-avatar,.manage-avatar{overflow:hidden}
 .sheet-wide{width:min(560px,calc(100vw - 32px))}
 .sheet .row input{flex:1;min-width:0}
 .big-wide{width:100%;margin-top:14px}
@@ -640,7 +640,7 @@ html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
   text-align:center;gap:4px;padding:6px 0 2px}
 .contact-avatar{width:84px;height:84px;border-radius:var(--radius-chip);
   flex:0 0 auto;color:var(--on-accent);display:grid;place-items:center;
-  font-weight:800;font-size:32px;position:relative;overflow:hidden}
+  font-weight:800;font-size:32px;position:relative}
 .contact-avatar img{width:100%;height:100%;object-fit:cover;display:block;
   border-radius:inherit}
 .contact-avatar .dot{width:16px;height:16px}

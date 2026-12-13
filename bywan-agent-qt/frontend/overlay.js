@@ -559,7 +559,7 @@ function renderAgentList(state) {
     if (account.unread) {
       const dot = document.createElement('span');
       dot.className = 'agent-dot';
-      tile.append(dot);
+      btn.append(dot);
     }
 
     const text = document.createElement('span');

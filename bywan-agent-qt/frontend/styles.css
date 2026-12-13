@@ -459,6 +459,7 @@ html[data-style="android"] .agent-row.active::before {
   background: var(--accent); border-radius: 999px;
 }
 .agent-item {
+  position: relative;
   min-width: 0; min-height: 68px;
   display: flex; align-items: center; gap: 12px;
   padding: 12px;
@@ -522,7 +523,7 @@ html[data-style="android"] .agent-row.active .agent-key {
    Tidak ada tombol power yang muncul-tiba-tiba. */
 .agent-tile.sleeping { opacity: .45; filter: grayscale(.7); }
 .agent-dot {
-  position: absolute; top: 0; right: 0;
+  position: absolute; left: 48.5px; top: 4.5px;
   width: 11px; height: 11px; border-radius: 50%;
   background: var(--accent); border: 2px solid var(--bg);
 }
