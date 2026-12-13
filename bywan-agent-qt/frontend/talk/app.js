@@ -1311,14 +1311,44 @@ $("ownStatus").onchange = async (e) => {
   if (error) roomMsg(error.message);
 };
 
+// Toggle hide/show panel Member Monitor (Mr Wan 2026-12-13): di layar
+// lebar panel menempel sebagai kolom kanan - toggle menyembunyikan
+// kolomnya dan preferensi tersimpan di localStorage; di layar sempit
+// panel jadi overlay seperti sebelumnya (buka/tutup .open).
+const MONITOR_HIDDEN_KEY = "bywan-talk-monitor-hidden";
+const monitorIsNarrow = () => window.matchMedia("(max-width: 1180px)").matches;
+function setMonitorVisible(v) {
+  const layout = document.querySelector(".layout");
+  if (layout) layout.classList.toggle("monitor-hidden", !v);
+  $("monitorPanel").classList.remove("open");
+  $("membersToggleBtn").setAttribute("aria-expanded", String(v));
+  try { localStorage.setItem(MONITOR_HIDDEN_KEY, v ? "0" : "1"); } catch {}
+}
+function restoreMonitorVisible() {
+  let hidden = false;
+  try { hidden = localStorage.getItem(MONITOR_HIDDEN_KEY) === "1"; } catch {}
+  if (!monitorIsNarrow()) setMonitorVisible(!hidden);
+  else $("membersToggleBtn").setAttribute("aria-expanded", "false");
+}
 $("membersToggleBtn").onclick = () => {
-  const open = $("monitorPanel").classList.toggle("open");
-  $("membersToggleBtn").setAttribute("aria-expanded", String(open));
+  if (monitorIsNarrow()) {
+    document.querySelector(".layout")?.classList.remove("monitor-hidden");
+    const open = $("monitorPanel").classList.toggle("open");
+    $("membersToggleBtn").setAttribute("aria-expanded", String(open));
+    return;
+  }
+  const layout = document.querySelector(".layout");
+  setMonitorVisible(layout ? layout.classList.contains("monitor-hidden") : true);
 };
 $("monitorCloseBtn").onclick = () => {
-  $("monitorPanel").classList.remove("open");
-  $("membersToggleBtn").setAttribute("aria-expanded", "false");
+  if (monitorIsNarrow()) {
+    $("monitorPanel").classList.remove("open");
+    $("membersToggleBtn").setAttribute("aria-expanded", "false");
+    return;
+  }
+  setMonitorVisible(false);
 };
+restoreMonitorVisible();
 function closeMonitorPanel() {
   if (!$("monitorPanel").classList.contains("open")) return;
   $("monitorPanel").classList.remove("open");
