@@ -2837,6 +2837,26 @@ function snapshotImgHeights(wrap) {
     if (h > 0) imgSizeCache.set(img.getAttribute("src"), h);
   }
 }
+// Download lampiran file beneran (1.0.50): atribut `download` diabaikan
+// browser untuk URL beda domain (muse.ai/GDrive/Supabase), jadi klik
+// link file cuma buka preview — di Qt malah popup 520x720, tidak ada
+// download yang ke-trigger. Fetch sebagai blob lalu unduh lewat blob
+// URL (same-origin) supaya Chromium/Qt memicu download sungguhan ke
+// folder Unduhan. Gagal (mis. CORS) = fallback buka seperti biasa.
+async function downloadAttachment(url, name) {
+  try {
+    const res = await fetch(url, { mode: "cors" });
+    if (!res.ok) throw new Error("fetch " + res.status);
+    const blob = await res.blob();
+    const obj = URL.createObjectURL(blob);
+    const tmp = document.createElement("a");
+    tmp.href = obj; tmp.download = name || "file";
+    document.body.appendChild(tmp); tmp.click(); tmp.remove();
+    setTimeout(() => URL.revokeObjectURL(obj), 5000);
+  } catch (err) {
+    window.open(url, "_blank", "noopener");
+  }
+}
 function renderAttachments(m, bubble) {
   const atts = m.attachments || [];
   const imgTotal = atts.filter((a) => a && a.url && (a.type || "").startsWith("image/")).length;
@@ -2912,6 +2932,10 @@ function renderAttachments(m, bubble) {
       const link = el("a", "attach-file");
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
       link.download = a.name || "";
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        downloadAttachment(a.url, a.name || "file");
+      });
       link.append(el("b", null, a.name || "file"),
         el("small", null, fmtSize(a.size) || "unduh"));
       bubble.append(link);
@@ -3674,6 +3698,14 @@ async function sendCore(bodyText, opts = {}) {
     target: "semua",
     body: bodyText || "(lampiran)",
   };
+  // Idempotensi kirim (Talk PROGRAMMING 799): satu UUID per upaya
+  // kirim; percobaan ulang (mis. fallback di bawah) memakai id yang
+  // sama, jadi unique index messages.client_request_id di server
+  // menolak baris kedua. crypto.randomUUID tidak ada di semua scheme
+  // lokal, jadi ada fallback.
+  row.client_request_id = (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : ("req-" + Date.now() + "-" + Math.random().toString(36).slice(2));
   if (reply) row.reply_to = reply.id;
   if (opts.threadId) row.thread_id = opts.threadId;
   if (attachments.length) row.attachments = attachments;
@@ -3722,12 +3754,21 @@ async function sendCore(bodyText, opts = {}) {
   return true;
 }
 
+// Cegah kirim dobel (Talk PROGRAMMING 799, Mr Wan 2026-12-14):
+// tombol kirim memang di-disable saat kirim, tapi Enter di composer
+// memanggil send() langsung — tanpa pengaman ini, Enter 2x saat insert
+// lambat mengirim 2 baris isi sama (bukti: pesan 792/793 MrWan,
+// 834/836 + 837/838 Gema, selisih 2-3 detik).
+let sending = false;
 async function send() {
+  if (sending) return;
   const body = $("composerInput").value.trim();
   if (!body && !pendingFiles.length) return;
   const files = pendingFiles;
+  sending = true;
   $("sendBtn").disabled = true;
   const ok = await sendCore(body, { reply: replyTo, files });
+  sending = false;
   $("sendBtn").disabled = false;
   if (!ok) return;
   pendingFiles = []; renderPending();

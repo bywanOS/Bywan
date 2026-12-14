@@ -52,8 +52,21 @@
 }
 html[data-style="rounded"]{--radius:20px;--radius-s:14px;--radius-btn:12px;--radius-chip:999px;--radius-tile:14px}
 html[data-style="glass"]{--radius:24px;--radius-s:18px;--radius-btn:14px;--radius-chip:999px;--radius-tile:18px;
-  --panel:color-mix(in srgb,var(--surface) 76%,transparent);
-  --panel-2:color-mix(in srgb,var(--surface) 66%,transparent)}
+  --panel:color-mix(in srgb,var(--surface) 55%,transparent);
+  --panel-2:color-mix(in srgb,var(--surface) 45%,transparent);
+  --grad-panel:linear-gradient(165deg,
+    color-mix(in srgb,#ffffff 8%,transparent),
+    color-mix(in srgb,var(--surface) 55%,transparent) 35%,
+    color-mix(in srgb,var(--surface) 45%,transparent));
+  --grad-body:
+    radial-gradient(900px 520px at 92% -12%,
+      color-mix(in srgb,var(--accent) 26%,transparent),transparent 62%),
+    radial-gradient(760px 560px at -12% 108%,
+      color-mix(in srgb,var(--accent) 16%,transparent),transparent 60%),
+    linear-gradient(160deg,
+      color-mix(in srgb,var(--bg) 90%,var(--accent)) 0%,
+      var(--bg) 42%,
+      color-mix(in srgb,var(--bg) 96%,var(--surface)) 100%)}
 html[data-style="android"]{--radius:28px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px}
 html[data-style="nebula"]{--radius:26px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px;
   --panel:color-mix(in srgb,var(--surface) 94%,var(--accent));
@@ -115,9 +128,9 @@ button.small{padding:7px 13px;min-height:36px;font-size:14px}
   background:color-mix(in srgb,var(--bg) 94%,var(--surface));
   border-bottom:1px solid var(--line)}
 html[data-style="nebula"] .topbar{background:var(--panel)}
-html[data-style="glass"] .topbar{background:var(--panel);box-shadow:inset 0 1px 0 rgba(255,255,255,.20)}
-html[data-style="glass"] .bubble{box-shadow:var(--shadow-s),inset 0 1px 0 rgba(255,255,255,.14)}
-html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.14)}
+html[data-style="glass"] .topbar{background:var(--panel);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.25)}
+html[data-style="glass"] .bubble{box-shadow:var(--shadow-s),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 0 rgba(0,0,0,.20)}
+html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 0 rgba(0,0,0,.20)}
 .brand{display:flex;gap:12px;align-items:center;min-width:0}
 /* Ikon Talk = ikon app Bywan Agent (B resmi), bukan huruf B ketik. */
 .brand-mark{width:44px;height:44px;border-radius:var(--radius-tile);box-shadow:var(--shadow-s);
