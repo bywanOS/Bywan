@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.47",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.47/BywanAgent-Setup-1.0.47.exe",
-  "sha256": "9EF5408396AD4B0286657E94F922BB5A3FD38644ACFBD74BA63FF6497B5A7681",
-  "notes": "Talk: auto-scroll tahap 3 — cache tinggi gambar + guard read-receipt"
+  "version": "1.0.48",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.48/BywanAgent-Setup-1.0.48.exe",
+  "sha256": "97630B73DF8E5B234FFE1DB0ECB1249EF1C1DE5EAB0998A8872C565FC916E707",
+  "notes": "Tema Glass beneran kaca (tembus 76% + sorot tepi, tanpa blur)"
 }
