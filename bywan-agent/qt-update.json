@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.45",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.45/BywanAgent-Setup-1.0.45.exe",
-  "sha256": "1B763E37A395EC718054B45590B89373D08281638BF0D67D5C2B85602F940701",
-  "notes": "Grid gambar lampiran ala WhatsApp + limit lampiran 5 jadi 10"
+  "version": "1.0.46",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.46/BywanAgent-Setup-1.0.46.exe",
+  "sha256": "DA1CB1B3B5C118B2420A0439FB748EBBF2A26EC6F5BF42AB8614E7A8032AC391",
+  "notes": "Talk: auto-scroll tidak lagi narik timeline ke bawah + pill Pesan baru + posisi scroll dijangkar (tahap 1+2)"
 }
