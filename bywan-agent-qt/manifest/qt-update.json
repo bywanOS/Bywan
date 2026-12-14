@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.48",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.48/BywanAgent-Setup-1.0.48.exe",
-  "sha256": "97630B73DF8E5B234FFE1DB0ECB1249EF1C1DE5EAB0998A8872C565FC916E707",
-  "notes": "Tema Glass beneran kaca (tembus 76% + sorot tepi, tanpa blur)"
+  "version": "1.0.50",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.50/BywanAgent-Setup-1.0.50.exe",
+  "sha256": "C57AA2B3362602A2E4156D0132ADDD9F63162406226184651478E79F6B8BC4F3",
+  "notes": "Talk: anti-dobel pesan + download file beneran + Glass v2 (panel tembus + glow latar) + auto-scroll tahap 4 + klik kanan salin pesan"
 }
