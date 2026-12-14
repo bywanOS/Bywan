@@ -109,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.51";
+static const char *VERSION = "1.0.52";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -478,12 +478,13 @@ protected:
     // jendela utama (minimize/tray), tampilkan lagi saat kembali.
     void hideEvent(QHideEvent *e) override {
         QMainWindow::hideEvent(e);
-        for (auto *v : {overlayView_, popoutView_})
+        for (auto *v : {buttonView_, overlayView_, popoutView_})
             if (v) v->hide();
     }
     void showEvent(QShowEvent *e) override {
         QMainWindow::showEvent(e);
         layoutShell();
+        if (buttonView_ && activeId_ != "talk") buttonView_->show();
         if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
     }
     void changeEvent(QEvent *e) override {
@@ -494,6 +495,7 @@ protected:
                     if (v) v->hide();
             } else {
                 layoutShell();
+                if (buttonView_ && activeId_ != "talk") buttonView_->show();
                 if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
             }
         }
@@ -526,7 +528,8 @@ private:
     QSet<QString> dismissedDownloads_; qint64 lastDownloadPopout_=0;
     int downloadSeq_ = 0; qint64 lastDownloadPush_ = 0;
     QString lastNotifyId_;
-    QWebEngineView *overlayView_ = nullptr, *popoutView_ = nullptr;
+    QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
+    double pageBgLum_ = -1; // 0..1000 latar halaman aktif, -1 belum tahu
     QWebEngineProfile *shellProfile_ = nullptr; // satu profil untuk semua shell lokal
     QJsonObject pendingPopout_;                  // payload popout sebelum halamannya siap
     QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr;
@@ -907,6 +910,7 @@ private:
                     "e.preventDefault();"
                     "console.log('__BYWAN_CMD__'+JSON.stringify({id:0,cmd:'toggle_overlay',args:{kind:'agents'}}));});}"));
             }
+            if (id == activeId_) probePageBgLum();
             pushState();
         });
         connect(page, &QWebEnginePage::renderProcessTerminated, this,
@@ -1337,6 +1341,7 @@ private:
             toolbarFade_->stop();
             toolbarOpacity_->setOpacity(1.0);
         }
+        probePageBgLum();
         layoutShell();
         saveState();
         pushState();
@@ -1441,10 +1446,10 @@ private:
         if (popoutTimer_) popoutTimer_->stop();
     }
     void makeShellViews() {
-        // Tombol B melayang dihapus (1.0.51 opsi 2): satu B kotak di
-        // header Talk jadi tombol overlay; button.html/button.js tidak
-        // lagi dimuat. Posisi panel tetap memakai button_pos tersimpan
-        // sebagai jangkar (lihat layoutShell).
+        // Tombol B melayang balik (1.0.52): navigasi global ke overlay.
+        // Di page Talk dia disembunyikan — di sana B kotak header yang
+        // jadi tombol overlay (1.0.51 opsi 2). Satu B per layar.
+        buttonView_ = makeShellView("button");
         popoutTimer_ = new QTimer(this);
         popoutTimer_->setSingleShot(true);
         connect(popoutTimer_, &QTimer::timeout, this, [this] { hidePopout(); });
@@ -1453,9 +1458,10 @@ private:
         // nutup panel selagi ngetik kalau kursor parkir di luar.
         qApp->installEventFilter(this);
         auto *lumTimer = new QTimer(this);
-        connect(lumTimer, &QTimer::timeout, this, [this] { probePdfContentType(activeId_); });
+        connect(lumTimer, &QTimer::timeout, this, [this] { probePageBgLum(); probePdfContentType(activeId_); });
         lumTimer->start(2000);
         layoutShell();
+        if (isVisible() && activeId_ != "talk") buttonView_->show();
     }
     QPoint buttonPos() {
         QJsonArray pos = state_["button_pos"].toArray();
@@ -1502,7 +1508,8 @@ private:
     }
     bool cursorInShell() {
         QPoint c=QCursor::pos(); // shell top-level: geometri global
-        return (overlayView_ && overlayView_->isVisible() && overlayView_->geometry().contains(c))
+        return (buttonView_ && buttonView_->isVisible() && buttonView_->geometry().contains(c))
+            || (overlayView_ && overlayView_->isVisible() && overlayView_->geometry().contains(c))
             || (popoutView_ && popoutView_->isVisible() && popoutView_->geometry().contains(c));
     }
     bool eventFilter(QObject *o, QEvent *e) override {
@@ -1535,7 +1542,7 @@ private:
                 if (QApplication::activeModalWidget() ||
                     QApplication::activePopupWidget()) return;
                 QWidget *aw = QApplication::activeWindow();
-                if (aw == this ||
+                if (aw == this || aw == buttonView_ ||
                     aw == overlayView_ || aw == popoutView_) return;
                 closeOverlay(); hidePopout();
             });
@@ -1543,13 +1550,20 @@ private:
         return QMainWindow::eventFilter(o,e);
     }
     void layoutShell() {
-        // Jangkar posisi panel: dulu posisi tombol B melayang (dihapus
-        // 1.0.51 opsi 2); masih pakai button_pos tersimpan supaya panel
-        // muncul di tempat yang sama seperti sebelumnya.
+        // Jangkar posisi panel = posisi tombol B melayang (button_pos
+        // tersimpan). Tombol cuma tampil di luar Talk: di Talk, B kotak
+        // header yang jadi tombol overlay (1.0.51 opsi 2) — satu B
+        // per layar (1.0.52).
         QPoint bp = buttonPos();
         bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
         bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
         QPoint org = mapToGlobal(QPoint(0, 0));
+        if (buttonView_) {
+            buttonView_->setGeometry(org.x() + bp.x(), org.y() + bp.y(), 56, 56);
+            if (isVisible() && !isMinimized() && activeId_ != "talk") buttonView_->show();
+            else buttonView_->hide();
+            buttonView_->raise();
+        }
         layoutPdfToolbar(); // di bawah overlay/popout yang di-raise sesudah ini
         if (overlayView_) {
             // Lebar panel overlay 320 (dulu 420, 2026-12-15): email terpanjang
@@ -2734,6 +2748,38 @@ private:
         progress();
     }
 
+    // Luminansi latar halaman aktif buat tint tombol B melayang:
+    // terang -> B hitam, gelap -> B putih. Dulu pageBgLum selalu
+    // null di Qt, B putih terus dan nyaris hilang di halaman/tema
+    // terang (Mr Wan 2026-12-08 23:17 WIB).
+    void probePageBgLum() {
+        QWebEngineView *v = views_.value(activeId_);
+        if (!v || !buttonView_) return;
+        // Titik di bawah tombol B: latar yang benar-benar di
+        // belakang glyph, bukan body (sering transparan, isi
+        // halaman menggambar latarnya di div dalam — probe lama
+        // balik -1, B putih terus di tema/halaman terang).
+        QPoint c = buttonView_->geometry().center() - v->mapToGlobal(QPoint(0, 0));
+        QString js = QString(
+            "(function(x,y){function lum(c){var m=/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([0-9.]+))?\\)/.exec(c||'');"
+            "if(!m||(m[4]!==undefined&&parseFloat(m[4])<0.05))return -1;"
+            "return Math.round((0.2126*m[1]+0.7152*m[2]+0.0722*m[3])/255*1000)}"
+            "var el=document.elementFromPoint(x,y);"
+            "while(el){var l=lum(getComputedStyle(el).backgroundColor);if(l>=0)return l;el=el.parentElement}"
+            "var l2=lum(getComputedStyle(document.documentElement).backgroundColor);if(l2>=0)return l2;"
+            "var meta=document.querySelector('meta[name=theme-color]');"
+            "if(meta){var h=/^#([0-9a-f]{6})$/i.exec(meta.content||'');"
+            "if(h){var n=parseInt(h[1],16);return Math.round((0.2126*(n>>16&255)+0.7152*(n>>8&255)+0.0722*(n&255))/255*1000)}}"
+            "return -1})(%1,%2)").arg(c.x()).arg(c.y());
+        v->page()->runJavaScript(js,
+            [this, v](const QVariant &r) {
+                if (views_.value(activeId_) != v) return;
+                double lum = r.toDouble();
+                if (lum >= 0 && qAbs(lum - pageBgLum_) > 1) {
+                    pageBgLum_ = lum; pushState();
+                }
+            });
+    }
     // ----- state publik ke shell (bentuk sama public_state Tauri) -----
     QJsonObject publicState() {
         auto roster = accounts();
@@ -2792,6 +2838,8 @@ private:
                                      {"configured", !key.isEmpty()}}},
                 {"unread", unread},
                 {"hasUnread", !unread.isEmpty()},
+                {"pageBgLum", pageBgLum_ < 0 ? QJsonValue::Null
+                                             : QJsonValue(pageBgLum_)},
                 {"presets", presets},
                 {"shortcutHint", QString("Ctrl+1 sampai %1 pindah tab, Ctrl+, Pengaturan, "
                                           "Ctrl+scroll/+/-/0 zoom. "
@@ -2812,7 +2860,7 @@ private:
     }
     void pushState() {
         QJsonObject s = publicState();
-        for (auto *v : {overlayView_, popoutView_}) emitTo(v, "state", s);
+        for (auto *v : {buttonView_, overlayView_, popoutView_}) emitTo(v, "state", s);
     }
     void resolve(QWebEngineView *view, int id, bool ok, const QJsonValue &payload) {
         QString json = QString::fromUtf8(
@@ -2857,6 +2905,15 @@ private:
         if (cmd == "switch_account") { switchAccount(args["id"].toString()); closeOverlay(); ok(); return; }
         if (cmd == "toggle_overlay") { toggleOverlay(args["kind"].toString("agents")); ok(); return; }
         if (cmd == "close_overlay") { closeOverlay(); ok(); return; }
+        if (cmd == "move_button") {
+            QPoint bp = buttonPos() + QPoint(args["dx"].toInt(), args["dy"].toInt());
+            bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
+            bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
+            state_["button_pos"] = QJsonArray{bp.x(), bp.y()};
+            layoutShell();
+            saveState();
+            ok(); return;
+        }
         if (cmd == "nav") {
             auto *v = views_.value(activeId_);
             if (v) {
