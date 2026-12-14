@@ -96,8 +96,8 @@ let presetsReady = false;
 const THEME_SHORT = ['Bywan', 'Putih', 'Kertas', 'Samudra', 'Hutan',
   'Unggu', 'Pink', 'Kuning', 'Abu', 'Sistem'];
 // Kunci gaya untuk data-preview kartu; nama resmi datang dari state.
-const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android', 'nebula'];
-const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Liquid Glass', 'Modern', 'Nebula'];
+const STYLE_KEYS = ['bywan', 'rounded', 'glass', 'android', 'nebula', 'muse'];
+const STYLE_FALLBACK = ['Bywan', 'Rounded', 'Glass', 'Modern', 'Nebula', 'Muse'];
 
 
 // Bahasa ID/EN: kamus teks UI shell. Pilihan tersimpan di proses
@@ -152,7 +152,7 @@ const I18N = {
   'Video MP4 di halaman agent tidak bisa diputar mesin browser dalam app. Kalau ada video, tombol Putar video muncul di pojok kanan bawah. Klik, tunggu unduhan, video muter di pemutar bawaan app: play/pause, slider, X buat tutup.':'MP4 video on agent pages cannot play in the in-app browser engine. When a video is present, a Play video button appears at the bottom right. Click it, wait for the download, and the video plays in the built-in player: play/pause, slider, X to close.',
   'Zoom halaman & Space':'Page & Space zoom',
   'Halaman biasa: Ctrl+scroll zoom ke arah kursor, Ctrl + / - / 0 juga bisa, zoom tersimpan per agent. Space desain: Ctrl+scroll diteruskan ke canvas, jadi yang zoom canvas-nya.':'Normal pages: Ctrl+scroll zooms toward the cursor, Ctrl + / - / 0 works too, and zoom is saved per agent. Design Spaces: Ctrl+scroll goes to the canvas, so the canvas zooms.',
-  'Pengaturan > Tampilan: pilih gaya (Bywan, Rounded, Liquid Glass, Modern, Nebula) lalu warna. Nama gaya di tengah kartu, centang = aktif. Nebula mengikuti warna yang dipilih. Talk mengikuti tema app. Seksi Bywan Talk di Pengaturan bisa dilipat pakai panah di kanan judulnya.':'Settings > Appearance: pick a style (Bywan, Rounded, Liquid Glass, Modern, Nebula), then a color. The style name sits centered on the card; the check marks the active one. Nebula follows your chosen color. Talk follows the app theme. The Bywan Talk section in Settings folds with the arrow at the right of its title.',
+  'Pengaturan > Tampilan: pilih gaya (Bywan, Rounded, Glass, Modern, Nebula, Muse) lalu warna. Nama gaya di tengah kartu, centang = aktif. Nebula dan Muse mengikuti warna yang dipilih. Talk mengikuti tema app. Seksi Bywan Talk di Pengaturan bisa dilipat pakai panah di kanan judulnya.':'Settings > Appearance: pick a style (Bywan, Rounded, Glass, Modern, Nebula, Muse), then a color. The style name sits centered on the card; the check marks the active one. Nebula and Muse follow your chosen color. Talk follows the app theme. The Bywan Talk section in Settings folds with the arrow at the right of its title.',
   'File tersimpan di folder Downloads, progres muncul sebagai pop-out. Ikon unduhan di daftar agent membuka riwayatnya: buka file atau foldernya dari sana. Video dari tombol Putar video tidak masuk Downloads, langsung diputar.':'Files save to the Downloads folder and progress shows as a pop-out. The download icon in the agent list opens the history: open the file or its folder from there. Videos from the Play video button skip Downloads and play right away.',
   'Penghemat memori':'Memory saver',
   'Tab agent yang nganggur lebih dari 90 detik ditutup, sesi tetap aman, dibuka lagi pas diklik. Talk dikecualikan supaya titik belum dibaca tetap jalan. Matikan di Pengaturan kalau RAM cukup dan mau semua tab selalu hidup.':'Agent tabs idle for over 90 seconds close; sessions stay safe and reopen on click. Talk is exempt so its unread dot keeps working. Turn it off in Settings if you have RAM to spare and want every tab always alive.',
@@ -526,6 +526,27 @@ function attachRowGestures(li, account) {
   });
 }
 
+// Cache node <img> avatar per agent: renderAgentList membangun ulang
+// seluruh daftar tiap state push (innerHTML=''), dan <img> baru dengan
+// src remote (mis. avatar ALLFAA) di-fetch ulang tiap kali — avatar
+// kedip abu-abu/biru/blank ~1x/detik (laporan Mr Wan 2026-12-15).
+// Node <img> yang sudah termuat dipakai ulang (append memindahkan node
+// yang sama, gambarnya tidak di-fetch ulang); kalau src berubah, node
+// baru dibuat sekali dan dicache. Entri agent yang sudah tidak ada
+// dibersihkan di akhir render.
+const avatarImgCache = new Map();
+function avatarImgFor(account) {
+  const cached = avatarImgCache.get(account.id);
+  if (cached && cached.src === account.avatar) return cached.img;
+  const img = document.createElement('img');
+  img.className = 'avatar-img';
+  img.alt = '';
+  img.draggable = false;
+  img.src = account.avatar;
+  avatarImgCache.set(account.id, { src: account.avatar, img });
+  return img;
+}
+
 function renderAgentList(state) {
   els.agentList.innerHTML = '';
   state.accounts.forEach((account, index) => {
@@ -547,13 +568,9 @@ function renderAgentList(state) {
       + (sleeping ? ' sleeping' : '');
     tile.setAttribute('aria-hidden', 'true');
     if (account.avatar) {
-      const img = document.createElement('img');
-      img.className = 'avatar-img';
-      img.alt = '';
-      img.draggable = false;
-      img.src = account.avatar;
-      tile.append(img);
+      tile.append(avatarImgFor(account));
     } else {
+      avatarImgCache.delete(account.id);
       tile.innerHTML = window.bywanIcon(window.bywanAgentIcon(account));
     }
     if (account.unread) {
@@ -599,6 +616,11 @@ function renderAgentList(state) {
     attachRowGestures(li, account);
     els.agentList.append(li);
   });
+  // Bersihkan cache avatar agent yang sudah tidak ada di daftar.
+  const liveIds = new Set(state.accounts.map(a => a.id));
+  for (const id of avatarImgCache.keys()) {
+    if (!liveIds.has(id)) avatarImgCache.delete(id);
+  }
 }
 
 function renderThemes(state) {

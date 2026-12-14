@@ -23,12 +23,12 @@ const AVATAR_COLORS = ["#7c3aed", "#db2777", "#0d9488", "#d97706", "#2563eb", "#
 const PREVIEW = new URLSearchParams(location.search).get("preview");
 
 // Tema HANYA dari Bywan Agent, Talk tidak punya setting tema
-// sendiri. App mengirim gaya x warna aktifnya (themeStyle 0-4,
+// sendiri. App mengirim gaya x warna aktifnya (themeStyle 0-5,
 // theme 0-9, indeks sama persis) lewat fragment/query tiap load
 // dan tiap ganti tema; tanpa fragment, default Bywan hitam/merah.
 const THEME_STYLES = [
-  ["bywan", "Bywan"], ["rounded", "Rounded"], ["glass", "Liquid Glass"],
-  ["android", "Modern"], ["nebula", "Nebula"],
+  ["bywan", "Bywan"], ["rounded", "Rounded"], ["glass", "Glass"],
+  ["android", "Modern"], ["nebula", "Nebula"], ["muse", "Muse"],
 ];
 const THEME_COLORS = [
   ["Hitam Merah Bywan", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
@@ -58,6 +58,19 @@ function applyTheme() {
   let c = THEME_COLORS[theme.color] || THEME_COLORS[0];
   if (theme.color === 9 && matchMedia("(prefers-color-scheme: light)").matches) {
     c = THEME_COLORS[1];
+  }
+  // Tema Muse (gaya ke-6, ACC 2026-12-15): paletnya dari UI Muse,
+  // bukan sumbu warna — terang #fcfcfc/aksen #0088ff, gelap #181819/
+  // aksen #4b93ff. Terang/gelap ikut warna yang dipilih (luminansi
+  // bg efektifnya, sesudah penanganan "Ikuti sistem" di atas),
+  // jadi Muse + Putih = terang, Muse + Hitam Merah = gelap.
+  // on-accent/accent-ink dihitung dari aksen Muse seperti biasa.
+  if (theme.style === 5) {
+    const mn = parseInt(c[1].slice(1), 16);
+    const mLum = 0.299 * (mn >> 16 & 255) + 0.587 * (mn >> 8 & 255) + 0.114 * (mn & 255);
+    c = mLum > 128
+      ? ["Muse", "#fcfcfc", "#0088ff", "#111112", "#5c5e62", "#ffffff", "#111111"]
+      : ["Muse", "#181819", "#4b93ff", "#fcfcfc", "#8e9196", "#17171a", "#ffffff"];
   }
   const root = document.documentElement.style;
   const [, bg, accent, text, muted, surface, onAccent] = c;
@@ -643,6 +656,21 @@ $("logoutBtn").onclick = async () => {
   location.reload();
 };
 
+// Logo B header = tombol fitur B overlay (Mr Wan 2026-12-15, opsi 2:
+// satu B saja — yang berkotak merah; B putih tanpa kotak dihapus).
+// Shell Bywan Agent membuka overlay-nya saat event ini; shell
+// mencegah fallback dengan preventDefault(). Di Talk mandiri
+// (hosting/APK tanpa shell), klik B menyembunyikan/menampilkan
+// kolom ruang sebagai fallback. Hapus B putih itu kerja shell
+// (button.html/buttonView_ di main.cpp) — bukan di sini, Talk web
+// tidak punya B putih.
+$("brandBtn")?.addEventListener("click", () => {
+  const ev = new CustomEvent("bywan:open-agent-overlay", { cancelable: true });
+  window.dispatchEvent(ev);
+  if (ev.defaultPrevented) return;
+  document.querySelector(".layout")?.classList.toggle("rail-hidden");
+});
+
 // ---------------------------------------------------------------- ruang
 function showView(name) {
   $("setupView").hidden = name !== "setup";
@@ -716,10 +744,49 @@ function renderRoomList() {
   wrap.replaceChildren(...rooms.map((r) => {
     const b = el("button", "room-item" + (room && r.id === room.id ? " active" : ""));
     b.type = "button";
-    b.append(roomIconFor(r.name), el("span", null, r.name));
+    // 1.0.51: ruang yang punya foto profil menampilkan fotonya,
+    // bukan ikon huruf.
+    if (r.avatar_url) {
+      const im = document.createElement("img");
+      im.className = "room-avatar"; im.src = r.avatar_url; im.alt = "";
+      b.append(im, el("span", null, r.name));
+    } else {
+      b.append(roomIconFor(r.name), el("span", null, r.name));
+    }
     b.onclick = () => openRoom(r.id);
     return b;
   }));
+}
+
+// Tampilan ruang (1.0.51): cover banner + foto profil ruang +
+// deskripsi di header. Kosong = hidden, jadi ruang lama tampil
+// seperti biasa. Kolom baru (description/avatar_url/cover_url)
+// dibaca dari rooms.* — enterRooms pakai select("*"), jadi begitu
+// migrasinya jalan, nilainya langsung ada; sebelum itu undefined
+// dan header tetap seperti lama (tidak crash).
+function renderRoomHeader(src) {
+  const r = src || room;
+  if (!r) return;
+  const cover = $("roomCover");
+  if (cover) {
+    if (r.cover_url) {
+      cover.style.backgroundImage = "url(" + JSON.stringify(r.cover_url) + ")";
+      cover.hidden = false;
+    } else {
+      cover.style.backgroundImage = "";
+      cover.hidden = true;
+    }
+  }
+  const av = $("roomAvatar");
+  if (av) {
+    if (r.avatar_url) { av.src = r.avatar_url; av.hidden = false; }
+    else { av.removeAttribute("src"); av.hidden = true; }
+  }
+  const desc = $("roomDesc");
+  if (desc) {
+    desc.textContent = r.description || "";
+    desc.hidden = !r.description;
+  }
 }
 
 $("newRoomBtn").onclick = () => { $("roomDialogMsg").textContent = ""; $("roomDialog").showModal(); $("newRoomName").focus(); };
@@ -739,6 +806,7 @@ async function openRoom(roomId) {
   cfg.lastRoomId = room.id; saveCfg();
   renderRoomList();
   $("roomTitle").textContent = room.name;
+  renderRoomHeader();
   replyTo = null; $("replyBar").hidden = true;
   pendingFiles = []; renderPending(); closeThread();
   // Agent itu global: pastikan ruang ini berisi agent yang sudah
@@ -1573,6 +1641,14 @@ function openSettings() {
   if (!room) return;
   $("editRoomName").value = room.name;
   settingsMsg("");
+  // 1.0.51: salinan kerja tampilan ruang (cover/foto/deskripsi).
+  roomLook = {
+    description: room.description || "",
+    avatar_url: room.avatar_url || null,
+    cover_url: room.cover_url || null,
+  };
+  $("editRoomDesc").value = roomLook.description;
+  renderRoomLookPreview();
   renderManageList();
   $("settingsDialog").showModal();
 }
@@ -1607,6 +1683,135 @@ $("saveRoomNameBtn").onclick = async () => {
     systemNotice("Nama ruang jadi “" + room.name + "”.");
   } catch (err) {
     settingsMsg(mgmtError(err));
+  } finally { btn.disabled = false; }
+};
+
+// Tampilan ruang (1.0.51): cover banner + foto profil + deskripsi.
+// Upload memakai bucket talk-room-images (patch-room-customization.sql,
+// path <room-id>/cover|avatar-<ts>.<ext>, maks 2 MB) — BUKAN
+// talk-avatars: policy bucket itu mengharuskan segmen pertama path
+// adalah room id, jadi prefix "rooms/" ditolak RLS. URL-nya
+// disimpan di roomLook (salinan kerja) dan baru dikirim ke server
+// saat "Simpan tampilan" — bukan saat upload, supaya batal di
+// dialog tidak meninggalkan data setengah jalan. Simpan memanggil
+// talk_update_room dengan p_description/p_avatar_url/p_cover_url.
+// Kalau kolom/RPC baru belum dipasang (workstream SQL lain),
+// RPC gagal dengan PGRST202/42883 — tampilkan pesan jelas, bukan
+// crash; simpan nama di atas tetap jalan terpisah.
+let roomLook = null;
+function renderRoomLookPreview() {
+  if (!roomLook) return;
+  const cover = $("roomCoverPreview");
+  if (cover) {
+    cover.classList.toggle("has-cover", !!roomLook.cover_url);
+    cover.style.backgroundImage = roomLook.cover_url
+      ? "url(" + JSON.stringify(roomLook.cover_url) + ")" : "";
+    cover.textContent = roomLook.cover_url ? ""
+      : "Belum ada cover. Upload gambar untuk banner ruang.";
+  }
+  const av = $("roomAvatarPreview");
+  if (av) {
+    av.replaceChildren(avatarFor(room.name || "?", "manage-avatar",
+      roomLook.avatar_url, null));
+  }
+  $("roomCoverRemoveBtn").hidden = !roomLook.cover_url;
+  $("roomAvatarRemoveBtn").hidden = !roomLook.avatar_url;
+  renderRoomHeader(roomLook);
+}
+async function uploadRoomImage(kind) {
+  const input = kind === "cover" ? $("roomCoverFile") : $("roomAvatarFile");
+  const f = input.files && input.files[0];
+  input.value = "";
+  if (!f || !roomLook) return;
+  if (!f.type.startsWith("image/")) {
+    settingsMsg("File " + (kind === "cover" ? "cover" : "foto") + " harus gambar."); return;
+  }
+  if (f.size > 2 * 1048576) {
+    settingsMsg("Gambar maksimal 2 MB."); return;
+  }
+  settingsMsg("Mengunggah gambar…");
+  try {
+    let url;
+    if (PREVIEW) {
+      url = URL.createObjectURL(f);
+    } else {
+      const ext = (f.name.split(".").pop() || "png").toLowerCase()
+        .replace(/[^a-z0-9]/g, "") || "png";
+      const path = `${room.id}/${kind}-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("talk-room-images")
+        .upload(path, f, { contentType: f.type, upsert: true });
+      if (error) throw new Error("Gagal unggah gambar: " + error.message +
+        " (bucket talk-room-images sudah dibuat? jalankan patch-room-customization.sql)");
+      url = supabase.storage.from("talk-room-images").getPublicUrl(path).data.publicUrl;
+    }
+    if (kind === "cover") roomLook.cover_url = url;
+    else roomLook.avatar_url = url;
+    settingsMsg("");
+    renderRoomLookPreview();
+  } catch (err) {
+    settingsMsg(mgmtError(err));
+  }
+}
+$("roomCoverUploadBtn").onclick = () => $("roomCoverFile").click();
+$("roomAvatarUploadBtn").onclick = () => $("roomAvatarFile").click();
+$("roomCoverFile").onchange = () => uploadRoomImage("cover");
+$("roomAvatarFile").onchange = () => uploadRoomImage("avatar");
+$("roomCoverRemoveBtn").onclick = () => {
+  if (!roomLook) return;
+  roomLook.cover_url = null; renderRoomLookPreview();
+};
+$("roomAvatarRemoveBtn").onclick = () => {
+  if (!roomLook) return;
+  roomLook.avatar_url = null; renderRoomLookPreview();
+};
+$("editRoomDesc").addEventListener("input", () => {
+  if (!roomLook) return;
+  roomLook.description = $("editRoomDesc").value.slice(0, 160);
+  renderRoomHeader(roomLook);
+});
+$("saveRoomLookBtn").onclick = async () => {
+  if (!roomLook) return;
+  const btn = $("saveRoomLookBtn");
+  btn.disabled = true;
+  try {
+    const desc = ($("editRoomDesc").value || "").slice(0, 160);
+    roomLook.description = desc;
+    if (!PREVIEW) {
+      const { data, error } = await supabase.rpc("talk_update_room", {
+        p_room_id: room.id, p_name: room.name,
+        p_description: desc,
+        p_avatar_url: roomLook.avatar_url,
+        p_cover_url: roomLook.cover_url,
+      });
+      if (error) throw error;
+      const row = data && data[0];
+      if (row) {
+        room.description = row.description ?? desc;
+        room.avatar_url = row.avatar_url ?? roomLook.avatar_url;
+        room.cover_url = row.cover_url ?? roomLook.cover_url;
+      } else {
+        Object.assign(room, roomLook);
+      }
+    } else {
+      Object.assign(room, roomLook);
+    }
+    const r = rooms.find((x) => x.id === room.id);
+    if (r) Object.assign(r, {
+      description: room.description, avatar_url: room.avatar_url,
+      cover_url: room.cover_url,
+    });
+    renderRoomHeader();
+    renderRoomList();
+    settingsMsg("Tampilan ruang tersimpan.", true);
+  } catch (err) {
+    const msg = (err && err.message) || "";
+    if (/PGRST202|42883|Could not find the function|column .* does not exist/i.test(msg)) {
+      settingsMsg("Tampilan ruang belum aktif di server — kolom/RPC baru belum dipasang. Coba lagi nanti.");
+    } else {
+      settingsMsg(mgmtError(err));
+    }
+    // Kembalikan header ke nilai server (preview batal).
+    renderRoomHeader();
   } finally { btn.disabled = false; }
 };
 
@@ -2837,13 +3042,45 @@ function snapshotImgHeights(wrap) {
     if (h > 0) imgSizeCache.set(img.getAttribute("src"), h);
   }
 }
+// 1.0.51: helper lampiran.
+function driveThumbUrl(url) {
+  // Preview gambar Drive: link uc (export=download) disajikan
+  // sebagai attachment (Content-Disposition: attachment), jadi
+  // <img> tidak bisa menampilkannya (broken image, pesan 1125).
+  // Thumbnail URL disajikan inline — pakai itu buat preview; link
+  // buka/download tetap URL aslinya.
+  if (!url) return url;
+  let m = String(url).match(/drive\.google\.com\/uc\?(?:[^#]*&)?id=([^&#]+)/);
+  if (m) return "https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w1000";
+  m = String(url).match(/drive\.google\.com\/file\/d\/([^/]+)/);
+  if (m) return "https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w1000";
+  return url;
+}
+function isFetchableUrl(url) {
+  // Yang boleh dibuka/difetch Talk: http(s), data:, blob:.
+  // Skema lain (sandbox://, file://, dsb.) tidak bisa dibuka
+  // browser — kliknya dicegat, bukan dibiarkan error.
+  return /^(https?:|data:|blob:)/i.test(url || "");
+}
+function attachmentScheme(url) {
+  const m = String(url || "").match(/^([a-z][a-z0-9+.-]*):/i);
+  return m ? m[1] : "";
+}
+function attachmentBlockedMsg(url) {
+  const scheme = attachmentScheme(url);
+  return "File ini tidak bisa dibuka dari sini (tautan " + (scheme ? scheme + "://" : "tanpa skema")
+    + "). Buka dari chat Muse, atau minta pengirim upload ke GDrive.";
+}
 // Download lampiran file beneran (1.0.50): atribut `download` diabaikan
 // browser untuk URL beda domain (muse.ai/GDrive/Supabase), jadi klik
 // link file cuma buka preview — di Qt malah popup 520x720, tidak ada
 // download yang ke-trigger. Fetch sebagai blob lalu unduh lewat blob
 // URL (same-origin) supaya Chromium/Qt memicu download sungguhan ke
 // folder Unduhan. Gagal (mis. CORS) = fallback buka seperti biasa.
+// 1.0.51: URL non-http(s) (mis. sandbox://) dicegat di sini juga —
+// jangan fetch, jangan window.open ke halaman error.
 async function downloadAttachment(url, name) {
+  if (!isFetchableUrl(url)) { roomMsg(attachmentBlockedMsg(url)); return; }
   try {
     const res = await fetch(url, { mode: "cors" });
     if (!res.ok) throw new Error("fetch " + res.status);
@@ -2884,12 +3121,23 @@ function renderAttachments(m, bubble) {
       gridCount++;
       const link = el("a", "attach-img");
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      // 1.0.51: link non-http(s) dicegat — jangan navigasi ke
+      // halaman error (mis. sandbox:// di Qt: ERR_UNKNOWN_URL_SCHEME).
+      link.addEventListener("click", (e) => {
+        if (!isFetchableUrl(a.url)) {
+          e.preventDefault();
+          roomMsg(attachmentBlockedMsg(a.url));
+        }
+      });
+      // Preview gambar Drive pakai thumbnail URL (lihat driveThumbUrl);
+      // cache ukuran key-nya URL tampilan, konsisten di preset + load.
+      const displayUrl = driveThumbUrl(a.url);
       const img = document.createElement("img");
       img.alt = a.name || "gambar"; img.loading = "lazy";
       // Tinggi terakhir dari cache (Talk 1.0.47): gambar tunggal
       // tanpa preset menciut ke 0 tiap rebuild, viewport lompat.
       if (imgTotal === 1) {
-        const cachedH = imgSizeCache.get(a.url);
+        const cachedH = imgSizeCache.get(displayUrl);
         if (cachedH) img.style.height = cachedH + "px";
         else img.style.minHeight = "160px";
       }
@@ -2910,11 +3158,11 @@ function renderAttachments(m, bubble) {
         // menciut. (Dulu: dh <= 0 dibuang, jadi menciut tidak pernah
         // dikompensasi; dan gambar yang belum pernah load menciut ke 0
         // tiap rebuild — itulah lompat acak ke atas/bawah.)
-        const prevH = imgSizeCache.get(a.url) || 160;
+        const prevH = imgSizeCache.get(displayUrl) || 160;
         img.style.height = "";
         img.style.minHeight = "";
         const nowH = img.offsetHeight;
-        if (img.closest(".attach-grid-1")) imgSizeCache.set(a.url, nowH);
+        if (img.closest(".attach-grid-1")) imgSizeCache.set(displayUrl, nowH);
         const dh = nowH - prevH;
         if (dh === 0) return;
         if (isNearBottom(wrap)) { wrap.scrollTop = wrap.scrollHeight; return; }
@@ -2922,7 +3170,7 @@ function renderAttachments(m, bubble) {
         const imgTop = img.getBoundingClientRect().top - wRect.top + wrap.scrollTop;
         if (imgTop <= wrap.scrollTop) wrap.scrollTop += dh;
       });
-      img.src = a.url;
+      img.src = displayUrl;
       link.append(img);
       if (gridCount === 4 && imgTotal > 4) link.append(el("span", "attach-more", "+" + (imgTotal - 4)));
       if (gridCount > 4) link.classList.add("more-hidden");
@@ -2934,6 +3182,9 @@ function renderAttachments(m, bubble) {
       link.download = a.name || "";
       link.addEventListener("click", (e) => {
         e.preventDefault();
+        // 1.0.51: non-http(s) dicegat sebelum downloadAttachment —
+        // fetch/window.open ke sandbox:// cuma bikin halaman error.
+        if (!isFetchableUrl(a.url)) { roomMsg(attachmentBlockedMsg(a.url)); return; }
         downloadAttachment(a.url, a.name || "file");
       });
       link.append(el("b", null, a.name || "file"),
@@ -3125,6 +3376,22 @@ if ($("timeline")) $("timeline").addEventListener("scroll", () => {
 // Klik kanan menyalin isi pesan (Mr Wan 2026-12-14): menu native
 // hanya menampilkan Salin kalau ada teks terseleksi. Tanpa seleksi,
 // pilih dulu isi bubble di bawah kursor supaya Salin muncul.
+// Revisi 1.0.51 (Mr Wan 2026-12-15): mousedown kanan di Qt WebEngine
+// MENCiutkan seleksi sebelum event contextmenu jalan — guard
+// isCollapsed saja tidak cukup: seleksi parsial user hilang, lalu
+// listener lama malah selek seluruh bubble. Jadi simpan range
+// terakhir yang tidak collapsed (selectionchange); di contextmenu,
+// pulihkan range itu kalau klik ada di dalam bubble yang sama.
+// Seluruh bubble hanya diselek kalau memang tidak ada seleksi
+// sebelumnya. Range basi (DOM sudah direbuild) aman: contains()
+// gagal lalu jatuh ke selek seluruh bubble.
+let lastTextSelection = null;
+document.addEventListener("selectionchange", () => {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+  try { lastTextSelection = sel.getRangeAt(0).cloneRange(); }
+  catch { lastTextSelection = null; }
+});
 document.addEventListener("contextmenu", (e) => {
   const sel = window.getSelection();
   if (sel && !sel.isCollapsed) return;
@@ -3132,6 +3399,17 @@ document.addEventListener("contextmenu", (e) => {
   if (!t || !t.closest) return;
   const bubble = t.closest(".bubble") || t.closest("[data-msg-id]")?.querySelector(".bubble");
   if (!bubble) return;
+  if (lastTextSelection) {
+    try {
+      const common = lastTextSelection.commonAncestorContainer;
+      const node = common.nodeType === 1 ? common : common.parentNode;
+      if (node && bubble.contains(node)) {
+        sel.removeAllRanges();
+        sel.addRange(lastTextSelection.cloneRange());
+        return;
+      }
+    } catch { /* range basi — jatuh ke selek seluruh bubble */ }
+  }
   const range = document.createRange();
   range.selectNodeContents(bubble);
   sel.removeAllRanges();

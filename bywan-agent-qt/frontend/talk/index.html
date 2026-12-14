@@ -14,7 +14,9 @@
 
 <header class="topbar">
   <div class="brand">
-    <img class="brand-mark" src="bywan-b.png" alt="" aria-hidden="true" draggable="false">
+    <button id="brandBtn" class="brand-btn" type="button" aria-label="Buka overlay agent" title="Buka overlay agent">
+      <img class="brand-mark" src="bywan-b.png" alt="" aria-hidden="true" draggable="false">
+    </button>
     <div class="brand-text">
       <strong>Bywan Talk</strong>
       <small id="connState">belum terhubung</small>
@@ -135,10 +137,16 @@
   </nav>
 
   <section class="chat" aria-label="Timeline ruang">
+    <!-- 1.0.51: cover banner ruang (hidden kalau belum ada cover). -->
+    <div id="roomCover" class="room-cover" hidden></div>
     <div class="chat-head">
+      <!-- 1.0.51: foto profil ruang (hidden kalau belum ada foto). -->
+      <img id="roomAvatar" class="room-head-avatar" alt="" hidden>
       <div class="chat-title">
         <h2 id="roomTitle">Ruang</h2>
         <small id="roomMeta"></small>
+        <!-- 1.0.51: deskripsi ruang (hidden kalau kosong). -->
+        <p id="roomDesc" class="room-desc" hidden></p>
       </div>
       <div class="chat-tools">
         <input id="searchInput" type="search" placeholder="Cari pesan" aria-label="Cari pesan" hidden>
@@ -159,13 +167,17 @@
 
     <div id="timeline" class="timeline" aria-live="polite"></div>
     <button id="newMsgPill" class="new-msg-pill" type="button" hidden>Pesan baru ↓</button>
-    <div id="typingBar" class="typing-bar" aria-live="polite" hidden></div>
 
     <!-- Composer pill (Mr Wan 2026-12-09): input di atas, satu baris
          kontrol ringkas di bawah — plus kiri (menu lampir), target
          @Semua, mode Pesan/Kartu, kirim kanan. Radius ikut token
          tema (Bywan rigid tetap 0). -->
     <div class="composer">
+      <!-- 1.0.51 stage-5: bar typing pindah ke sini sebagai anak
+           .composer (absolute, mengambang di atas composer) — tidak
+           lagi di flow antara timeline dan composer, supaya
+           muncul/hilangnya tidak menggeser baris pesan. -->
+      <div id="typingBar" class="typing-bar" aria-live="polite" hidden></div>
       <div class="composer-pill">
         <div id="replyBar" class="reply-bar" hidden>
           <span class="reply-bar-text">Membalas <b id="replyWho"></b></span>
@@ -439,6 +451,33 @@
   <div class="row">
     <input id="editRoomName" type="text" maxlength="80" aria-label="Nama ruang">
     <button id="saveRoomNameBtn" class="primary small" type="button">Simpan nama</button>
+  </div>
+  <!-- 1.0.51: tampilan ruang — cover banner, foto profil, deskripsi.
+       Simpan terpisah dari nama (tombol sendiri) supaya fitur ini
+       belum aktif di server tidak menghalangi ganti nama. -->
+  <span class="field-label">Tampilan ruang</span>
+  <span class="field-label">Cover banner</span>
+  <div id="roomCoverPreview" class="room-cover-edit">Belum ada cover. Upload gambar untuk banner ruang.</div>
+  <div class="row">
+    <button id="roomCoverUploadBtn" class="ghost small" type="button">Upload cover</button>
+    <button id="roomCoverRemoveBtn" class="ghost small" type="button" hidden>Hapus cover</button>
+    <input id="roomCoverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+  </div>
+  <span class="field-label">Foto profil ruang</span>
+  <div class="avatar-edit">
+    <div id="roomAvatarPreview"></div>
+    <div class="avatar-edit-actions">
+      <button id="roomAvatarUploadBtn" class="ghost small" type="button">Upload foto</button>
+      <button id="roomAvatarRemoveBtn" class="ghost small" type="button" hidden>Hapus foto</button>
+      <input id="roomAvatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    </div>
+  </div>
+  <span class="field-label">Deskripsi ruang</span>
+  <label class="wide">Deskripsi singkat
+    <textarea id="editRoomDesc" rows="2" maxlength="160" placeholder="Maks 160 karakter"></textarea>
+  </label>
+  <div class="row">
+    <button id="saveRoomLookBtn" class="primary small" type="button">Simpan tampilan</button>
   </div>
   <span class="field-label">Anggota</span>
   <div id="manageList" class="manage-list"></div>

@@ -109,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.50";
+static const char *VERSION = "1.0.51";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -127,7 +127,7 @@ static const ThemeDef THEMES[] = {
     {"Abu", "#1c1c1e", "#9e9e9e", "#ffffff", "#b0b0b0", "#2c2c2e", "#111111", false},
     {"Ikuti sistem", "#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff", true},
 };
-static const char *THEME_STYLES[] = {"Bywan", "Rounded", "Liquid Glass", "Modern", "Nebula"};
+static const char *THEME_STYLES[] = {"Bywan", "Rounded", "Glass", "Modern", "Nebula", "Muse"};
 
 static QJsonObject themeJson(const ThemeDef &t) {
     return {{"name", t.name}, {"bg", t.bg}, {"accent", t.accent}, {"text", t.text},
@@ -478,24 +478,22 @@ protected:
     // jendela utama (minimize/tray), tampilkan lagi saat kembali.
     void hideEvent(QHideEvent *e) override {
         QMainWindow::hideEvent(e);
-        for (auto *v : {buttonView_, overlayView_, popoutView_})
+        for (auto *v : {overlayView_, popoutView_})
             if (v) v->hide();
     }
     void showEvent(QShowEvent *e) override {
         QMainWindow::showEvent(e);
         layoutShell();
-        if (buttonView_) buttonView_->show();
         if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
     }
     void changeEvent(QEvent *e) override {
         QMainWindow::changeEvent(e);
         if (e->type() == QEvent::WindowStateChange) {
             if (isMinimized()) {
-                for (auto *v : {buttonView_, overlayView_, popoutView_})
+                for (auto *v : {overlayView_, popoutView_})
                     if (v) v->hide();
             } else {
                 layoutShell();
-                if (buttonView_) buttonView_->show();
                 if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
             }
         }
@@ -528,8 +526,7 @@ private:
     QSet<QString> dismissedDownloads_; qint64 lastDownloadPopout_=0;
     int downloadSeq_ = 0; qint64 lastDownloadPush_ = 0;
     QString lastNotifyId_;
-    QWebEngineView *buttonView_ = nullptr, *overlayView_ = nullptr, *popoutView_ = nullptr;
-    double pageBgLum_ = -1; // 0..1000 latar halaman aktif, -1 belum tahu
+    QWebEngineView *overlayView_ = nullptr, *popoutView_ = nullptr;
     QWebEngineProfile *shellProfile_ = nullptr; // satu profil untuk semua shell lokal
     QJsonObject pendingPopout_;                  // payload popout sebelum halamannya siap
     QTimer *popoutTimer_ = nullptr, *boundsTimer_ = nullptr;
@@ -757,7 +754,7 @@ private:
         return profile;
     }
     QString talkLaunchUrl() {
-        int style = qBound(0, state_["theme_style"].toInt(), 4);
+        int style = qBound(0, state_["theme_style"].toInt(), 5);
         int color = qBound(0, state_["theme"].toInt(), 9);
         QString url = state_["talk_url"].toString(DEFAULT_TALK_URL);
         QString key = state_["talk_anon_key"].toString().trimmed();
@@ -898,7 +895,18 @@ private:
             zoomPassAgents_.insert(id);
             probePdfContentType(id);
             if (id != "talk") injectVideoFallback(view);
-            if (id == activeId_) probePageBgLum();
+            if (id == "talk") {
+                // B kotak header Talk -> overlay agent (1.0.51 opsi 2).
+                // Listener disuntikkan tiap load: Talk dispatch
+                // CustomEvent "bywan:open-agent-overlay", listener ini
+                // preventDefault (matikan fallback rail) lalu teruskan
+                // ke C++ lewat console (onTalkConsole).
+                view->page()->runJavaScript(QStringLiteral(
+                    "if(!window.__bywanOverlayListener){window.__bywanOverlayListener=true;"
+                    "window.addEventListener('bywan:open-agent-overlay',function(e){"
+                    "e.preventDefault();"
+                    "console.log('__BYWAN_CMD__'+JSON.stringify({id:0,cmd:'toggle_overlay',args:{kind:'agents'}}));});}"));
+            }
             pushState();
         });
         connect(page, &QWebEnginePage::renderProcessTerminated, this,
@@ -1329,7 +1337,6 @@ private:
             toolbarFade_->stop();
             toolbarOpacity_->setOpacity(1.0);
         }
-        probePageBgLum();
         layoutShell();
         saveState();
         pushState();
@@ -1434,7 +1441,10 @@ private:
         if (popoutTimer_) popoutTimer_->stop();
     }
     void makeShellViews() {
-        buttonView_ = makeShellView("button");
+        // Tombol B melayang dihapus (1.0.51 opsi 2): satu B kotak di
+        // header Talk jadi tombol overlay; button.html/button.js tidak
+        // lagi dimuat. Posisi panel tetap memakai button_pos tersimpan
+        // sebagai jangkar (lihat layoutShell).
         popoutTimer_ = new QTimer(this);
         popoutTimer_->setSingleShot(true);
         connect(popoutTimer_, &QTimer::timeout, this, [this] { hidePopout(); });
@@ -1443,17 +1453,16 @@ private:
         // nutup panel selagi ngetik kalau kursor parkir di luar.
         qApp->installEventFilter(this);
         auto *lumTimer = new QTimer(this);
-        connect(lumTimer, &QTimer::timeout, this, [this] { probePageBgLum(); probePdfContentType(activeId_); });
+        connect(lumTimer, &QTimer::timeout, this, [this] { probePdfContentType(activeId_); });
         lumTimer->start(2000);
         layoutShell();
-        if (isVisible()) buttonView_->show();
     }
     QPoint buttonPos() {
         QJsonArray pos = state_["button_pos"].toArray();
         if (pos.size() == 2) return {pos[0].toInt(), pos[1].toInt()};
         return {16, 16};
     }
-    int panelRadius() { static const int r[]={0,24,28,28,28}; return r[qBound(0,state_["theme_style"].toInt(),4)]; }
+    int panelRadius() { static const int r[]={0,24,28,28,28,12}; return r[qBound(0,state_["theme_style"].toInt(),5)]; }
     void applyPanelMask(QWidget *v) {
         int r=panelRadius();
         // Mask harus kena view DAN semua child native-nya: render
@@ -1493,8 +1502,7 @@ private:
     }
     bool cursorInShell() {
         QPoint c=QCursor::pos(); // shell top-level: geometri global
-        return buttonView_->geometry().contains(c)
-            || (overlayView_ && overlayView_->isVisible() && overlayView_->geometry().contains(c))
+        return (overlayView_ && overlayView_->isVisible() && overlayView_->geometry().contains(c))
             || (popoutView_ && popoutView_->isVisible() && popoutView_->geometry().contains(c));
     }
     bool eventFilter(QObject *o, QEvent *e) override {
@@ -1527,7 +1535,7 @@ private:
                 if (QApplication::activeModalWidget() ||
                     QApplication::activePopupWidget()) return;
                 QWidget *aw = QApplication::activeWindow();
-                if (aw == this || aw == buttonView_ ||
+                if (aw == this ||
                     aw == overlayView_ || aw == popoutView_) return;
                 closeOverlay(); hidePopout();
             });
@@ -1535,17 +1543,19 @@ private:
         return QMainWindow::eventFilter(o,e);
     }
     void layoutShell() {
-        if (!buttonView_) return;
+        // Jangkar posisi panel: dulu posisi tombol B melayang (dihapus
+        // 1.0.51 opsi 2); masih pakai button_pos tersimpan supaya panel
+        // muncul di tempat yang sama seperti sebelumnya.
         QPoint bp = buttonPos();
         bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
         bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
         QPoint org = mapToGlobal(QPoint(0, 0));
-        buttonView_->setGeometry(org.x() + bp.x(), org.y() + bp.y(), 56, 56);
-        if (isVisible() && !isMinimized()) buttonView_->show();
-        buttonView_->raise();
         layoutPdfToolbar(); // di bawah overlay/popout yang di-raise sesudah ini
         if (overlayView_) {
-            int ow = qMin(420, width() - 16), oh = qMin(640, height() - 16);
+            // Lebar panel overlay 320 (dulu 420, 2026-12-15): email terpanjang
+        // "anjaysekunjayani@gmail.com" (~166px di 12.5px) masih muat di
+        // ruang teks ~174px (320 - padding/border/tile/gap/key).
+        int ow = qMin(320, width() - 16), oh = qMin(640, height() - 16);
             overlayView_->setGeometry(org.x() + qBound(8, bp.x(), qMax(8, width() - ow - 8)),
                                       org.y() + qBound(8, bp.y() + 60, qMax(8, height() - oh - 8)), ow, oh);
             overlayView_->raise(); schedulePanelMask(overlayView_);
@@ -1557,96 +1567,298 @@ private:
         }
     }
 
-    // Ikon menu klik kanan: path yang sama persis dengan library
-    // frontend/icons.js (back/forward/reload/download/save) +
-    // copy/clipboard Lucide yang juga ditambah ke icons.js,
-    // digambar QPainter karena QtSvg tidak dilink. Warna = teks
-    // tema, ketebalan/cap/join ikut gaya tema (styles.css).
+    // --- Parser mini SVG -> QPainterPath (QtSvg tidak dilink) --------
+    // Menerjemahkan elemen/path SVG (data verbatim Lucide 24 dari
+    // frontend/icons.js) ke QPainterPath. Mendukung path (M L H V C S
+    // Q T A Z, absolut + relatif), rect (rx/ry), circle, polyline,
+    // line. Arc (A) dikonversi ke kubik Bezier (spek SVG 1.1 F.6)
+    // supaya tidak tergantung konvensi sudut arcTo Qt.
+    static bool svgReadNumber(const QString &s, int &i, double &out) {
+        while (i < s.length() && (s[i] == QLatin1Char(' ') || s[i] == QLatin1Char(',')
+                                  || s[i] == QLatin1Char('\t') || s[i] == QLatin1Char('\n')
+                                  || s[i] == QLatin1Char('\r'))) ++i;
+        if (i >= s.length()) return false;
+        const int start = i;
+        if (s[i] == QLatin1Char('+') || s[i] == QLatin1Char('-')) ++i;
+        bool anyDigit = false, seenDot = false, seenExp = false;
+        while (i < s.length()) {
+            const QChar c = s[i];
+            if (c.isDigit()) { anyDigit = true; ++i; continue; }
+            if (c == QLatin1Char('.') && !seenDot && !seenExp) { seenDot = true; ++i; continue; }
+            if ((c == QLatin1Char('e') || c == QLatin1Char('E')) && anyDigit && !seenExp) {
+                seenExp = true; ++i;
+                if (i < s.length() && (s[i] == QLatin1Char('+') || s[i] == QLatin1Char('-'))) ++i;
+                continue;
+            }
+            break;
+        }
+        if (!anyDigit) return false;
+        bool ok = false;
+        out = s.mid(start, i - start).toDouble(&ok);
+        return ok;
+    }
+    // Busur elips endpoint -> kubik Bezier (spek SVG 1.1 F.6.5).
+    static void svgArcTo(QPainterPath &path, double x1, double y1,
+                         double rx, double ry, double phiDeg,
+                         bool largeArc, bool sweep,
+                         double x2, double y2) {
+        if (x1 == x2 && y1 == y2) return; // titik sama = busur dilewati
+        if (rx == 0.0 || ry == 0.0) { path.lineTo(x2, y2); return; }
+        rx = qAbs(rx); ry = qAbs(ry);
+        constexpr double kPi = 3.14159265358979323846;
+        const double phi = phiDeg * kPi / 180.0;
+        const double cosPhi = qCos(phi), sinPhi = qSin(phi);
+        const double dx2 = (x1 - x2) / 2.0, dy2 = (y1 - y2) / 2.0;
+        const double x1p = cosPhi * dx2 + sinPhi * dy2;
+        const double y1p = -sinPhi * dx2 + cosPhi * dy2;
+        const double lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        if (lam > 1.0) { const double s = qSqrt(lam); rx *= s; ry *= s; }
+        const double sign = (largeArc != sweep) ? 1.0 : -1.0;
+        const double num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+        const double den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+        const double co = sign * qSqrt(qMax(0.0, num / den));
+        const double cxp = co * rx * y1p / ry;
+        const double cyp = -co * ry * x1p / rx;
+        const double cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2.0;
+        const double cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2.0;
+        auto angleBetween = [](double ux, double uy, double vx, double vy) {
+            return qAtan2(ux * vy - uy * vx, ux * vx + uy * vy);
+        };
+        const double theta1 = angleBetween(1.0, 0.0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+        double dTheta = angleBetween((x1p - cxp) / rx, (y1p - cyp) / ry,
+                                     (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+        if (!sweep && dTheta > 0.0) dTheta -= 2.0 * kPi;
+        if (sweep && dTheta < 0.0) dTheta += 2.0 * kPi;
+        const int n = qMax(1, (int)qCeil(qAbs(dTheta) / (kPi / 2.0)));
+        const double step = dTheta / n;
+        auto pointAt = [&](double t) {
+            const double ct = qCos(t), st = qSin(t);
+            return QPointF(cx + rx * ct * cosPhi - ry * st * sinPhi,
+                           cy + rx * ct * sinPhi + ry * st * cosPhi);
+        };
+        auto derivAt = [&](double t) {
+            const double ct = qCos(t), st = qSin(t);
+            return QPointF(-rx * st * cosPhi - ry * ct * sinPhi,
+                           -rx * st * sinPhi + ry * ct * cosPhi);
+        };
+        double t = theta1;
+        for (int k = 0; k < n; ++k) {
+            const double t2 = t + step;
+            const double b = (4.0 / 3.0) * qTan((t2 - t) / 4.0);
+            path.cubicTo(pointAt(t) + b * derivAt(t),
+                         pointAt(t2) - b * derivAt(t2), pointAt(t2));
+            t = t2;
+        }
+    }
+    static QPainterPath svgPathData(const QString &d) {
+        QPainterPath path;
+        int i = 0;
+        const int n = d.length();
+        QChar cmd = 0;
+        double cx = 0, cy = 0, sx = 0, sy = 0; // posisi + awal subpath
+        double px = 0, py = 0; // kontrol kubik sebelumnya (untuk S)
+        double qx = 0, qy = 0; // kontrol kuadrat sebelumnya (untuk T)
+        QChar prevCmd = 0;
+        auto num = [&](double &v) { return svgReadNumber(d, i, v); };
+        while (true) {
+            while (i < n && (d[i] == QLatin1Char(' ') || d[i] == QLatin1Char(',')
+                             || d[i] == QLatin1Char('\t') || d[i] == QLatin1Char('\n')
+                             || d[i] == QLatin1Char('\r'))) ++i;
+            if (i >= n) break;
+            if (d[i].isLetter()) { cmd = d[i]; ++i; }
+            else if (cmd == 0) break; // data tanpa perintah
+            const bool rel = cmd.isLower();
+            const QChar c = cmd.toUpper();
+            if (c == QLatin1Char('M')) {
+                double x, y;
+                if (!num(x) || !num(y)) break;
+                if (rel) { x += cx; y += cy; }
+                path.moveTo(x, y); cx = sx = x; cy = sy = y;
+                cmd = rel ? QLatin1Char('l') : QLatin1Char('L'); // pasangan berikut = garis
+                prevCmd = QLatin1Char('M');
+            } else if (c == QLatin1Char('L')) {
+                double x, y; bool any = false;
+                while (num(x) && num(y)) {
+                    if (rel) { x += cx; y += cy; }
+                    path.lineTo(x, y); cx = x; cy = y; any = true;
+                }
+                if (!any) break;
+                prevCmd = QLatin1Char('L');
+            } else if (c == QLatin1Char('H')) {
+                double x; bool any = false;
+                while (num(x)) { if (rel) x += cx; path.lineTo(x, cy); cx = x; any = true; }
+                if (!any) break;
+                prevCmd = QLatin1Char('H');
+            } else if (c == QLatin1Char('V')) {
+                double y; bool any = false;
+                while (num(y)) { if (rel) y += cy; path.lineTo(cx, y); cy = y; any = true; }
+                if (!any) break;
+                prevCmd = QLatin1Char('V');
+            } else if (c == QLatin1Char('C')) {
+                double x1, y1, x2, y2, x, y; bool any = false;
+                while (num(x1) && num(y1) && num(x2) && num(y2) && num(x) && num(y)) {
+                    if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x += cx; y += cy; }
+                    path.cubicTo(x1, y1, x2, y2, x, y);
+                    px = x2; py = y2; cx = x; cy = y; any = true;
+                }
+                if (!any) break;
+                prevCmd = QLatin1Char('C');
+            } else if (c == QLatin1Char('S')) {
+                double x2, y2, x, y; bool any = false;
+                while (num(x2) && num(y2) && num(x) && num(y)) {
+                    double x1 = cx, y1 = cy;
+                    if (prevCmd == QLatin1Char('C') || prevCmd == QLatin1Char('S')) {
+                        x1 = 2 * cx - px; y1 = 2 * cy - py;
+                    }
+                    if (rel) { x2 += cx; y2 += cy; x += cx; y += cy; }
+                    path.cubicTo(x1, y1, x2, y2, x, y);
+                    px = x2; py = y2; cx = x; cy = y; any = true;
+                }
+                if (!any) break;
+                prevCmd = QLatin1Char('S');
+            } else if (c == QLatin1Char('Q')) {
+                double x1, y1, x, y; bool any = false;
+                while (num(x1) && num(y1) && num(x) && num(y)) {
+                    if (rel) { x1 += cx; y1 += cy; x += cx; y += cy; }
+                    path.quadTo(x1, y1, x, y);
+                    qx = x1; qy = y1; cx = x; cy = y; any = true;
+                }
+                if (!any) break;
+                prevCmd = QLatin1Char('Q');
+            } else if (c == QLatin1Char('T')) {
+                double x, y; bool any = false;
+                while (num(x) && num(y)) {
+                    double x1 = cx, y1 = cy;
+                    if (prevCmd == QLatin1Char('Q') || prevCmd == QLatin1Char('T')) {
+                        x1 = 2 * cx - qx; y1 = 2 * cy - qy;
+                    }
+                    if (rel) { x += cx; y += cy; }
+                    path.quadTo(x1, y1, x, y);
+                    qx = x1; qy = y1; cx = x; cy = y; any = true;
+                }
+                if (!any) break;
+                prevCmd = QLatin1Char('T');
+            } else if (c == QLatin1Char('A')) {
+                double rx, ry, rot, laf, sf, x, y; bool any = false;
+                while (num(rx) && num(ry) && num(rot) && num(laf) && num(sf) && num(x) && num(y)) {
+                    if (rel) { x += cx; y += cy; }
+                    svgArcTo(path, cx, cy, rx, ry, rot, laf != 0.0, sf != 0.0, x, y);
+                    cx = x; cy = y; any = true;
+                }
+                if (!any) break;
+                prevCmd = QLatin1Char('A');
+            } else if (c == QLatin1Char('Z')) {
+                path.closeSubpath();
+                cx = sx; cy = sy;
+                prevCmd = QLatin1Char('Z');
+            } else break;
+        }
+        return path;
+    }
+    static QString svgAttrStr(const QString &tag, const char *name) {
+        const QString key = QLatin1Char(' ') + QString::fromLatin1(name) + QLatin1Char('=');
+        const int at = tag.indexOf(key);
+        if (at < 0) return {};
+        int i = at + key.length();
+        while (i < tag.length() && tag[i] == QLatin1Char(' ')) ++i;
+        if (i >= tag.length()) return {};
+        const QChar q = tag[i];
+        if (q != QLatin1Char('"') && q != QLatin1Char('\'')) return {};
+        const int end = tag.indexOf(q, i + 1);
+        if (end < 0) return {};
+        return tag.mid(i + 1, end - i - 1);
+    }
+    static double svgAttr(const QString &tag, const char *name, double def) {
+        bool ok = false;
+        const double v = svgAttrStr(tag, name).toDouble(&ok);
+        return ok ? v : def;
+    }
+    static QPainterPath svgIconFragment(const QString &frag) {
+        QPainterPath out;
+        int i = 0;
+        while (true) {
+            const int lt = frag.indexOf(QLatin1Char('<'), i);
+            if (lt < 0) break;
+            const int gt = frag.indexOf(QLatin1Char('>'), lt);
+            if (gt < 0) break;
+            const QString tag = frag.mid(lt + 1, gt - lt - 1).trimmed();
+            i = gt + 1;
+            if (tag.startsWith(QLatin1String("path"))) {
+                const QString d = svgAttrStr(tag, "d");
+                if (!d.isEmpty()) out.addPath(svgPathData(d));
+            } else if (tag.startsWith(QLatin1String("rect"))) {
+                const double x = svgAttr(tag, "x", 0), y = svgAttr(tag, "y", 0);
+                const double w = svgAttr(tag, "width", 0), h = svgAttr(tag, "height", 0);
+                const double rx = svgAttr(tag, "rx", 0), ry = svgAttr(tag, "ry", rx);
+                if (w > 0 && h > 0) out.addRoundedRect(QRectF(x, y, w, h), rx, ry);
+            } else if (tag.startsWith(QLatin1String("circle"))) {
+                const double cx = svgAttr(tag, "cx", 0), cy = svgAttr(tag, "cy", 0);
+                const double r = svgAttr(tag, "r", 0);
+                if (r > 0) out.addEllipse(QPointF(cx, cy), r, r);
+            } else if (tag.startsWith(QLatin1String("polyline"))) {
+                const QString pts = svgAttrStr(tag, "points");
+                int k = 0; double x, y; bool first = true;
+                QPainterPath pl;
+                while (svgReadNumber(pts, k, x) && svgReadNumber(pts, k, y)) {
+                    if (first) { pl.moveTo(x, y); first = false; }
+                    else pl.lineTo(x, y);
+                }
+                out.addPath(pl);
+            } else if (tag.startsWith(QLatin1String("line"))) {
+                const double x1 = svgAttr(tag, "x1", 0), y1 = svgAttr(tag, "y1", 0);
+                const double x2 = svgAttr(tag, "x2", 0), y2 = svgAttr(tag, "y2", 0);
+                QPainterPath ln; ln.moveTo(x1, y1); ln.lineTo(x2, y2);
+                out.addPath(ln);
+            }
+            // Elemen lain diabaikan: ikon Lucide menu tidak memakainya.
+        }
+        return out;
+    }
     QIcon menuIcon(const QString &name, const QColor &color, int style) {
-        static const double strokes[] = {1.8, 2.0, 1.5, 2.2, 1.8};
+        static const double strokes[] = {1.8, 2.0, 1.5, 2.2, 1.8, 1.5};
         QPixmap pm(48, 48);
         pm.fill(Qt::transparent);
         QPainter pt(&pm);
         pt.setRenderHint(QPainter::Antialiasing);
         pt.scale(2, 2); // koordinat ikon 24px library
+        style = qBound(0, style, 5);
         pt.setPen(QPen(color, strokes[style], Qt::SolidLine,
                        style == 0 ? Qt::SquareCap : Qt::RoundCap,
                        style == 0 ? Qt::MiterJoin : Qt::RoundJoin));
         pt.setBrush(Qt::NoBrush);
-        auto line = [&pt](double x1, double y1, double x2, double y2) {
-            pt.drawLine(QPointF(x1, y1), QPointF(x2, y2));
+        // Ikon menu klik kanan: data SVG asli (verbatim dari
+        // frontend/icons.js, Lucide 24) — BUKAN jejak tangan QPainter.
+        // Dulu copy/clipboard digambar tangan dan busurnya pakai rect
+        // yang salah (copy: rect (2,13,4,4) padahal sudut Lucide
+        // butuh (2,12,4,4) + stub 1px; clipboard: dua busur kanan
+        // pakai rect +2 di x) — ikonnya rusak di menu (laporan Mr Wan
+        // 2026-12-15, frame video t=28.9). Reload/save dulu cuma
+        // aproksimasi (busur reload mulai di titik yang salah, sudut
+        // save tidak membulat, tab save meleset 1px). Sekarang
+        // ketujuhnya dirender dari data aslinya — kalau Lucide di
+        // icons.js berubah, salin stringnya ke tabel ini. Nama tak
+        // dikenal tetap mengembalikan ikon kosong (transparan).
+        static const struct { const char *name; const char *svg; } kMenuIcons[] = {
+            {"back", "<path d=\"M14.5 5L8 12l6.5 7\"/>"},
+            {"forward", "<path d=\"M9.5 5L16 12l-6.5 7\"/>"},
+            {"reload", "<path d=\"M20 12a8 8 0 1 1-2.3-5.6\"/><path d=\"M20 3v5h-5\"/>"},
+            {"copy", "<rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/>"},
+            {"clipboard", "<rect x=\"8\" y=\"2\" width=\"8\" height=\"4\" rx=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>"},
+            {"download", "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>"},
+            {"save", "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>"},
         };
-        if (name == "back") {          // M14.5 5L8 12l6.5 7
-            line(14.5, 5, 8, 12); line(8, 12, 14.5, 19);
-        } else if (name == "forward") { // M9.5 5L16 12l-6.5 7
-            line(9.5, 5, 16, 12); line(16, 12, 9.5, 19);
-        } else if (name == "reload") { // M20 12a8 8 0 1 1-2.3-5.6 + M20 3v5h-5
-            pt.drawArc(QRectF(4, 4, 16, 16), 55 * 16, 325 * 16);
-            line(20, 3, 20, 8); line(20, 8, 15, 8);
-        } else if (name == "copy") {   // Lucide copy
-            pt.drawRoundedRect(QRectF(9, 9, 13, 13), 2, 2);
-            QPainterPath path;
-            path.moveTo(5, 15); path.lineTo(4, 15);
-            path.arcTo(QRectF(2, 13, 4, 4), 270, 90);
-            path.lineTo(2, 4);
-            path.arcTo(QRectF(2, 2, 4, 4), 180, 90);
-            path.lineTo(13, 2);
-            path.arcTo(QRectF(13, 2, 4, 4), 90, 90);
-            path.lineTo(15, 5);
-            pt.drawPath(path);
-        } else if (name == "clipboard") { // Lucide clipboard
-            pt.drawRoundedRect(QRectF(8, 2, 8, 4), 1, 1);
-            QPainterPath path;
-            path.moveTo(16, 4); path.lineTo(18, 4);
-            path.arcTo(QRectF(18, 4, 4, 4), 90, -90);
-            path.lineTo(20, 20);
-            path.arcTo(QRectF(18, 18, 4, 4), 0, -90);
-            path.lineTo(6, 22);
-            path.arcTo(QRectF(4, 18, 4, 4), 270, -90);
-            path.lineTo(4, 6);
-            path.arcTo(QRectF(4, 4, 4, 4), 180, -90);
-            path.lineTo(8, 4);
-            pt.drawPath(path);
-        } else if (name == "download") { // Lucide download resmi, sama icons.js/APK
-            QPainterPath tray;
-            tray.moveTo(21, 15); tray.lineTo(21, 19);
-            tray.arcTo(QRectF(17, 17, 4, 4), 0, -90);
-            tray.lineTo(5, 21);
-            tray.arcTo(QRectF(3, 17, 4, 4), 270, -90);
-            tray.lineTo(3, 15);
-            pt.drawPath(tray);
-            line(7, 10, 12, 15); line(12, 15, 17, 10);
-            line(12, 15, 12, 3);
-        } else if (name == "save") { // Lucide save resmi, sama icons.js
-            QPainterPath body;
-            body.moveTo(5, 21);
-            body.arcTo(QRectF(3, 17, 4, 4), 270, -90);
-            body.lineTo(3, 5);
-            body.arcTo(QRectF(3, 3, 4, 4), 180, -90);
-            body.lineTo(15.2, 3); body.lineTo(21, 8.8);
-            body.lineTo(21, 19);
-            body.arcTo(QRectF(17, 17, 4, 4), 0, -90);
-            body.closeSubpath();
-            pt.drawPath(body);
-            QPainterPath slot;
-            slot.moveTo(17, 21); slot.lineTo(17, 14);
-            slot.arcTo(QRectF(15, 13, 2, 2), 0, 90);
-            slot.lineTo(9, 13);
-            slot.arcTo(QRectF(7, 13, 2, 2), 90, 90);
-            slot.lineTo(7, 21);
-            pt.drawPath(slot);
-            QPainterPath tab;
-            tab.moveTo(7, 3); tab.lineTo(7, 7);
-            tab.arcTo(QRectF(7, 7, 2, 2), 180, -90);
-            tab.lineTo(15, 8);
-            pt.drawPath(tab);
+        for (const auto &ic : kMenuIcons) {
+            if (name == QLatin1String(ic.name)) {
+                pt.drawPath(svgIconFragment(QString::fromUtf8(ic.svg)));
+                break;
+            }
         }
         pt.end();
         return QIcon(pm);
     }
     void showContextMenu(QWebEngineView *view, const QPoint &globalPos) {
         QJsonObject t = resolvedTheme(state_["theme"].toInt());
-        int style = qBound(0, state_["theme_style"].toInt(), 4);
+        int style = qBound(0, state_["theme_style"].toInt(), 5);
         bool en = state_["language"].toString("id") == "en";
         QColor ink(t["text"].toString());
         QColor muted(t["muted"].toString());
@@ -1663,8 +1875,8 @@ private:
         };
         // Radius ikut gaya: Bywan rigid 0, lain rounded (panel
         // 24/28 dibatasi biar menu tidak jadi kapsul).
-        static const int menuR[] = {0, 16, 18, 20, 20};
-        static const int itemR[] = {0, 12, 14, 16, 16};
+        static const int menuR[] = {0, 16, 18, 20, 20, 12};
+        static const int itemR[] = {0, 12, 14, 16, 16, 12};
         QMenu menu(view);
         menu.setAttribute(Qt::WA_TranslucentBackground);
         menu.setStyleSheet(QString(
@@ -1958,7 +2170,7 @@ private:
         zoomInBtn_->setVisible(pdf);
         zoomFitBtn_->setVisible(pdf);
         QJsonObject t = resolvedTheme(state_["theme"].toInt());
-        int style = qBound(0, state_["theme_style"].toInt(), 4);
+        int style = qBound(0, state_["theme_style"].toInt(), 5);
         bool en = state_["language"].toString("id") == "en";
         QString sig = t["surface"].toString() + t["text"].toString() +
                       t["muted"].toString() + t["accent"].toString() +
@@ -1967,8 +2179,8 @@ private:
         toolbarStyleSig_ = sig;
         // Radius ikut gaya: Bywan rigid 0, gaya lain pill (panel
         // radius 24/28 dibatasi setengah tinggi toolbar 44).
-        static const int barR[] = {0, 22, 22, 22, 22};
-        static const int btnR[] = {0, 14, 16, 18, 18};
+        static const int barR[] = {0, 22, 22, 22, 22, 12};
+        static const int btnR[] = {0, 14, 16, 18, 18, 12};
         QColor accent(t["accent"].toString());
         QString hover = QString("rgba(%1,%2,%3,0.18)")
                             .arg(accent.red()).arg(accent.green()).arg(accent.blue());
@@ -2522,38 +2734,6 @@ private:
         progress();
     }
 
-    // Luminansi latar halaman aktif buat tint tombol B melayang:
-    // terang -> B hitam, gelap -> B putih. Dulu pageBgLum selalu
-    // null di Qt, B putih terus dan nyaris hilang di halaman/tema
-    // terang (Mr Wan 2026-12-08 23:17 WIB).
-    void probePageBgLum() {
-        QWebEngineView *v = views_.value(activeId_);
-        if (!v || !buttonView_) return;
-        // Titik di bawah tombol B: latar yang benar-benar di
-        // belakang glyph, bukan body (sering transparan, isi
-        // halaman menggambar latarnya di div dalam — probe lama
-        // balik -1, B putih terus di tema/halaman terang).
-        QPoint c = buttonView_->geometry().center() - v->mapToGlobal(QPoint(0, 0));
-        QString js = QString(
-            "(function(x,y){function lum(c){var m=/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([0-9.]+))?\\)/.exec(c||'');"
-            "if(!m||(m[4]!==undefined&&parseFloat(m[4])<0.05))return -1;"
-            "return Math.round((0.2126*m[1]+0.7152*m[2]+0.0722*m[3])/255*1000)}"
-            "var el=document.elementFromPoint(x,y);"
-            "while(el){var l=lum(getComputedStyle(el).backgroundColor);if(l>=0)return l;el=el.parentElement}"
-            "var l2=lum(getComputedStyle(document.documentElement).backgroundColor);if(l2>=0)return l2;"
-            "var meta=document.querySelector('meta[name=theme-color]');"
-            "if(meta){var h=/^#([0-9a-f]{6})$/i.exec(meta.content||'');"
-            "if(h){var n=parseInt(h[1],16);return Math.round((0.2126*(n>>16&255)+0.7152*(n>>8&255)+0.0722*(n&255))/255*1000)}}"
-            "return -1})(%1,%2)").arg(c.x()).arg(c.y());
-        v->page()->runJavaScript(js,
-            [this, v](const QVariant &r) {
-                if (views_.value(activeId_) != v) return;
-                double lum = r.toDouble();
-                if (lum >= 0 && qAbs(lum - pageBgLum_) > 1) {
-                    pageBgLum_ = lum; pushState();
-                }
-            });
-    }
     // ----- state publik ke shell (bentuk sama public_state Tauri) -----
     QJsonObject publicState() {
         auto roster = accounts();
@@ -2603,7 +2783,7 @@ private:
                 {"openLinksExternal", state_["open_links_external"].toBool(false)},
                 {"language", state_["language"].toString("id")=="en"?"en":"id"},
                 {"theme", qBound(0, state_["theme"].toInt(), 9)},
-                {"themeStyle", qBound(0, state_["theme_style"].toInt(), 4)},
+                {"themeStyle", qBound(0, state_["theme_style"].toInt(), 5)},
                 {"themeStyles", styles},
                 {"themeColors", resolvedTheme(state_["theme"].toInt())},
                 {"themes", themes},
@@ -2612,8 +2792,6 @@ private:
                                      {"configured", !key.isEmpty()}}},
                 {"unread", unread},
                 {"hasUnread", !unread.isEmpty()},
-                {"pageBgLum", pageBgLum_ < 0 ? QJsonValue::Null
-                                             : QJsonValue(pageBgLum_)},
                 {"presets", presets},
                 {"shortcutHint", QString("Ctrl+1 sampai %1 pindah tab, Ctrl+, Pengaturan, "
                                           "Ctrl+scroll/+/-/0 zoom. "
@@ -2634,7 +2812,7 @@ private:
     }
     void pushState() {
         QJsonObject s = publicState();
-        for (auto *v : {buttonView_, overlayView_, popoutView_}) emitTo(v, "state", s);
+        for (auto *v : {overlayView_, popoutView_}) emitTo(v, "state", s);
     }
     void resolve(QWebEngineView *view, int id, bool ok, const QJsonValue &payload) {
         QString json = QString::fromUtf8(
@@ -2652,6 +2830,10 @@ private:
         const QString prefix = "__BYWAN_CMD__";
         if (!msg.startsWith(prefix)) return;
         QJsonObject req = QJsonDocument::fromJson(msg.mid(prefix.size()).toUtf8()).object();
+        // B kotak header Talk (1.0.51 opsi 2) membuka overlay agent:
+        // Talk dispatch CustomEvent, shell menyuntikkan listener yang
+        // meneruskannya lewat console ini (lihat ensureView).
+        if (req["cmd"].toString() == "toggle_overlay") { toggleOverlay("agents"); return; }
         if (req["cmd"].toString() != "copy_text") return;
         QString text = req["args"].toObject()["text"].toString().left(100000);
         if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
@@ -2675,15 +2857,6 @@ private:
         if (cmd == "switch_account") { switchAccount(args["id"].toString()); closeOverlay(); ok(); return; }
         if (cmd == "toggle_overlay") { toggleOverlay(args["kind"].toString("agents")); ok(); return; }
         if (cmd == "close_overlay") { closeOverlay(); ok(); return; }
-        if (cmd == "move_button") {
-            QPoint bp = buttonPos() + QPoint(args["dx"].toInt(), args["dy"].toInt());
-            bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
-            bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
-            state_["button_pos"] = QJsonArray{bp.x(), bp.y()};
-            layoutShell();
-            saveState();
-            ok(); return;
-        }
         if (cmd == "nav") {
             auto *v = views_.value(activeId_);
             if (v) {

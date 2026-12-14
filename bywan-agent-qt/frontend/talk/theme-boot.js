@@ -5,7 +5,7 @@
 // Bywan hitam/merah. app.js mengulang + mendengar hashchange,
 // jadi ganti tema di app langsung kesync tanpa reload.
 (function () {
-  var STYLES = ["bywan", "rounded", "glass", "android", "nebula"];
+  var STYLES = ["bywan", "rounded", "glass", "android", "nebula", "muse"];
   var COLORS = [
     ["#000000", "#e61b1b", "#ffffff", "#a8a8a8", "#141414", "#ffffff"],
     ["#ffffff", "#e61b1b", "#111111", "#666666", "#f0f0f0", "#ffffff"],
@@ -26,12 +26,12 @@
   try {
     var f = new URLSearchParams(location.hash.slice(1));
     var q = new URLSearchParams(location.search);
-    var style = idx(q.get("style") ?? f.get("style") ?? f.get("themeStyle"), 5);
+    var style = idx(q.get("style") ?? f.get("style") ?? f.get("themeStyle"), 6);
     var color = idx(q.get("color") ?? f.get("color") ?? f.get("theme"), 10);
     var m = location.hash.match(/#bywan-talk-config=([A-Za-z0-9_-]+)/);
     if (m) {
       var j = JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")));
-      if (style == null) style = idx(j.themeStyle ?? j.style, 5);
+      if (style == null) style = idx(j.themeStyle ?? j.style, 6);
       if (color == null) color = idx(j.theme ?? j.color, 10);
     }
     if (style != null) theme.style = style;
@@ -41,6 +41,18 @@
   var c = COLORS[theme.color];
   if (theme.color === 9
       && matchMedia("(prefers-color-scheme: light)").matches) c = COLORS[1];
+  // Tema Muse (gaya ke-6, ACC 2026-12-15): paletnya dari UI Muse,
+  // bukan sumbu warna — terang #fcfcfc/aksen #0088ff, gelap #181819/
+  // aksen #4b93ff. Terang/gelap ikut warna yang dipilih (luminansi
+  // bg-nya), jadi Muse + Putih = terang, Muse + Hitam Merah = gelap.
+  // on-accent/accent-ink dihitung dari aksen Muse seperti biasa.
+  if (theme.style === 5) {
+    var mn = parseInt(c[0].slice(1), 16);
+    var mLum = 0.299 * (mn >> 16 & 255) + 0.587 * (mn >> 8 & 255) + 0.114 * (mn & 255);
+    c = mLum > 128
+      ? ["#fcfcfc", "#0088ff", "#111112", "#5c5e62", "#ffffff", "#111111"]
+      : ["#181819", "#4b93ff", "#fcfcfc", "#8e9196", "#17171a", "#ffffff"];
+  }
   var root = document.documentElement.style;
   root.setProperty("--bg", c[0]); root.setProperty("--accent", c[1]);
   root.setProperty("--text", c[2]); root.setProperty("--muted", c[3]);
@@ -137,6 +149,13 @@
     "Agent kamu":"Your agents",
     "Agent baru (kode undangan sekali tampil)":"New agent (invite code shown once)",
     "Simpan nama":"Save name","Anggota":"Members","Edit agent":"Edit agent",
+    "Tampilan ruang":"Room appearance","Cover banner":"Cover banner",
+    "Foto profil ruang":"Room profile photo","Deskripsi ruang":"Room description",
+    "Upload cover":"Upload cover","Hapus cover":"Remove cover",
+    "Simpan tampilan":"Save appearance","Maks 160 karakter":"Max 160 characters",
+    "Buka overlay agent":"Open agent overlay",
+    "Belum ada cover. Upload gambar untuk banner ruang.":"No cover yet. Upload an image for the room banner.",
+    "Belum ada foto profil. Upload gambar untuk foto ruang.":"No profile photo yet. Upload an image for the room photo.",
     "Upload foto":"Upload photo","Hapus foto":"Remove photo",
     "Kesync dari avatar Bywan Agent. Upload di sini menimpa.":"Syncs from the Bywan Agent avatar. Uploading here overrides it.",
     "Simpan perubahan":"Save changes",

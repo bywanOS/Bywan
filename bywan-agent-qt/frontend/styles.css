@@ -65,7 +65,7 @@ html[data-style="rounded"] {
   --input-bg: var(--surface);
   --card-bg: color-mix(in srgb, var(--surface) 55%, transparent);
 }
-/* Liquid Glass: panel tembus pandang + blur, sorot tepi, garis tipis. */
+/* Glass: panel tembus pandang, sorot tepi, garis tipis — tanpa blur (blur dilarang: glitch checkerboard 2026-12-08). */
 html[data-style="glass"] {
   --font: -apple-system, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
   --radius-panel: 28px; --radius-item: 18px; --radius-btn: 16px;
@@ -170,6 +170,41 @@ html[data-style="nebula"] {
   --btn-border: rgb(255 255 255 / 0.2);
   --input-bg: rgb(255 255 255 / 0.1);
   --card-bg: rgb(255 255 255 / 0.08);
+}
+/* Muse: gaya UI app Muse (flat, hairline, tanpa blur/gradien) —
+   radius 12, font Optimistic, ikon tipis 1.5px round cap.
+   WARNA TETAP IKUT TEMA WARNA TERPILIH (theme-apply.js menimpa
+   --bg/--accent inline): blok ini cuma bentuk + font + ikon.
+   Pasangan anjuran: Muse + Hitam Merah (gelap) atau Muse + Putih
+   (terang). B Bywan tetap merah — aksen biru Muse (#0088ff /
+   #4b93ff) TIDAK ada di tema warna sekarang; kalau Mr Wan mau biru
+   Muse persis, perlu tema warna baru (follow-up, bukan batch ini).
+   Optimistic belum tentu terinstal di laptop — fallback sans. */
+html[data-style="muse"] {
+  --font: "Optimistic", system-ui, sans-serif;
+  --radius-panel: 12px; --radius-item: 12px; --radius-btn: 12px;
+  --radius-chip: 999px; --radius-input: 12px; --radius-icon: 12px;
+  --radius-scroll: 999px; --radius-switch: 999px;
+  --panel-bg: var(--bg);
+  --panel-blur: none;
+  --panel-border: var(--border-soft);
+  --shadow: none;
+  --icon-stroke: 1.5; --icon-cap: round; --icon-join: round;
+  --heading-weight: 700; --heading-spacing: -0.01em;
+  --list-pad: 10px; --row-gap: 6px;
+  --row-bg: transparent;
+  --row-border: var(--border-soft);
+  --row-hover: var(--surface);
+  --tile-bg: var(--surface);
+  --tile-border: var(--border-soft); --tile-fg: var(--text);
+  --active-bg: var(--accent); --active-fg: var(--on-accent);
+  --active-role-fg: color-mix(in srgb, var(--on-accent) 72%, transparent);
+  --active-tile-bg: color-mix(in srgb, var(--on-accent) 14%, transparent); --active-tile-fg: var(--on-accent);
+  --active-badge-border: color-mix(in srgb, var(--on-accent) 60%, transparent);
+  --active-badge-fg: var(--on-accent);
+  --btn-bg: var(--surface); --btn-border: var(--border-soft);
+  --input-bg: var(--surface);
+  --card-bg: var(--surface);
 }
 /* Teks panel Nebula selalu putih/redup-putih di atas gradiennya,
    mengalahkan variabel warna tema di permukaan panel saja. */
@@ -331,10 +366,12 @@ img.brand-icon { object-fit: contain; }
    bentuknya sendiri, sudut jendela tidak pernah kotak. */
 html.shell-window, html.shell-window body,
 body.overlay-window, body.popout-window { background: transparent; }
-/* Shell Qt: panel opaque, tanpa backdrop-blur — blur+transparan di atas
-   WebEngine lain bikin isi Talk tembus & flicker (video 2026-12-08). */
+/* Shell Qt: panel tanpa backdrop-blur — blur+transparan di atas WebEngine
+   lain bikin isi Talk tembus & flicker (video 2026-12-08). Panel Glass
+   72% bg (bukan 55% Talk): paling kaca di antara gaya shell tapi tetap
+   moderat — WAJIB tes flicker/keterbacaan di laptop sebelum dibilang jadi. */
 html.shell-window { --panel-blur: none; }
-html.shell-window[data-style="glass"] { --panel-bg: color-mix(in srgb, var(--bg) 82%, var(--accent)); }
+html.shell-window[data-style="glass"] { --panel-bg: color-mix(in srgb, var(--bg) 72%, transparent); }
 html.shell-window[data-style="nebula"] { --panel-bg: linear-gradient(155deg,
   color-mix(in srgb, var(--accent) 50%, #100a24) 0%,
   color-mix(in srgb, var(--bg) 32%, #0e0c28) 46%,
@@ -374,7 +411,9 @@ body.overlay-window { overflow: hidden; background: transparent; }
 html.shell-window[data-style="glass"] .agent-dialog,
 html.shell-window[data-style="glass"] .settings,
 html.shell-window[data-style="glass"] .guide {
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.20);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 0.30),
+    inset 0 1px 0 rgba(255,255,255,.32),
+    inset 0 -1px 0 rgba(255,255,255,.08);
 }
 body.overlay-window .agent-dialog,
 body.overlay-window .settings,
@@ -881,6 +920,17 @@ html[data-style="nebula"] .section-toggle:hover { color: #ffffff; }
   background: color-mix(in srgb, var(--accent) 9%, transparent); border-color: transparent; color: color-mix(in srgb, var(--accent) 52%, #12081f);
 }
 .style-preview[data-preview="nebula"] .sp-badge { border-radius: 999px; }
+/* Preview Muse: flat, hairline, radius 12, font Optimistic — tanpa
+   gradien/blur, baris aktif aksen solid (bukan putih). */
+.style-preview[data-preview="muse"] {
+  border-radius: 12px;
+  font-family: "Optimistic", system-ui, sans-serif;
+  background: var(--bg);
+  border-color: var(--border-soft);
+}
+.style-preview[data-preview="muse"] .sp-row { border-radius: 12px; }
+.style-preview[data-preview="muse"] .sp-tile { border-radius: 12px; }
+.style-preview[data-preview="muse"] .sp-badge { border-radius: 999px; }
 
 /* Swatch warna bersih: bidang bg solid + titik aksennya, centang
    hanya pada yang terpilih. */

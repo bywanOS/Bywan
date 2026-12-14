@@ -6,13 +6,17 @@
    warna; Nebula tetap paling pekat. Gaya Bywan (default) RIGID
    radius 0, tidak rounded (koreksi Mr Wan 2026-12-07 22:36 WIB:
    "theme Bywan nggk rounded"); gradien tipis tetap. Gaya lain
-   (Rounded/Glass/Android/Nebula) radiusnya masing-masing.
+   (Rounded/Glass/Android/Nebula/Muse) radiusnya masing-masing.
    TANPA backdrop-filter/background-attachment:fixed: di Qt
    WebEngine Windows blur di atas view lain memicu glitch
    checkerboard GPU raster (video Mr Wan 2026-12-08); panel
    dibuat cukup opaque sebagai gantinya. Glass (2026-12-14): tanpa blur,
-   panel tembus 76% + sorot tepi atas — blur tetap dilarang (glitch 2026-12-08). Ikon satu ukuran optik: glyph 22px di tombol 44px, diagonal
-   (pensil/kirim) 22-26px supaya bobot visualnya sama.
+   panel tembus 55% + sorot tepi atas — blur tetap dilarang (glitch 2026-12-08).
+   Glass 1.0.51: glow tengah + sheen panel diperkuat supaya tembusnya
+   kebaca di seluruh layar (panel tetap 55%/45%, tanpa blur). Ikon satu ukuran optik: glyph 22px di tombol 44px, diagonal
+   (pensil/kirim) 22-26px supaya bobot visualnya sama. Ikon per gaya
+   via --icon-stroke/--icon-cap/--icon-join (Bywan tajam 2px,
+   Glass 1.75px, Nebula/Muse tipis 1.5px — 2026-12-15).
    Token bersama popout native + Talk (ACC preview 2026-12-08):
    radius panel/item/tombol/chip/tile satu tabel per gaya, angka
    sama persis radius*Dp() MainActivity; kontrol utama 44px,
@@ -48,29 +52,53 @@
   --radius:0px; --radius-s:0px; --radius-btn:0px; --radius-chip:0px; --radius-tile:0px;
   --nebula-from:color-mix(in srgb,var(--bg) 82%,var(--accent)); --nebula-to:color-mix(in srgb,var(--surface) 88%,var(--accent));
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  /* Ikon per gaya (1.0.51): stroke/corner per data-style di bawah. */
+  --icon-stroke:2; --icon-cap:round; --icon-join:round;
   --ok:#34d399; --warn:#fbbf24; --err:#fda4af;
 }
-html[data-style="rounded"]{--radius:20px;--radius-s:14px;--radius-btn:12px;--radius-chip:999px;--radius-tile:14px}
+html[data-style="bywan"]{--icon-stroke:2;--icon-cap:square;--icon-join:miter}
+html[data-style="rounded"]{--radius:20px;--radius-s:14px;--radius-btn:12px;--radius-chip:999px;--radius-tile:14px;
+  --icon-stroke:2;--icon-cap:round;--icon-join:round}
 html[data-style="glass"]{--radius:24px;--radius-s:18px;--radius-btn:14px;--radius-chip:999px;--radius-tile:18px;
+  --icon-stroke:1.75;--icon-cap:round;--icon-join:round;
   --panel:color-mix(in srgb,var(--surface) 55%,transparent);
   --panel-2:color-mix(in srgb,var(--surface) 45%,transparent);
   --grad-panel:linear-gradient(165deg,
-    color-mix(in srgb,#ffffff 8%,transparent),
+    color-mix(in srgb,#ffffff 12%,transparent),
     color-mix(in srgb,var(--surface) 55%,transparent) 35%,
     color-mix(in srgb,var(--surface) 45%,transparent));
+  /* 1.0.51: glow ketiga di tengah layar supaya latar punya variasi
+     yang kelihatan di seluruh layar — panel tembus 55% jadi
+     kebaca kacanya, bukan cuma di sudut. Tanpa blur (dilarang). */
   --grad-body:
     radial-gradient(900px 520px at 92% -12%,
       color-mix(in srgb,var(--accent) 26%,transparent),transparent 62%),
+    radial-gradient(720px 460px at 50% 38%,
+      color-mix(in srgb,var(--accent) 10%,transparent),transparent 65%),
     radial-gradient(760px 560px at -12% 108%,
       color-mix(in srgb,var(--accent) 16%,transparent),transparent 60%),
     linear-gradient(160deg,
       color-mix(in srgb,var(--bg) 90%,var(--accent)) 0%,
       var(--bg) 42%,
       color-mix(in srgb,var(--bg) 96%,var(--surface)) 100%)}
-html[data-style="android"]{--radius:28px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px}
+html[data-style="android"]{--radius:28px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px;
+  --icon-stroke:2;--icon-cap:round;--icon-join:round}
 html[data-style="nebula"]{--radius:26px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px;
+  --icon-stroke:1.5;--icon-cap:round;--icon-join:round;
   --panel:color-mix(in srgb,var(--surface) 94%,var(--accent));
   --panel-2:color-mix(in srgb,var(--surface) 90%,var(--bg))}
+/* Tema Muse (gaya ke-6, ACC 2026-12-15): flat, hairline, tanpa
+   gradien/blur; radius bubble 18, kartu 12, tombol 12, composer
+   pill 999, tile 12; font Optimistic; ikon tipis 1.5px round.
+   Warna terang/gelap dikirim JS (theme-boot/app.js) lewat
+   --bg/--accent/--text/--muted/--surface — di sini cuma bentuknya,
+   supaya inline style JS tidak kalah oleh selector CSS. */
+html[data-style="muse"]{--radius:18px;--radius-s:12px;--radius-btn:12px;--radius-chip:999px;--radius-tile:12px;
+  --icon-stroke:1.5;--icon-cap:round;--icon-join:round;
+  --font:Optimistic,"Helvetica Neue",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --grad-panel:var(--surface); --grad-body:var(--bg); --grad-accent:var(--accent)}
+html[data-style="muse"] .composer-pill{border-radius:999px}
+html[data-style="muse"] .topbar{background:var(--panel)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -111,7 +139,7 @@ button.primary{background:var(--grad-accent);border:1px solid color-mix(in srgb,
   display:inline-flex;align-items:center;justify-content:center;gap:8px}
 button.primary:hover{filter:brightness(1.1)}
 button.primary.big{width:100%;padding:13px 18px}
-button.primary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button.primary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 button.ghost{background:color-mix(in srgb,var(--surface) 45%,transparent);border:1px solid var(--line);border-radius:var(--radius-btn);
   padding:9px 16px;min-height:44px}
 button.ghost:hover{border-color:var(--muted)}
@@ -119,7 +147,7 @@ button.small{padding:7px 13px;min-height:36px;font-size:14px}
 .icon-btn{width:44px;height:44px;flex:0 0 auto;border-radius:var(--radius-btn);
   background:color-mix(in srgb,var(--surface) 45%,transparent);border:1px solid var(--line);display:grid;place-items:center;padding:0}
 .icon-btn:hover{border-color:var(--muted)}
-.icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .preview-banner{background:#fbbf24;color:#1b1030;font-weight:700;text-align:center;padding:8px 16px;font-size:13px}
 
 /* topbar */
@@ -135,6 +163,10 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
 /* Ikon Talk = ikon app Bywan Agent (B resmi), bukan huruf B ketik. */
 .brand-mark{width:44px;height:44px;border-radius:var(--radius-tile);box-shadow:var(--shadow-s);
   display:block;object-fit:cover;flex:0 0 auto}
+/* 1.0.51: logo B header = tombol fitur B overlay (opsi 2). Tampilannya
+   persis logo biasa — tanpa chrome tombol — supaya header tidak berubah. */
+.brand-btn{background:none;border:0;padding:0;display:grid;place-items:center;
+  border-radius:var(--radius-tile);flex:0 0 auto}
 .brand-text strong{font-size:16px;display:block;line-height:1.25}
 .brand-text small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-actions{display:flex;gap:8px;align-items:center}
@@ -172,6 +204,11 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
 .layout{flex:1;display:grid;grid-template-columns:240px minmax(0,1fr) 288px;min-height:0}
 .layout.monitor-hidden{grid-template-columns:240px minmax(0,1fr)}
 .layout.monitor-hidden .monitor{display:none}
+/* 1.0.51: fallback klik logo B di Talk mandiri — sembunyikan kolom
+   ruang (shell Bywan Agent mencegah ini lewat preventDefault dan
+   membuka overlay-nya sendiri). */
+.layout.rail-hidden{grid-template-columns:minmax(0,1fr)}
+.layout.rail-hidden .rail{display:none}
 .rail{padding:12px;display:flex;flex-direction:column;gap:8px;
   border-right:1px solid var(--line);background:var(--panel-2);overflow-y:auto}
 .rail-head{display:flex;justify-content:space-between;align-items:center;padding:0 4px}
@@ -185,6 +222,7 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
 .room-item.active{background:color-mix(in srgb,var(--accent) 22%,var(--surface));box-shadow:var(--shadow-s);color:var(--text);font-weight:700;border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
 .room-avatar{width:34px;height:34px;border-radius:var(--radius-tile);flex:0 0 auto;
   display:grid;place-items:center;font-weight:800;color:var(--accent-ink,var(--accent));background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+img.room-avatar{object-fit:cover;display:block}
 .room-item.active .room-avatar{background:var(--grad-accent);color:var(--on-accent)}
 .room-item span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rail-cta{margin-top:8px;width:100%}
@@ -196,6 +234,22 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
 .chat-title{flex:1;min-width:0}
 .chat-title h2{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chat-title small{color:var(--muted)}
+/* 1.0.51: tampilan ruang — cover banner di atas header, foto
+   profil ruang di samping judul, deskripsi di bawah meta.
+   Kosong = hidden (JS), jadi ruang lama tampil seperti biasa. */
+.room-cover{height:110px;background-size:cover;background-position:center;
+  border-bottom:1px solid var(--line);flex:none}
+.room-cover[hidden]{display:none}
+.room-head-avatar{width:44px;height:44px;border-radius:var(--radius-tile);
+  flex:0 0 auto;object-fit:cover}
+.room-head-avatar[hidden]{display:none}
+.room-desc{color:var(--muted);font-size:13px;line-height:1.45;margin:2px 0 0;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.room-desc[hidden]{display:none}
+.room-cover-edit{height:96px;border-radius:var(--radius-s);border:1px solid var(--line);
+  background:var(--surface) center/cover;display:grid;place-items:center;
+  color:var(--muted);font-size:13px;margin:6px 0}
+.room-cover-edit.has-cover{color:transparent}
 .chat-tools{display:flex;gap:8px;align-items:center}
 .chat-tools input{width:min(240px,44vw)}
 .members-toggle{display:grid}
@@ -305,7 +359,7 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
   background:var(--grad-accent);border:1px solid transparent;color:var(--on-accent);
   box-shadow:var(--shadow-s);display:grid;place-items:center;padding:0}
 .send-btn:hover{filter:brightness(1.1)}
-.send-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.send-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .chat.dragging{outline:2px dashed var(--accent);outline-offset:-8px}
 
 /* monitor + thread */
@@ -342,7 +396,7 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
   border:1px solid var(--line);color:var(--muted);border-radius:var(--radius-chip)}
 .action-icon-btn:hover{color:var(--text)}
 .action-icon-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .action-icon-btn:disabled{opacity:.45;cursor:not-allowed}
 .action-icon-btn.danger:hover{color:var(--danger,#e61b1b)}
 .thread-panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:40;
@@ -441,7 +495,7 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
 .avatar-edit{display:flex;gap:14px;align-items:center;margin:6px 0 2px}
 .avatar-edit .manage-avatar{width:64px;height:64px;font-size:24px}
 .avatar-edit-actions{display:flex;gap:8px;flex-wrap:wrap}
-label textarea{margin-top:6px;color:var(--text);font-weight:400}
+label textarea{margin-top:6px;color:var(--text);font-weight:400;width:100%}
 
 /* target dropdown membuka ke atas (bukan deretan chip) */
 .target-wrap{position:relative}
@@ -449,8 +503,8 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400}
   padding:9px 14px;border:1px solid var(--line);border-radius:var(--radius-btn);
   background:color-mix(in srgb,var(--surface) 45%,transparent);color:var(--muted);font-size:13.5px}
 .target-btn b{color:var(--text)}
-.target-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
-  stroke-linecap:round;stroke-linejoin:round;transition:transform .15s ease}
+.target-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);
+  stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join);transition:transform .15s ease}
 .target-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
 .target-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:30;
   min-width:min(300px,86vw);max-height:52dvh;overflow-y:auto;padding:6px;
@@ -472,8 +526,8 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400}
   padding:8px 14px;border:0;border-radius:var(--radius-btn);
   background:transparent;color:var(--text);font-size:13.5px;font-weight:700}
 .sel-popup button:hover{background:var(--grad-accent);color:var(--on-accent)}
-.sel-popup svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
-  stroke-linecap:round;stroke-linejoin:round}
+.sel-popup svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);
+  stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 ::selection{background:color-mix(in srgb,var(--accent) 55%,transparent)}
 
 /* --- UI ramping 2026-12-08: composer/header/member tidak numpuk ---
@@ -595,12 +649,12 @@ img.brand-chatgpt{filter:invert(1)}
   border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
   color:var(--accent)}
 .user-avatar svg{width:58%;height:58%;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .room-avatar{background:color-mix(in srgb,var(--accent) 16%,var(--surface));
   border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
   color:var(--accent)}
 .room-avatar svg{width:19px;height:19px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .room-item.active .room-avatar{
   background:color-mix(in srgb,var(--on-accent) 22%,transparent);
   border-color:color-mix(in srgb,var(--on-accent) 45%,transparent);
@@ -672,7 +726,7 @@ html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
 .member-chevron{flex:0 0 auto;display:grid;place-items:center;
   width:28px;height:28px;color:var(--muted)}
 .member-chevron svg{width:20px;height:20px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .manage-list .member-row{padding:11px 12px}
 .contact-sheet{width:min(440px,calc(100vw - 32px));max-height:88dvh;overflow-y:auto}
 .contact-head{display:flex;flex-direction:column;align-items:center;
@@ -704,7 +758,7 @@ html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
   border:1px solid var(--line);border-radius:var(--radius-btn)}
 .contact-action:hover{border-color:var(--muted)}
 .contact-action svg{width:20px;height:20px;flex:0 0 auto;fill:none;
-  stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .contact-action.danger{color:var(--err)}
 .contact-action.danger:hover{border-color:var(--err)}
 .contact-confirm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
@@ -731,7 +785,7 @@ html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
 .rail-ai{display:flex;align-items:center;justify-content:center;gap:8px;
   width:100%;margin-top:8px}
 .rail-ai svg{width:20px;height:20px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 /* AI API taste pass (Mr Wan 2026-12-08 21:18): satu makna satu
    ikon, gap layout satu token 12, kartu satu struktur
    (kepala 44 + kaki 44), aksi ikon saja 44 rata kanan,
@@ -740,7 +794,7 @@ html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
 .ai-icon{display:inline-grid;place-items:center;flex:0 0 auto;
   width:18px;height:18px}
 .ai-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .ai-head{margin-bottom:4px}
 .ai-head-actions{display:flex;gap:12px;align-items:center}
 .ai-intro{margin:0 0 16px}
@@ -793,7 +847,7 @@ button.ai-action{display:inline-grid;place-items:center;width:44px;height:44px;
   min-height:44px;padding:0;flex:0 0 44px;cursor:pointer}
 .ai-action .ai-icon{width:18px;height:18px}
 .ai-action>svg{width:18px;height:18px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .ai-card-actions .ai-action{background:none;border:1px solid var(--line);
   color:var(--muted);border-radius:var(--radius-btn)}
 .ai-card-actions .ai-action:hover{color:var(--text)}
@@ -881,7 +935,7 @@ label .dd{color:var(--text);font-weight:400}
 .dd-icon{display:inline-grid;place-items:center;flex:0 0 auto;
   width:28px;height:28px;color:var(--muted)}
 .dd-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .dd-brand{display:inline-grid;place-items:center;flex:0 0 auto;
   width:28px;height:28px;border-radius:var(--radius-tile);
   overflow:hidden}
@@ -946,7 +1000,7 @@ label .dd{color:var(--text);font-weight:400}
 .rail-contacts{display:flex;align-items:center;justify-content:center;
   gap:8px;width:100%;margin-top:8px}
 .rail-contacts svg{width:20px;height:20px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .contacts-sheet{max-height:92dvh;overflow-y:auto}
 .contact-badge{display:inline-block;font-size:11px;font-weight:800;
   border:1px solid var(--warn);color:var(--warn);
@@ -996,8 +1050,8 @@ label .dd{color:var(--text);font-weight:400}
   font-size:12px;font-weight:600;color:var(--muted);line-height:1.35;
   max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .reply-head-label svg{width:14px;height:14px;flex:0 0 auto;fill:none;
-  stroke:currentColor;stroke-width:2;stroke-linecap:round;
-  stroke-linejoin:round}
+  stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);
+  stroke-linejoin:var(--icon-join)}
 .reply-head-label b{color:var(--text);font-weight:700}
 .reply-head .reply-quote{width:auto;max-width:min(420px,100%);
   text-align:left;background:color-mix(in srgb,var(--surface) 62%,transparent);
@@ -1011,7 +1065,7 @@ label .dd{color:var(--text);font-weight:400}
 
 /* --- composer pill: input atas, kontrol satu baris bawah --- */
 .composer{width:min(820px,calc(100% - 40px));margin:0 auto 16px;
-  background:none;border:0;box-shadow:none;padding:0}
+  background:none;border:0;box-shadow:none;padding:0;position:relative}
 .composer-pill{background:var(--grad-panel);border:1px solid var(--line);
   box-shadow:var(--shadow);border-radius:var(--radius);
   padding:8px 10px 10px}
@@ -1049,8 +1103,8 @@ label .dd{color:var(--text);font-weight:400}
   background:color-mix(in srgb,var(--accent) 14%,transparent);
   outline:none}
 .attach-menu svg{width:20px;height:20px;flex:0 0 auto;fill:none;
-  stroke:currentColor;stroke-width:2;stroke-linecap:round;
-  stroke-linejoin:round;color:var(--muted)}
+  stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);
+  stroke-linejoin:var(--icon-join);color:var(--muted)}
 .target-wrap{flex:0 1 auto;min-width:0}
 .target-btn{min-height:40px;height:40px;padding:5px 10px;gap:6px;
   max-width:100%;background:transparent;border-color:transparent;
@@ -1075,7 +1129,7 @@ label .dd{color:var(--text);font-weight:400}
   border-radius:var(--radius-chip);cursor:pointer}
 .reply-cancel:hover{color:var(--text)}
 .reply-cancel svg{width:16px;height:16px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .composer-pill .pending-files{padding:2px 4px 6px}
 .composer-pill .card-panel{margin:2px 0 8px}
 .composer .msg{margin:8px 4px 0}
@@ -1121,7 +1175,16 @@ label .dd{color:var(--text);font-weight:400}
   display:inline-grid;place-items:center;font-size:9px;font-weight:700;
   background:var(--surface);color:var(--muted)}
 .read-avatar img{width:100%;height:100%;object-fit:cover}
-.typing-bar{padding:2px 14px 6px;display:flex;flex-direction:column;gap:4px}
+/* 1.0.51 stage-5: bar typing TIDAK lagi di flow — dia anak .composer
+   yang mengambang di atasnya (position:absolute, bottom:calc(100%+8px)).
+   Sebelumnya dia duduk di antara timeline dan composer: tiap kali
+   agent mulai/berhenti mengetik, tinggi timeline berubah dan baris
+   pesan yang sedang dibaca lompat. Sekarang muncul/hilang tanpa
+   menggeser layout apa pun. pointer-events:none supaya tidak
+   menghalangi klik pesan di bawahnya. */
+.typing-bar{position:absolute;left:0;bottom:calc(100% + 8px);z-index:15;
+  display:flex;flex-direction:column;gap:4px;pointer-events:none;
+  width:max-content;max-width:100%}
 .typing-bar[hidden]{display:none}
 .typing-row{display:flex;align-items:center;gap:8px}
 .typing-avatar{width:24px;height:24px;border-radius:999px;overflow:hidden;
