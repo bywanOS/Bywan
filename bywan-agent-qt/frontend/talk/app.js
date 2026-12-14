@@ -2817,6 +2817,13 @@ function fmtSize(n) {
 }
 // Grid gambar ala WhatsApp (Mr Wan 2026-12-14): 1 gambar tampil
 // penuh seperti dulu, 2+ jadi grid rapat, 5+ cuma 4 tile + "+N".
+// Tinggi render gambar lampiran yang sudah pernah tampil, per URL
+// (Talk 1.0.47): rebuild membuat ulang semua <img> dalam keadaan
+// belum load (tinggi 0) — baris di atas jangkar menciut, scrollAnchor
+// salah hitung, viewport lompat ke atas. Gambar yang sudah tampil
+// langsung diberi tinggi terakhirnya supaya layout tidak menciut.
+// Grid 2/3/4/more tidak perlu: tingginya fixed 160px di CSS.
+const imgSizeCache = new Map();
 function renderAttachments(m, bubble) {
   const atts = m.attachments || [];
   const imgTotal = atts.filter((a) => a && a.url && (a.type || "").startsWith("image/")).length;
@@ -2835,6 +2842,12 @@ function renderAttachments(m, bubble) {
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
       const img = document.createElement("img");
       img.alt = a.name || "gambar"; img.loading = "lazy";
+      // Tinggi terakhir dari cache (Talk 1.0.47): gambar tunggal
+      // tanpa preset menciut ke 0 tiap rebuild, viewport lompat.
+      if (imgTotal === 1) {
+        const cachedH = imgSizeCache.get(a.url);
+        if (cachedH) img.style.height = cachedH + "px";
+      }
       // Kompensasi layout shift (Talk 699/700): gambar lazy tanpa
       // dimensi tumbuh 0 -> 320px saat load; kalau gambarnya di atas
       // viewport, geser scrollTop sebesar pertumbuhannya supaya
@@ -2845,7 +2858,17 @@ function renderAttachments(m, bubble) {
         if (img.closest(".attach-grid-2,.attach-grid-3,.attach-grid-4,.attach-grid-more")) return;
         const wrap = img.closest("#threadList") || img.closest("#timeline");
         if (!wrap) return;
-        const dh = img.offsetHeight;
+        // Catat tinggi alami untuk rebuild berikut (Talk 1.0.47):
+        // preset dihapus dulu supaya yang tercatat bukan preset,
+        // dan dh = pertumbuhan sebenarnya (alami - preset).
+        let dh = img.offsetHeight;
+        if (imgTotal === 1) {
+          const prevH = imgSizeCache.get(a.url) || 0;
+          img.style.height = "";
+          const natH = img.offsetHeight;
+          imgSizeCache.set(a.url, natH);
+          dh = natH - prevH;
+        }
         if (dh <= 0) return;
         if (isNearBottom(wrap)) { wrap.scrollTop = wrap.scrollHeight; return; }
         const wRect = wrap.getBoundingClientRect();
@@ -3178,12 +3201,17 @@ function refreshReadReceipts() {
     (m.sender_name || "").toLowerCase().includes(q));
   const readers = readersByMessage(shown);
   for (const row of wrap.querySelectorAll("[data-msg-id]")) {
+    // Bubble juga bawa data-msg-id tapi tidak punya .msg-col —
+    // tanpa guard ini, pesan yang sudah dibaca melempar TypeError
+    // dan restoreScroll di bawah tidak pernah jalan.
+    const col = row.querySelector(".msg-col");
+    if (!col) continue;
     const readBy = readers.get(Number(row.dataset.msgId));
     let box = row.querySelector(".read-receipts");
     if (!readBy || !readBy.length) { if (box) box.remove(); continue; }
     if (!box) {
       box = el("div", "read-receipts");
-      row.querySelector(".msg-col").append(box);
+      col.append(box);
     }
     box.setAttribute("aria-label",
       "Sudah dibaca " + readBy.map((r) => r.name).join(", "));
