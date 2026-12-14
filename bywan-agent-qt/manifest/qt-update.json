@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.50",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.50/BywanAgent-Setup-1.0.50.exe",
-  "sha256": "C57AA2B3362602A2E4156D0132ADDD9F63162406226184651478E79F6B8BC4F3",
-  "notes": "Talk: anti-dobel pesan + download file beneran + Glass v2 (panel tembus + glow latar) + auto-scroll tahap 4 + klik kanan salin pesan"
+  "version": "1.0.51",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.51/BywanAgent-Setup-1.0.51.exe",
+  "sha256": "59029FFDFFC2F11BEA927770227477B46CECA60CB18EE1A7F23A6E397B46B55A",
+  "notes": "Talk: logo B opsi 2 + copy-seleksi + preview Drive + sandbox dicegat + panel glass + settingan room + tema Muse + ikon per-tema + scroll tahap 5 + typing agent"
 }
