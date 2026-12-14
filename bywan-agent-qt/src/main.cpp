@@ -1654,11 +1654,11 @@ private:
         QPainterPath path;
         int i = 0;
         const int n = d.length();
-        QChar cmd = 0;
+        QChar cmd; // null = belum ada perintah (default QChar null, jangan = 0: MSVC tolak int->QChar)
         double cx = 0, cy = 0, sx = 0, sy = 0; // posisi + awal subpath
         double px = 0, py = 0; // kontrol kubik sebelumnya (untuk S)
         double qx = 0, qy = 0; // kontrol kuadrat sebelumnya (untuk T)
-        QChar prevCmd = 0;
+        QChar prevCmd;
         auto num = [&](double &v) { return svgReadNumber(d, i, v); };
         while (true) {
             while (i < n && (d[i] == QLatin1Char(' ') || d[i] == QLatin1Char(',')
@@ -1666,7 +1666,7 @@ private:
                              || d[i] == QLatin1Char('\r'))) ++i;
             if (i >= n) break;
             if (d[i].isLetter()) { cmd = d[i]; ++i; }
-            else if (cmd == 0) break; // data tanpa perintah
+            else if (cmd.isNull()) break; // data tanpa perintah
             const bool rel = cmd.isLower();
             const QChar c = cmd.toUpper();
             if (c == QLatin1Char('M')) {
