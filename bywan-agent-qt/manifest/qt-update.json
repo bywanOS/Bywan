@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.46",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.46/BywanAgent-Setup-1.0.46.exe",
-  "sha256": "DA1CB1B3B5C118B2420A0439FB748EBBF2A26EC6F5BF42AB8614E7A8032AC391",
-  "notes": "Talk: auto-scroll tidak lagi narik timeline ke bawah + pill Pesan baru + posisi scroll dijangkar (tahap 1+2)"
+  "version": "1.0.47",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.47/BywanAgent-Setup-1.0.47.exe",
+  "sha256": "9EF5408396AD4B0286657E94F922BB5A3FD38644ACFBD74BA63FF6497B5A7681",
+  "notes": "Talk: auto-scroll tahap 3 — cache tinggi gambar + guard read-receipt"
 }
