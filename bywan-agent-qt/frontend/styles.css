@@ -334,7 +334,7 @@ body.overlay-window, body.popout-window { background: transparent; }
 /* Shell Qt: panel opaque, tanpa backdrop-blur — blur+transparan di atas
    WebEngine lain bikin isi Talk tembus & flicker (video 2026-12-08). */
 html.shell-window { --panel-blur: none; }
-html.shell-window[data-style="glass"] { --panel-bg: color-mix(in srgb, var(--bg) 94%, var(--accent)); }
+html.shell-window[data-style="glass"] { --panel-bg: color-mix(in srgb, var(--bg) 82%, var(--accent)); }
 html.shell-window[data-style="nebula"] { --panel-bg: linear-gradient(155deg,
   color-mix(in srgb, var(--accent) 50%, #100a24) 0%,
   color-mix(in srgb, var(--bg) 32%, #0e0c28) 46%,
@@ -370,6 +370,11 @@ body.overlay-window { overflow: hidden; background: transparent; }
   clip-path: inset(0 round var(--radius-panel));
   box-shadow: var(--shadow);
   color: var(--text);
+}
+html.shell-window[data-style="glass"] .agent-dialog,
+html.shell-window[data-style="glass"] .settings,
+html.shell-window[data-style="glass"] .guide {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.20);
 }
 body.overlay-window .agent-dialog,
 body.overlay-window .settings,

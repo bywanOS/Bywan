@@ -10,7 +10,8 @@
    TANPA backdrop-filter/background-attachment:fixed: di Qt
    WebEngine Windows blur di atas view lain memicu glitch
    checkerboard GPU raster (video Mr Wan 2026-12-08); panel
-   dibuat cukup opaque sebagai gantinya. Ikon satu ukuran optik: glyph 22px di tombol 44px, diagonal
+   dibuat cukup opaque sebagai gantinya. Glass (2026-12-14): tanpa blur,
+   panel tembus 76% + sorot tepi atas — blur tetap dilarang (glitch 2026-12-08). Ikon satu ukuran optik: glyph 22px di tombol 44px, diagonal
    (pensil/kirim) 22-26px supaya bobot visualnya sama.
    Token bersama popout native + Talk (ACC preview 2026-12-08):
    radius panel/item/tombol/chip/tile satu tabel per gaya, angka
@@ -51,7 +52,8 @@
 }
 html[data-style="rounded"]{--radius:20px;--radius-s:14px;--radius-btn:12px;--radius-chip:999px;--radius-tile:14px}
 html[data-style="glass"]{--radius:24px;--radius-s:18px;--radius-btn:14px;--radius-chip:999px;--radius-tile:18px;
-  --panel:color-mix(in srgb,var(--surface) 90%,var(--bg))}
+  --panel:color-mix(in srgb,var(--surface) 76%,transparent);
+  --panel-2:color-mix(in srgb,var(--surface) 66%,transparent)}
 html[data-style="android"]{--radius:28px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px}
 html[data-style="nebula"]{--radius:26px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px;
   --panel:color-mix(in srgb,var(--surface) 94%,var(--accent));
@@ -113,7 +115,9 @@ button.small{padding:7px 13px;min-height:36px;font-size:14px}
   background:color-mix(in srgb,var(--bg) 94%,var(--surface));
   border-bottom:1px solid var(--line)}
 html[data-style="nebula"] .topbar{background:var(--panel)}
-html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(--surface))}
+html[data-style="glass"] .topbar{background:var(--panel);box-shadow:inset 0 1px 0 rgba(255,255,255,.20)}
+html[data-style="glass"] .bubble{box-shadow:var(--shadow-s),inset 0 1px 0 rgba(255,255,255,.14)}
+html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.14)}
 .brand{display:flex;gap:12px;align-items:center;min-width:0}
 /* Ikon Talk = ikon app Bywan Agent (B resmi), bukan huruf B ketik. */
 .brand-mark{width:44px;height:44px;border-radius:var(--radius-tile);box-shadow:var(--shadow-s);
