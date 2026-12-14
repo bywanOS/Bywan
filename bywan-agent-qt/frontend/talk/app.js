@@ -2824,6 +2824,19 @@ function fmtSize(n) {
 // langsung diberi tinggi terakhirnya supaya layout tidak menciut.
 // Grid 2/3/4/more tidak perlu: tingginya fixed 160px di CSS.
 const imgSizeCache = new Map();
+// Stage 4 (Mr Wan 2026-12-14): snapshot heights of live single images
+// BEFORE a rebuild. The old <img> already shows its true height (it
+// holds decoded data) even when the URL is not in imgSizeCache and not
+// in the browser's decoded cache — so the rebuild preset is always
+// right, whatever the cache state. Only heights > 0 are recorded
+// (0 = not loaded yet, and must never overwrite a good cached value).
+function snapshotImgHeights(wrap) {
+  if (!wrap) return;
+  for (const img of wrap.querySelectorAll(".attach-grid-1 img")) {
+    const h = img.offsetHeight;
+    if (h > 0) imgSizeCache.set(img.getAttribute("src"), h);
+  }
+}
 function renderAttachments(m, bubble) {
   const atts = m.attachments || [];
   const imgTotal = atts.filter((a) => a && a.url && (a.type || "").startsWith("image/")).length;
@@ -2831,6 +2844,17 @@ function renderAttachments(m, bubble) {
   const flushGrid = () => {
     if (!grid) return;
     grid.className = "attach-grid attach-grid-" + (gridCount > 4 ? "more" : gridCount);
+    // Stage 4: a single-image grid (also when imgTotal > 1 but images
+    // are split by files) gets the same height preset as a lone image.
+    // Without it the row collapses to 0 on rebuild and the load handler
+    // later over-compensates by the full height on every rebuild.
+    if (gridCount === 1) {
+      for (const im of grid.querySelectorAll("img")) {
+        const h = imgSizeCache.get(im.getAttribute("src"));
+        if (h) im.style.height = h + "px";
+        else im.style.minHeight = "160px";
+      }
+    }
     bubble.append(grid); grid = null; gridCount = 0;
   };
   for (const a of atts) {
@@ -2847,6 +2871,7 @@ function renderAttachments(m, bubble) {
       if (imgTotal === 1) {
         const cachedH = imgSizeCache.get(a.url);
         if (cachedH) img.style.height = cachedH + "px";
+        else img.style.minHeight = "160px";
       }
       // Kompensasi layout shift (Talk 699/700): gambar lazy tanpa
       // dimensi tumbuh 0 -> 320px saat load; kalau gambarnya di atas
@@ -2858,18 +2883,20 @@ function renderAttachments(m, bubble) {
         if (img.closest(".attach-grid-2,.attach-grid-3,.attach-grid-4,.attach-grid-more")) return;
         const wrap = img.closest("#threadList") || img.closest("#timeline");
         if (!wrap) return;
-        // Catat tinggi alami untuk rebuild berikut (Talk 1.0.47):
-        // preset dihapus dulu supaya yang tercatat bukan preset,
-        // dan dh = pertumbuhan sebenarnya (alami - preset).
-        let dh = img.offsetHeight;
-        if (imgTotal === 1) {
-          const prevH = imgSizeCache.get(a.url) || 0;
-          img.style.height = "";
-          const natH = img.offsetHeight;
-          imgSizeCache.set(a.url, natH);
-          dh = natH - prevH;
-        }
-        if (dh <= 0) return;
+        // Tinggi sebelum load (Talk 1.0.49): preset cache, atau
+        // placeholder 160px kalau belum pernah ke-cache. Placeholder
+        // bikin baris tidak menciut ke 0 tiap rebuild; selisihnya
+        // dikompensasi DUA ARAH supaya viewport diam — tumbuh maupun
+        // menciut. (Dulu: dh <= 0 dibuang, jadi menciut tidak pernah
+        // dikompensasi; dan gambar yang belum pernah load menciut ke 0
+        // tiap rebuild — itulah lompat acak ke atas/bawah.)
+        const prevH = imgSizeCache.get(a.url) || 160;
+        img.style.height = "";
+        img.style.minHeight = "";
+        const nowH = img.offsetHeight;
+        if (img.closest(".attach-grid-1")) imgSizeCache.set(a.url, nowH);
+        const dh = nowH - prevH;
+        if (dh === 0) return;
         if (isNearBottom(wrap)) { wrap.scrollTop = wrap.scrollHeight; return; }
         const wRect = wrap.getBoundingClientRect();
         const imgTop = img.getBoundingClientRect().top - wRect.top + wrap.scrollTop;
@@ -3071,6 +3098,21 @@ if ($("newMsgPill")) $("newMsgPill").onclick = jumpToLatest;
 if ($("timeline")) $("timeline").addEventListener("scroll", () => {
   if (isNearBottom($("timeline"))) { pendingNewCount = 0; hideNewMsgPill(); }
 }, { passive: true });
+// Klik kanan menyalin isi pesan (Mr Wan 2026-12-14): menu native
+// hanya menampilkan Salin kalau ada teks terseleksi. Tanpa seleksi,
+// pilih dulu isi bubble di bawah kursor supaya Salin muncul.
+document.addEventListener("contextmenu", (e) => {
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed) return;
+  const t = e.target;
+  if (!t || !t.closest) return;
+  const bubble = t.closest(".bubble") || t.closest("[data-msg-id]")?.querySelector(".bubble");
+  if (!bubble) return;
+  const range = document.createRange();
+  range.selectNodeContents(bubble);
+  sel.removeAllRanges();
+  sel.addRange(range);
+});
 
 // Scroll-restore (Mr Wan 2026-12-14, Talk 699/700): renderTimeline()
 // membangun ulang seluruh timeline lewat replaceChildren() — tanpa
@@ -3101,6 +3143,7 @@ function renderTimeline(scrollBottom = false) {
   const anchor = scrollBottom ? null : scrollAnchor(wrap);
   const q = $("searchInput").value.trim().toLowerCase();
   const byId = new Map(messages.map((m) => [m.id, m]));
+  snapshotImgHeights(wrap);
   wrap.replaceChildren();
   messages.forEach(normalizeMessage);
   const shown = messages.filter((m) =>
@@ -3280,6 +3323,7 @@ function renderThread(scrollBottom = false) {
   $("threadTitle").textContent = "Komentar · " + root.sender_name;
   const wrap = $("threadList");
   const anchor = scrollBottom ? null : scrollAnchor(wrap);
+  snapshotImgHeights(wrap);
   wrap.replaceChildren();
   const rootBox = el("div", "thread-root");
   rootBox.append(el("b", null, root.sender_name),
