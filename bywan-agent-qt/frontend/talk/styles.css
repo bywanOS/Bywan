@@ -174,7 +174,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
 .rail-note{color:var(--muted);font-size:12px;line-height:1.55;margin:auto 4px 0}
 
 /* chat */
-.chat{display:flex;flex-direction:column;min-width:0;min-height:0}
+.chat{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
 .chat-head{display:flex;gap:12px;align-items:center;padding:14px 20px 10px;border-bottom:1px solid var(--line)}
 .chat-title{flex:1;min-width:0}
 .chat-title h2{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -182,7 +182,13 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
 .chat-tools{display:flex;gap:8px;align-items:center}
 .chat-tools input{width:min(240px,44vw)}
 .members-toggle{display:grid}
-.timeline{flex:1;overflow-y:auto;padding:12px 20px 16px;display:flex;flex-direction:column;gap:4px}
+.timeline{flex:1;overflow-y:auto;overflow-anchor:none;padding:12px 20px 16px;display:flex;flex-direction:column;gap:4px}
+.new-msg-pill{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:25;
+  padding:7px 16px;border-radius:999px;border:1px solid var(--line);
+  background:var(--accent);color:var(--on-accent);box-shadow:var(--shadow-s);
+  font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.new-msg-pill[hidden]{display:none}
+.new-msg-pill:hover{filter:brightness(1.1)}
 .date-divider{align-self:center;color:var(--muted);font-size:12px;font-weight:700;
   letter-spacing:.08em;text-transform:uppercase;margin:16px 0 8px;
   border:1px solid var(--line);border-radius:var(--radius-chip);padding:4px 14px;
@@ -325,7 +331,7 @@ html[data-style="glass"] .topbar{background:color-mix(in srgb,var(--bg) 92%,var(
 .thread-panel{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);z-index:40;
   background:var(--grad-panel);border-left:1px solid var(--line);box-shadow:var(--shadow);
   display:flex;flex-direction:column;padding:16px;gap:12px}
-.thread-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.thread-list{flex:1;overflow-y:auto;overflow-anchor:none;display:flex;flex-direction:column;gap:14px}
 .thread-root{border-bottom:1px solid var(--line);padding-bottom:12px}
 .thread-comment{display:flex;gap:10px}
 .thread-composer{display:flex;gap:8px;align-items:end}

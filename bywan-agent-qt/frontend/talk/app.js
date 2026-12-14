@@ -310,7 +310,7 @@ async function systemNotice(body) {
       id: "notice-" + Date.now(), kind: "system", sender: "Sistem",
       body, created_at: new Date().toISOString(),
     }));
-    renderTimeline(true);
+    renderTimeline(isNearBottom($("timeline"), 120));
     return;
   }
   const me = myMember();
@@ -323,7 +323,7 @@ async function systemNotice(body) {
     if (!messages.some((m) => m.id === data.id)) {
       messages.push(normalizeMessage(data));
     }
-    renderTimeline(true);
+    renderTimeline(isNearBottom($("timeline"), 120));
     return;
   }
   const n = {
@@ -335,7 +335,7 @@ async function systemNotice(body) {
   try { localStorage.setItem(noticeKey(), JSON.stringify(localNotices)); }
   catch { /* storage penuh: notice tetap tampil sesi ini */ }
   messages.push(normalizeMessage({ ...n }));
-  renderTimeline(true);
+  renderTimeline(isNearBottom($("timeline"), 120));
 }
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -856,10 +856,19 @@ function subscribe() {
       (payload) => {
         const incoming = normalizeMessage(payload.new);
         if (!messages.some((m) => m.id === incoming.id)) {
+          // Hanya ikut ke bawah bila sudah dekat bawah / pesan
+          // sendiri; kalau user sedang membaca di atas, posisi
+          // dipertahankan dan pill "pesan baru ↓" yang muncul.
+          const nearBottom = isNearBottom($("timeline"));
+          const mine = isOwnName(incoming.sender_name);
           messages.push(incoming);
-          renderTimeline(true);
+          renderTimeline(nearBottom || mine);
+          if (!nearBottom && !mine) {
+            pendingNewCount++;
+            showNewMsgPill(pendingNewCount);
+          }
           markOwnRead();
-          if (threadRoot) renderThread();
+          if (threadRoot) renderThread(isNearBottom($("threadList")) || mine);
           // Shell Qt/Tauri menandai tab aktif lewat __bywanActive:
           // document.hasFocus() di view yang ditumpuk bisa tetap
           // true walau Talk tidak kelihatan, dot unread tidak
@@ -2825,7 +2834,25 @@ function renderAttachments(m, bubble) {
       const link = el("a", "attach-img");
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
       const img = document.createElement("img");
-      img.src = a.url; img.alt = a.name || "gambar"; img.loading = "lazy";
+      img.alt = a.name || "gambar"; img.loading = "lazy";
+      // Kompensasi layout shift (Talk 699/700): gambar lazy tanpa
+      // dimensi tumbuh 0 -> 320px saat load; kalau gambarnya di atas
+      // viewport, geser scrollTop sebesar pertumbuhannya supaya
+      // viewport diam; kalau user sudah dekat bawah, tempel lagi ke
+      // bawah. Grid 2/3/4/more tingginya sudah fixed 160px di CSS,
+      // jadi tidak perlu kompensasi.
+      img.addEventListener("load", () => {
+        if (img.closest(".attach-grid-2,.attach-grid-3,.attach-grid-4,.attach-grid-more")) return;
+        const wrap = img.closest("#threadList") || img.closest("#timeline");
+        if (!wrap) return;
+        const dh = img.offsetHeight;
+        if (dh <= 0) return;
+        if (isNearBottom(wrap)) { wrap.scrollTop = wrap.scrollHeight; return; }
+        const wRect = wrap.getBoundingClientRect();
+        const imgTop = img.getBoundingClientRect().top - wRect.top + wrap.scrollTop;
+        if (imgTop <= wrap.scrollTop) wrap.scrollTop += dh;
+      });
+      img.src = a.url;
       link.append(img);
       if (gridCount === 4 && imgTotal > 4) link.append(el("span", "attach-more", "+" + (imgTotal - 4)));
       if (gridCount > 4) link.classList.add("more-hidden");
@@ -2990,8 +3017,65 @@ async function sendOwnTyping(clear = false) {
     .eq("id", meRow.id);
 }
 
+// Auto-scroll (Mr Wan 2026-12-14, Talk 636/651): pesan baru tidak
+// boleh menarik timeline ke bawah saat user sedang membaca pesan
+// lama. Scroll otomatis hanya bila user sudah dekat bawah (+-120px)
+// atau pesannya sendiri; kalau tidak, tampil pill "pesan baru".
+const NEAR_BOTTOM_PX = 120;
+function isNearBottom(wrap, px = NEAR_BOTTOM_PX) {
+  if (!wrap) return true;
+  return wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight <= px;
+}
+let pendingNewCount = 0;
+function showNewMsgPill(n) {
+  const p = $("newMsgPill");
+  if (!p) return;
+  p.textContent = n > 1 ? n + " pesan baru ↓" : "Pesan baru ↓";
+  p.hidden = false;
+}
+function hideNewMsgPill() {
+  const p = $("newMsgPill");
+  if (p) p.hidden = true;
+}
+function jumpToLatest() {
+  const wrap = $("timeline");
+  pendingNewCount = 0;
+  hideNewMsgPill();
+  if (wrap) wrap.scrollTop = wrap.scrollHeight;
+}
+// Pill + sembunyikan pill saat user scroll sendiri sampai bawah.
+if ($("newMsgPill")) $("newMsgPill").onclick = jumpToLatest;
+if ($("timeline")) $("timeline").addEventListener("scroll", () => {
+  if (isNearBottom($("timeline"))) { pendingNewCount = 0; hideNewMsgPill(); }
+}, { passive: true });
+
+// Scroll-restore (Mr Wan 2026-12-14, Talk 699/700): renderTimeline()
+// membangun ulang seluruh timeline lewat replaceChildren() — tanpa
+// pemulihan posisi, viewport lompat tiap ada pesan baru. Jangkar =
+// baris pertama yang terlihat; posisinya dipulihkan setelah rebuild,
+// supaya baris yang sama tetap di tempat yang sama di layar.
+// overflow-anchor bawaan browser dimatikan di CSS (.timeline,
+// .thread-list) supaya tidak dobel-kompensasi dengan pemulihan ini.
+function scrollAnchor(wrap) {
+  if (!wrap) return null;
+  const wRect = wrap.getBoundingClientRect();
+  for (const row of wrap.querySelectorAll("[data-msg-id]")) {
+    const r = row.getBoundingClientRect();
+    if (r.bottom > wRect.top) return { id: row.dataset.msgId, off: r.top - wRect.top };
+  }
+  return null;
+}
+function restoreScroll(wrap, anchor) {
+  if (!wrap || !anchor) return;
+  const row = wrap.querySelector(`[data-msg-id="${anchor.id}"]`);
+  if (!row) return;
+  const wRect = wrap.getBoundingClientRect();
+  wrap.scrollTop += (row.getBoundingClientRect().top - wRect.top) - anchor.off;
+}
+
 function renderTimeline(scrollBottom = false) {
   const wrap = $("timeline");
+  const anchor = scrollBottom ? null : scrollAnchor(wrap);
   const q = $("searchInput").value.trim().toLowerCase();
   const byId = new Map(messages.map((m) => [m.id, m]));
   wrap.replaceChildren();
@@ -3068,7 +3152,14 @@ function renderTimeline(scrollBottom = false) {
     row.append(col);
     wrap.append(row);
   }
-  if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
+  if (scrollBottom) {
+    wrap.scrollTop = wrap.scrollHeight;
+    // Sudah di bawah: tidak ada pesan baru yang belum terlihat.
+    pendingNewCount = 0;
+    hideNewMsgPill();
+  } else {
+    restoreScroll(wrap, anchor);
+  }
 }
 
 // Perbarui ikon "sudah dibaca" di tempat tanpa membangun ulang
@@ -3078,6 +3169,9 @@ function renderTimeline(scrollBottom = false) {
 function refreshReadReceipts() {
   const wrap = $("timeline");
   if (!wrap || !messages.length) return;
+  // Baris read-receipt disisipkan di atas viewport tiap event
+  // realtime members — pulihkan posisi scroll supaya tidak lompat.
+  const anchor = scrollAnchor(wrap);
   const q = ($("searchInput").value || "").trim().toLowerCase();
   const shown = messages.filter((m) =>
     !q || (m.body || "").toLowerCase().includes(q) ||
@@ -3100,6 +3194,7 @@ function refreshReadReceipts() {
       box.append(av);
     }
   }
+  restoreScroll(wrap, anchor);
 }
 function emptyState(q) {
   const box = el("div", "empty");
@@ -3142,7 +3237,7 @@ function openThread(m) {
   threadRoot = m;
   threadPendingFiles = [];
   $("threadPanel").hidden = false;
-  renderThread();
+  renderThread(true);
   $("threadInput").focus();
 }
 function closeThread() {
@@ -3150,12 +3245,13 @@ function closeThread() {
   const panel = $("threadPanel");
   if (panel) panel.hidden = true;
 }
-function renderThread() {
+function renderThread(scrollBottom = false) {
   if (!threadRoot) return;
   const byId = new Map(messages.map((m) => [m.id, m]));
   const root = byId.get(threadRoot.id) || threadRoot;
   $("threadTitle").textContent = "Komentar · " + root.sender_name;
   const wrap = $("threadList");
+  const anchor = scrollBottom ? null : scrollAnchor(wrap);
   wrap.replaceChildren();
   const rootBox = el("div", "thread-root");
   rootBox.append(el("b", null, root.sender_name),
@@ -3185,7 +3281,8 @@ function renderThread() {
     row.append(col);
     wrap.append(row);
   }
-  wrap.scrollTop = wrap.scrollHeight;
+  if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
+  else restoreScroll(wrap, anchor);
   renderPending();
 }
 $("threadCloseBtn").onclick = closeThread;
@@ -3211,7 +3308,7 @@ $("threadSendBtn").onclick = async () => {
   threadPendingFiles = [];
   $("threadInput").value = "";
   await sendCore(body, { reply: threadRoot, threadId: threadRoot.id, files });
-  renderThread();
+  renderThread(true);
 };
 $("threadInput").onkeydown = (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -3482,7 +3579,7 @@ async function sendCore(bodyText, opts = {}) {
       created_at: new Date().toISOString(),
     }));
     renderTimeline(true);
-    if (threadRoot) renderThread();
+    if (threadRoot) renderThread(true);
     return true;
   }
   const me = myMember();
@@ -3546,7 +3643,7 @@ async function sendCore(bodyText, opts = {}) {
   normalizeMessage(data);
   if (!messages.some((m) => m.id === data.id)) messages.push(data);
   renderTimeline(true);
-  if (threadRoot) renderThread();
+  if (threadRoot) renderThread(true);
   if (me) supabase.from("members").update({
     status: $("ownStatus").value, last_seen_at: new Date().toISOString(),
   }).eq("id", me.id).then(() => {});
