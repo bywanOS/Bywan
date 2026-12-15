@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.51",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.51/BywanAgent-Setup-1.0.51.exe",
-  "sha256": "59029FFDFFC2F11BEA927770227477B46CECA60CB18EE1A7F23A6E397B46B55A",
-  "notes": "Talk: logo B opsi 2 + copy-seleksi + preview Drive + sandbox dicegat + panel glass + settingan room + tema Muse + ikon per-tema + scroll tahap 5 + typing agent"
+  "version": "1.0.52",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.52/BywanAgent-Setup-1.0.52.exe",
+  "sha256": "EAC7ED6E541AC3F68A9BCA0559FE96383621FCAA55618809B122AD8B8263358F",
+  "notes": "Talk: tombol B melayang balik (tampil di luar Talk saja) + navigasi ke Talk pulih"
 }
