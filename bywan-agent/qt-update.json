@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.52",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.52/BywanAgent-Setup-1.0.52.exe",
-  "sha256": "EAC7ED6E541AC3F68A9BCA0559FE96383621FCAA55618809B122AD8B8263358F",
-  "notes": "Talk: tombol B melayang balik (tampil di luar Talk saja) + navigasi ke Talk pulih"
+  "version": "1.0.53",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.53/BywanAgent-Setup-1.0.53.exe",
+  "sha256": "0960ABB28A69F80CB404E2235DEA280FBF25F289554327B338CF195D35B4894A",
+  "notes": "Talk: B melayang dipertahankan di semua page + B header Talk dihapus + Dashboard aktivitas & status project"
 }
