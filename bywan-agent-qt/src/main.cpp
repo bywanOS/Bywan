@@ -109,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.54";
+static const char *VERSION = "1.0.55";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -1925,6 +1925,24 @@ private:
                     [page] { page->triggerAction(QWebEnginePage::Paste); });
             }
         }
+        // Simpan gambar (1.0.55): klik gambar di Talk membuka popup
+        // gambar polos tanpa tombol unduh, dan tombol .attach-dl di
+        // Talk baru kelihatan pas hover — klik kanan gambar jadi
+        // jalur unduh yang pasti, di Talk maupun di popup gambar
+        // (popup juga pakai showContextMenu). "Simpan halaman" di
+        // bawah menyimpan halaman, bukan berkas gambarnya.
+        if (req && req->mediaType() == QWebEngineContextMenuRequest::MediaTypeImage) {
+            QUrl imgUrl = req->mediaUrl();
+            if (imgUrl.scheme() == "http" || imgUrl.scheme() == "https") {
+                menu.addSeparator();
+                add("download", en ? "Save image" : "Simpan gambar", true,
+                    [this, imgUrl] {
+                        writeVideoDiag("talk", "download-req menu scheme=" + imgUrl.scheme() +
+                                       " host=" + imgUrl.host());
+                        queueTalkDownload(imgUrl, imgUrl.fileName());
+                    });
+            }
+        }
         menu.addSeparator();
         add("save", en ? "Save page" : "Simpan halaman", true,
             [page] { page->triggerAction(QWebEnginePage::SavePage); });
@@ -2861,11 +2879,72 @@ private:
     // ----- perintah dari shell -----
     // Fallback salin native untuk Talk lokal saja: whitelist satu perintah,
     // teks dibatasi, tidak ada perintah lain yang bisa dipicu dari Talk.
+    // Unduhan lampiran Talk, dipakai dua jalur: perintah console
+    // __BYWAN_CMD__{"cmd":"download"} dari Talk JS, dan "Simpan
+    // gambar" dari menu konteks Qt (klik kanan gambar — jalur yang
+    // pasti, karena klik gambar di Talk membuka popup gambar polos
+    // tanpa tombol unduh). Satu jalur QNAM yang sama ke folder
+    // Unduhan + panel Unduhan + popout selesai/gagal.
+    void queueTalkDownload(const QUrl &url, const QString &suggestedName) {
+        QString name = QFileInfo(suggestedName).fileName();
+        if (name.isEmpty()) name = url.fileName();
+        if (name.isEmpty()) name = "file";
+        QString dir = downloadDir();
+        QDir().mkpath(dir);
+        QString target = dir + "/" + name;
+        for (int i = 1; QFileInfo::exists(target); i++) {
+            QFileInfo fi(name);
+            target = QString("%1/%2 (%3).%4").arg(dir, fi.completeBaseName()).arg(i).arg(fi.suffix());
+        }
+        QString id = QString("dl%1").arg(++downloadSeq_);
+        downloads_[id] = {"talk", QFileInfo(target).fileName(), target,
+                          "progress", 0, 0,
+                          QDateTime::currentMSecsSinceEpoch()};
+        persistDownloads();
+        pushState();
+        QNetworkRequest nr(url);
+        nr.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                        QNetworkRequest::NoLessSafeRedirectPolicy);
+        auto *reply = net_.get(nr);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, id, target] {
+            reply->deleteLater();
+            QByteArray bytes = reply->readAll();
+            bool ok = reply->error() == QNetworkReply::NoError && !bytes.isEmpty();
+            if (ok) {
+                QFile f(target);
+                ok = f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+                f.close();
+            }
+            if (!ok) QFile::remove(target);
+            downloads_[id].state = ok ? "done" : "failed";
+            downloads_[id].received = ok ? bytes.size() : 0;
+            downloads_[id].total = ok ? bytes.size() : 0;
+            persistDownloads();
+            pushState();
+            QJsonObject d{{"id", id}, {"filename", downloads_[id].filename},
+                          {"state", downloads_[id].state},
+                          {"received", double(downloads_[id].received)},
+                          {"total", double(downloads_[id].total)}};
+            writeVideoDiag("talk", QString("download-finish id=%1 state=%2 target=%3")
+                               .arg(id, downloads_[id].state, target));
+            showPopout(findAccount("talk"), ok ? "Unduhan selesai" : "Unduhan gagal", d);
+        });
+    }
     void onTalkConsole(const QString &msg) {
         const QString prefix = "__BYWAN_CMD__";
         if (!msg.startsWith(prefix)) return;
         QJsonObject req = QJsonDocument::fromJson(msg.mid(prefix.size()).toUtf8()).object();
         QString cmd = req["cmd"].toString();
+        // Jejak di %TEMP%\bywan-video-diag.log (1.0.55): jembatan
+        // console Talk→shell belum pernah terbukti jalan di laptop
+        // (copy_text lewat jalur yang sama belum pernah ada verdict),
+        // jadi tiap perintah dicatat — kalau klik unduh tidak
+        // meninggalkan baris di sini, pesannya tidak sampai ke shell.
+        writeVideoDiag("talk", "talk-cmd=" + cmd);
+        if (cmd.isEmpty()) {
+            writeVideoDiag("talk", "talk-cmd-empty msg=" + msg.left(200));
+            return;
+        }
         if (cmd == "copy_text") {
             QString text = req["args"].toObject()["text"].toString().left(100000);
             if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
@@ -2879,48 +2958,14 @@ private:
             // ke folder Unduhan dan masuk panel Unduhan seperti biasa.
             QJsonObject args = req["args"].toObject();
             QUrl url(args["url"].toString());
-            if (url.scheme() != "http" && url.scheme() != "https") return;
-            QString name = QFileInfo(args["name"].toString()).fileName();
-            if (name.isEmpty()) name = url.fileName();
-            if (name.isEmpty()) name = "file";
-            QString dir = downloadDir();
-            QDir().mkpath(dir);
-            QString target = dir + "/" + name;
-            for (int i = 1; QFileInfo::exists(target); i++) {
-                QFileInfo fi(name);
-                target = QString("%1/%2 (%3).%4").arg(dir, fi.completeBaseName()).arg(i).arg(fi.suffix());
+            writeVideoDiag("talk", QString("download-req scheme=%1 host=%2 name=%3")
+                               .arg(url.scheme(), url.host(), args["name"].toString()));
+            if (url.scheme() != "http" && url.scheme() != "https") {
+                writeVideoDiag("talk", "download-reject scheme=" + url.scheme() +
+                               " url=" + args["url"].toString().left(200));
+                return;
             }
-            QString id = QString("dl%1").arg(++downloadSeq_);
-            downloads_[id] = {"talk", QFileInfo(target).fileName(), target,
-                              "progress", 0, 0,
-                              QDateTime::currentMSecsSinceEpoch()};
-            persistDownloads();
-            pushState();
-            QNetworkRequest nr(url);
-            nr.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                            QNetworkRequest::NoLessSafeRedirectPolicy);
-            auto *reply = net_.get(nr);
-            connect(reply, &QNetworkReply::finished, this, [this, reply, id, target] {
-                reply->deleteLater();
-                QByteArray bytes = reply->readAll();
-                bool ok = reply->error() == QNetworkReply::NoError && !bytes.isEmpty();
-                if (ok) {
-                    QFile f(target);
-                    ok = f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
-                    f.close();
-                }
-                if (!ok) QFile::remove(target);
-                downloads_[id].state = ok ? "done" : "failed";
-                downloads_[id].received = ok ? bytes.size() : 0;
-                downloads_[id].total = ok ? bytes.size() : 0;
-                persistDownloads();
-                pushState();
-                QJsonObject d{{"id", id}, {"filename", downloads_[id].filename},
-                              {"state", downloads_[id].state},
-                              {"received", double(downloads_[id].received)},
-                              {"total", double(downloads_[id].total)}};
-                showPopout(findAccount("talk"), ok ? "Unduhan selesai" : "Unduhan gagal", d);
-            });
+            queueTalkDownload(url, args["name"].toString());
             return;
         }
     }

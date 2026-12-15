@@ -387,10 +387,12 @@ html.shell-window[data-style="nebula"] { --panel-bg: linear-gradient(155deg,
    auto-hide + fade 400ms, overlay. Web: track 7px + thumb border 2px
    transparan (kelihatan 3px, hover 7px); warna pakai --text supaya di
    tema terang jadi hitam transparan. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text) 38%, transparent) transparent;
-}
+/* JANGAN pakai scrollbar-width/scrollbar-color (1.0.55): properti
+   standar itu bikin Chromium menggambar tombol panah segitiga bawaan
+   tema di ujung track, dan ::-webkit-scrollbar-button{display:none}
+   tidak bisa menghilangkannya (dibuktikan A/B di Chromium: hanya
+   aturan webkit = bersih, +scrollbar-color = segitiga muncul).
+   Firefox bukan shell target (Qt/APK = Chromium). */
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track { background: color-mix(in srgb, var(--text) 8%, transparent); }
 ::-webkit-scrollbar-thumb {
@@ -407,12 +409,15 @@ html.shell-window[data-style="nebula"] { --panel-bg: linear-gradient(155deg,
    transparan kalau diam, muncul pas area scroll di-hover / lagi
    di-scroll, lalu fade 400ms; di layar sentuh tetap selalu kelihatan. */
 @media (hover:hover) {
-  * { scrollbar-color: transparent transparent; }
-  *:hover { scrollbar-color: color-mix(in srgb, var(--text) 38%, transparent) transparent; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: transparent; }
   *:hover::-webkit-scrollbar-track { background: color-mix(in srgb, var(--text) 8%, transparent); }
-  *:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 38%, transparent); }
+  /* Thumb tumbuh pas kursor di atas area scroll-nya (1.0.55): CSS
+     tidak bisa mendeteksi hover di zona track 7px saja, dan
+     thumb:hover saja menuntut kursor tepat di bilah 3px yang
+     tak terlihat sebelum di-hover — jadi tumbuhnya dipicu
+     hover area, bukan hover bilah. */
+  *:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 38%, transparent); border-width: 0; }
   *:hover::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 55%, transparent); border-width: 0; }
   *:hover::-webkit-scrollbar-thumb:active { background: color-mix(in srgb, var(--text) 75%, transparent); border-width: 0; }
 }

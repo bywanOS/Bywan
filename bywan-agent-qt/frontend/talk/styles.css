@@ -359,8 +359,11 @@ img.room-avatar{object-fit:cover;display:block}
 .empty .row{justify-content:center}
 .empty .row>*{flex:0 1 auto}
 
-/* composer */
-.composer{margin:0 20px 16px;background:var(--grad-panel);
+/* composer — position:relative WAJIB (1.0.55): #typingBar absolute
+   (bottom:calc(100% + 8px)) harus berjangkar ke composer, bukan ke
+   .chat. Tanpa ini bar typing dihitung dari tinggi kolom chat
+   penuh dan jatuh di atas layar (tidak kelihatan) sejak stage-5. */
+.composer{position:relative;margin:0 20px 16px;background:var(--grad-panel);
   border:1px solid var(--line);box-shadow:var(--shadow);
   border-radius:var(--radius);padding:12px 14px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -577,8 +580,13 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400;width:100%}
    Fade 400ms via transition; timer tampil 1400ms pasca-scroll tidak ada
    padanan CSS-nya (hover sudah mencakup wheel-scroll). Min 24px tidak
    bisa di-CSS-kan (Chromium pakai minimumnya sendiri). */
-*{scrollbar-width:thin;
-  scrollbar-color:color-mix(in srgb,var(--text) 38%,transparent) transparent}
+/* JANGAN pakai scrollbar-width/scrollbar-color (1.0.55): properti
+   standar itu bikin Chromium menggambar tombol panah segitiga bawaan
+   tema di ujung track, dan ::-webkit-scrollbar-button{display:none}
+   tidak bisa menghilangkannya (dibuktikan A/B di Chromium: hanya
+   aturan webkit = bersih, +scrollbar-color = segitiga muncul).
+   Firefox bukan shell target (Qt/APK = Chromium), jadi aturan
+   webkit di bawah sudah cukup. */
 ::-webkit-scrollbar{width:7px;height:7px}
 ::-webkit-scrollbar-track{background:color-mix(in srgb,var(--text) 8%,transparent)}
 ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 38%,transparent);
@@ -593,17 +601,29 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400;width:100%}
 .timeline,.thread-list{overflow-y:overlay}
 /* Autohide ala Nomad: di perangkat ber-pointer (laptop), thumb+track
    transparan kalau diam, muncul pas area scroll di-hover / lagi
-   di-scroll, lalu fade 400ms; di layar sentuh tetap selalu kelihatan. */
+   di-scroll, lalu fade 400ms. Di layar sentuh (1.0.55): tidak ada
+   hover, jadi thumb dikendalikan JS lewat class .sb-show (app.js
+   initScrollbars) — tampil saat di-scroll, hilang 1400ms sesudah
+   diam, fade 400ms lewat transition background-color. */
 @media (hover:hover){
-  *{scrollbar-color:transparent transparent}
-  *:hover{scrollbar-color:color-mix(in srgb,var(--text) 38%,transparent) transparent}
   ::-webkit-scrollbar-track{background:transparent}
   ::-webkit-scrollbar-thumb{background:transparent}
   *:hover::-webkit-scrollbar-track{background:color-mix(in srgb,var(--text) 8%,transparent)}
-  *:hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 38%,transparent)}
+  *:hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 38%,transparent);
+    border-width:0}
   *:hover::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 55%,transparent);
     border-width:0}
   *:hover::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--text) 75%,transparent);
+    border-width:0}
+}
+@media (hover:none){
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:transparent}
+  .sb-show::-webkit-scrollbar-track{background:color-mix(in srgb,var(--text) 8%,transparent)}
+  .sb-show::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 38%,transparent)}
+  .sb-show::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 55%,transparent);
+    border-width:0}
+  .sb-show::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--text) 75%,transparent);
     border-width:0}
 }
 .room-list{scrollbar-width:none}
@@ -1269,17 +1289,44 @@ label .dd{color:var(--text);font-weight:400}
 .dash-sec:first-of-type{border-top:none;padding-top:0}
 .room-item svg{width:22px;height:22px;flex:0 0 auto;fill:none;stroke:currentColor;
   stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
-.dash-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.dash-card{display:flex;gap:12px;align-items:flex-start;background:var(--grad-panel);border:1px solid var(--line);
-  border-radius:var(--radius-s);padding:14px}
+/* 1.0.55: 5 kartu stat sebaris ala dashboard Multi Account — tile
+   ikon kiri-atas + pill kanan-atas, label kecil kapital, angka
+   besar, sub kecil. */
+.dash-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.dash-card{display:flex;flex-direction:column;gap:10px;background:var(--grad-panel);border:1px solid var(--line);
+  border-radius:var(--radius-s);padding:14px;min-width:0}
+.dash-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .dash-card-ico{flex:0 0 auto;width:40px;height:40px;display:grid;place-items:center;
   border-radius:var(--radius-tile);background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--accent)}
 .dash-card-ico svg{width:20px;height:20px;fill:none;stroke:currentColor;
   stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
+.dash-pill{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--muted);
+  background:color-mix(in srgb,var(--muted) 14%,transparent);padding:2px 9px;border-radius:999px;white-space:nowrap}
 .dash-card-body{flex:1 1 auto;min-width:0}
-.dash-card-body b{display:block;font-size:24px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dash-card-body span{color:var(--muted);font-size:12.5px}
+.dash-card-label{display:block;color:var(--muted);font-size:11.5px;font-weight:700;
+  text-transform:uppercase;letter-spacing:.08em}
+.dash-card-body b{display:block;font-size:28px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .dash-card-body small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+/* Dua kolom: sebaran pesan (kiri) + aktivitas terakhir (kanan),
+   ala panel "Sebaran status" + "Live" di dashboard Multi Account. */
+.dash-cols{display:grid;grid-template-columns:1.6fr 1fr;gap:24px;align-items:start}
+.dash-sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+.dash-dist{display:flex;flex-direction:column}
+.dash-dist-row{display:grid;grid-template-columns:minmax(120px,220px) 1fr auto;gap:10px;
+  align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.dash-dist-row:last-child{border-bottom:none}
+.dash-dist-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.dash-dist-count{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25}
+.dash-dist-count b{font-size:15px}
+.dash-dist-count small{color:var(--muted);font-size:11.5px;white-space:nowrap}
+/* Chip filter + search Status Project (1.0.55). .chip/.chip.active
+   sudah ada — di sini cuma baris + angka jumlah di dalam chip. */
+.dash-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.dash-chip-n{font-weight:700;opacity:.75}
+.dash-search{width:100%;max-width:340px;padding:9px 12px;margin-bottom:12px;
+  border:1px solid var(--line);border-radius:var(--radius-btn);
+  background:var(--surface);color:var(--text);font:inherit;font-size:14px}
+.dash-search::placeholder{color:var(--muted)}
 .dash-table-wrap{overflow-x:auto}
 .dash-table{width:100%;border-collapse:collapse;font-size:14px}
 .dash-table th,.dash-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
@@ -1297,8 +1344,10 @@ label .dd{color:var(--text);font-weight:400}
 .dash-leader li{display:grid;grid-template-columns:24px 1fr auto;gap:4px 10px;align-items:center}
 .dash-rank{width:24px;height:24px;display:grid;place-items:center;border-radius:8px;
   background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:12.5px}
-.dash-leader .dash-bar{grid-column:1/-1;height:6px;background:var(--line);border-radius:999px;overflow:hidden}
-.dash-leader .dash-bar i{display:block;height:100%;background:var(--accent)}
+/* Bar distribusi (dipakai leaderboard + sebaran pesan per ruang). */
+.dash-bar{height:6px;background:var(--line);border-radius:999px;overflow:hidden}
+.dash-bar i{display:block;height:100%;background:var(--accent)}
+.dash-leader .dash-bar{grid-column:1/-1}
 .dash-recent{display:flex;flex-direction:column}
 .dash-recent-row{display:flex;gap:10px;align-items:baseline;min-width:0;padding:9px 0;border-bottom:1px solid var(--line)}
 .dash-recent-row:last-child{border-bottom:none}
@@ -1310,4 +1359,13 @@ label .dd{color:var(--text);font-weight:400}
 @media (max-width:720px){
   .dash{grid-column:1;grid-row:2}
   .dash-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-cols{grid-template-columns:1fr}
 }
+
+/* Pratinjau gambar (1.0.55): lightbox + tombol Unduh. .sheet sudah
+   memberi border/radius/backdrop; di sini cuma isi dialog-nya. */
+.img-preview{width:min(680px,calc(100vw - 32px));padding:0;overflow:hidden}
+.img-preview-body{display:grid;place-items:center;background:var(--bg);max-height:72vh;overflow:auto}
+.img-preview-body img{max-width:100%;max-height:72vh;object-fit:contain;display:block}
+.img-preview-bar{display:flex;gap:10px;align-items:center;padding:12px 14px}
+.img-preview-bar .muted{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

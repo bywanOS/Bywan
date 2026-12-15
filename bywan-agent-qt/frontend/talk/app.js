@@ -559,6 +559,48 @@ async function connect() {
   return true;
 }
 
+// ---------------------------------------------------------------- sesi login
+// Upload gagal RLS (2026-12-15): token akses kedaluwarsa (1 jam) +
+// refresh token terotasi (akun sama dipakai Qt laptop + APK tablet)
+// bikin sesi hilang diam-diam — upload jalan cuma dengan anon key
+// lalu policy `for insert to authenticated` menolak. Guard ini
+// mengecek sesi SEBELUM tiap upload storage, supaya gagalnya
+// jelas ("login lagi") bukan pesan RLS yang menyesatkan. Alur
+// login + policy tidak diubah; anon tidak dilonggarkan.
+const SESSION_EXPIRED_MSG = "Sesi login habis — login lagi.";
+const UPLOAD_BTNS = ["roomCoverUploadBtn", "roomAvatarUploadBtn", "editAvatarUploadBtn"];
+function markSessionExpired() {
+  const b = $("sessionBanner");
+  if (b) b.hidden = false;
+  for (const id of UPLOAD_BTNS) { const n = $(id); if (n) n.disabled = true; }
+  $("connState").textContent = SESSION_EXPIRED_MSG;
+}
+function clearSessionExpired() {
+  const b = $("sessionBanner");
+  if (b) b.hidden = true;
+  for (const id of UPLOAD_BTNS) { const n = $(id); if (n) n.disabled = false; }
+  if (room) $("connState").textContent = "realtime aktif · " + room.name;
+}
+async function ensureSession() {
+  // true = sesi valid (sudah di-refresh sekali kalau hampir habis).
+  // false = tidak ada sesi / refresh gagal: penelepon JANGAN upload.
+  if (PREVIEW || !supabase) return true;
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) { markSessionExpired(); return false; }
+    const expMs = (data.session.expires_at || 0) * 1000;
+    if (expMs && expMs - Date.now() < 60000) {
+      const { data: r, error } = await supabase.auth.refreshSession();
+      if (error || !r.session) { markSessionExpired(); return false; }
+    }
+    clearSessionExpired();
+    return true;
+  } catch {
+    markSessionExpired();
+    return false;
+  }
+}
+
 function renderSetupState() {
   const connected = Boolean(cfg.url && cfg.anonKey);
   $("connectDone").hidden = !connected;
@@ -649,6 +691,7 @@ $("loginForm").onsubmit = async (e) => {
     if (error) throw new Error("Login gagal: " + error.message);
     user = data.user;
     setupMsg("Login berhasil.", true);
+    clearSessionExpired(); // login lagi = banner hilang, tombol upload hidup
     await enterRooms();
   } catch (err) {
     setupMsg(err.message || String(err));
@@ -868,7 +911,6 @@ function dashNum(v) {
 
 async function dashLoadActivity() {
   const cards = $("dashCards");
-  const rows = $("dashRoomRows");
   const leader = $("dashLeader");
   const recent = $("dashRecent");
   if (!supabase || PREVIEW) {
@@ -920,48 +962,54 @@ async function dashLoadActivity() {
   const onlineNow = perRoom.reduce((a, x) => a + x.online, 0);
   const totalMembers = perRoom.reduce((a, x) => a + x.total, 0);
   const top = [...perRoom].sort((a, b) => (b.week || 0) - (a.week || 0))[0];
-  // 1.0.54: kartu stat dengan ikon tile (satu ikon per kartu, dari
-  // LINE_ICONS — disalin verbatim dari library, bukan gambar tangan).
-  const card = (icon, label, value, sub) => {
+  // 1.0.55 (rombak ala dashboard Multi Account): 5 kartu stat —
+  // tile ikon kiri-atas + pill kanan-atas, label kecil kapital,
+  // angka besar, sub kecil. Ikon dari LINE_ICONS (disalin verbatim
+  // dari library, bukan gambar tangan). "Ruang paling aktif" tidak
+  // lagi jadi kartu — kelihatan dari bar sebaran di bawah.
+  const activeRooms = perRoom.filter((x) => (x.week || 0) > 0).length;
+  const card = (icon, label, value, sub, pill) => {
     const d = el("div", "dash-card");
+    const top = el("div", "dash-card-top");
     const ico = el("span", "dash-card-ico");
     ico.setAttribute("aria-hidden", "true");
     ico.innerHTML = lineIconSvg(icon);
+    top.append(ico);
+    if (pill) top.append(el("span", "dash-pill", pill));
     const body = el("div", "dash-card-body");
-    body.append(el("b", null, value), el("span", null, label));
+    body.append(el("span", "dash-card-label", label), el("b", null, value));
     if (sub) body.append(el("small", null, sub));
-    d.append(ico, body);
+    d.append(top, body);
     return d;
   };
+  $("dashMeta").textContent = perRoom.length + " ruang · " + totalMembers +
+    " anggota · " + (anyWeek ? sum("week") : "–") + " pesan 7 hari" +
+    (top && (top.week || 0) > 0 ? " · teraktif: " + top.room.name : "");
   cards.replaceChildren(
-    card("talk", "Pesan hari ini", anyToday ? String(sum("today")) : "–", "semua ruang"),
-    card("layers", "Pesan 7 hari", anyWeek ? String(sum("week")) : "–", "semua ruang"),
-    card("users", "Anggota online", String(onlineNow), "dari " + totalMembers + " anggota"),
-    card("bolt", "Ruang paling aktif", top ? top.room.name : "–", top && typeof top.week === "number" ? top.week + " pesan · 7 hari" : "7 hari"),
+    card("talk", "Pesan hari ini", anyToday ? String(sum("today")) : "–", "semua ruang", "hari ini"),
+    card("layers", "Pesan 7 hari", anyWeek ? String(sum("week")) : "–", "semua ruang", "7 hari"),
+    card("users", "Anggota online", String(onlineNow), "dari " + totalMembers + " anggota", onlineNow + "/" + totalMembers),
+    card("user", "Total anggota", String(totalMembers), "di " + perRoom.length + " ruang", "anggota"),
+    card("hash", "Ruang aktif", String(activeRooms), "dari " + perRoom.length + " ruang", activeRooms + "/" + perRoom.length),
   );
-  // Tabel per ruang.
-  rows.replaceChildren(...perRoom.map((x) => {
-    const tr = document.createElement("tr");
-    const tdRoom = document.createElement("td");
-    const roomCell = el("div", "dash-room-cell");
-    // Tile ruang sama seperti di rail: foto kalau ada, kalau tidak
-    // ikon kata kunci (roomIconFor).
-    if (x.room.avatar_url) {
-      const im = document.createElement("img");
-      im.className = "room-avatar"; im.src = x.room.avatar_url; im.alt = "";
-      roomCell.append(im);
-    } else {
-      roomCell.append(roomIconFor(x.room.name));
-    }
-    roomCell.append(el("b", null, x.room.name));
-    tdRoom.append(roomCell);
-    const tdToday = document.createElement("td"); tdToday.textContent = dashNum(x.today);
-    const tdWeek = document.createElement("td"); tdWeek.textContent = dashNum(x.week);
-    const tdOn = document.createElement("td"); tdOn.textContent = x.online + "/" + x.total;
-    const tdLast = document.createElement("td");
-    tdLast.textContent = x.last ? relTime(x.last.created_at) + " · " + x.last.sender_name : "–";
-    tr.append(tdRoom, tdToday, tdWeek, tdOn, tdLast);
-    return tr;
+  // Sebaran pesan per ruang (1.0.55): bar distribusi menggantikan
+  // tabel per-room — label kiri, bar tengah (lebar relatif ke room
+  // tersibuk), jumlah kanan + sub "N hari ini". Urut tersibuk dulu.
+  // Query data sama seperti tabel lama; cuma tampilannya yang ganti.
+  const dist = $("dashDist");
+  const maxWeek = Math.max(1, ...perRoom.map((x) => x.week || 0));
+  dist.replaceChildren(...[...perRoom].sort((a, b) => (b.week || 0) - (a.week || 0)).map((x) => {
+    const row = el("div", "dash-dist-row");
+    row.append(el("span", "dash-dist-label", x.room.name));
+    const bar = el("div", "dash-bar");
+    const fill = document.createElement("i");
+    fill.style.width = Math.max(4, Math.round(((x.week || 0) / maxWeek) * 100)) + "%";
+    bar.append(fill);
+    row.append(bar);
+    const cnt = el("div", "dash-dist-count");
+    cnt.append(el("b", null, dashNum(x.week)), el("small", null, dashNum(x.today) + " hari ini"));
+    row.append(cnt);
+    return row;
   }));
   // Leaderboard pengirim 7 hari (top 8).
   leader.replaceChildren();
@@ -1032,28 +1080,44 @@ function dashBadgeClass(status) {
   }
 }
 
-async function dashLoadProjects() {
+// Status project: data + chip filter + search (1.0.55, ala chip
+// filter dashboard Multi Account: "Semua 13", "Live 4", ...).
+// Query sama seperti 1.0.53; chip + search cuma menyaring di client
+// (tanpa query ulang) — data disimpan di dashProjectsData, catatan
+// muat/gagal disimpan di dashProjNote supaya klik chip tidak
+// menghapus pesan error-nya.
+let dashProjectsData = [];
+let dashProjFilter = "Semua";
+let dashProjQuery = "";
+let dashProjNote = "";
+const DASH_PROJ_STATUSES = ["Semua", "Live", "Dalam pengerjaan", "Menunggu", "Jeda", "Sandbox"];
+function dashRenderProjects() {
   const wrap = $("dashProjects");
+  const chips = $("dashProjChips");
+  if (!wrap || !chips) return;
+  const norm = (s) => String(s || "").trim().toLowerCase();
+  const countFor = (s) => s === "Semua" ? dashProjectsData.length
+    : dashProjectsData.filter((p) => norm(p.status) === norm(s)).length;
+  chips.replaceChildren(...DASH_PROJ_STATUSES.map((s) => {
+    const b = el("button", "chip" + (s === dashProjFilter ? " active" : ""));
+    b.type = "button";
+    b.append(el("span", null, s), document.createTextNode(" "), el("b", "dash-chip-n", String(countFor(s))));
+    b.onclick = () => { dashProjFilter = s; dashRenderProjects(); };
+    return b;
+  }));
   wrap.replaceChildren();
-  if (!supabase || PREVIEW) {
-    wrap.append(el("p", "muted", "Mode preview — status project tidak dimuat."));
-    return;
-  }
-  let data = null, error = null;
-  try {
-    ({ data, error } = await supabase.from("project_status").select("*").order("updated_at", { ascending: false }));
-  } catch (e) { error = e; }
-  if (error) {
-    const m = String((error && error.message) || error);
-    if (/42P01|PGRST205|Could not find the table/i.test(m)) {
-      wrap.append(el("p", "muted", "Status project belum aktif di server — jalankan patch-project-status.sql."));
-    } else {
-      wrap.append(el("p", "muted", "Status project gagal dimuat: " + m));
+  if (dashProjNote) { wrap.append(el("p", "muted", dashProjNote)); return; }
+  if (!dashProjectsData.length) { wrap.append(el("p", "muted", "Belum ada status project.")); return; }
+  const shown = dashProjectsData.filter((p) => {
+    if (dashProjFilter !== "Semua" && norm(p.status) !== norm(dashProjFilter)) return false;
+    if (dashProjQuery) {
+      const hay = ((p.project || "") + " " + (p.note || "") + " " + (p.version || "")).toLowerCase();
+      if (!hay.includes(dashProjQuery)) return false;
     }
-    return;
-  }
-  if (!data || !data.length) {
-    wrap.append(el("p", "muted", "Belum ada status project."));
+    return true;
+  });
+  if (!shown.length) {
+    wrap.append(el("p", "muted", "Tidak ada project yang cocok dengan filter/pencarian."));
     return;
   }
   const table = el("table", "dash-table");
@@ -1066,7 +1130,7 @@ async function dashLoadProjects() {
   }
   head.append(hr);
   const body = document.createElement("tbody");
-  for (const p of data) {
+  for (const p of shown) {
     const tr = document.createElement("tr");
     const tdP = document.createElement("td");
     tdP.append(el("b", null, p.project || "?"));
@@ -1086,8 +1150,41 @@ async function dashLoadProjects() {
   wrap.append(w);
 }
 
+async function dashLoadProjects() {
+  const wrap = $("dashProjects");
+  wrap.replaceChildren();
+  if (!supabase || PREVIEW) {
+    dashProjectsData = [];
+    dashProjNote = "Mode preview — status project tidak dimuat.";
+    dashRenderProjects();
+    return;
+  }
+  let data = null, error = null;
+  try {
+    ({ data, error } = await supabase.from("project_status").select("*").order("updated_at", { ascending: false }));
+  } catch (e) { error = e; }
+  if (error) {
+    const m = String((error && error.message) || error);
+    dashProjectsData = [];
+    if (/42P01|PGRST205|Could not find the table/i.test(m)) {
+      dashProjNote = "Status project belum aktif di server — jalankan patch-project-status.sql.";
+    } else {
+      dashProjNote = "Status project gagal dimuat: " + m;
+    }
+    dashRenderProjects();
+    return;
+  }
+  dashProjectsData = data || [];
+  dashProjNote = "";
+  dashRenderProjects();
+}
+
 $("dashBtn").onclick = () => { openDashboard(); };
 $("dashRefreshBtn").onclick = () => { renderDashboard(); };
+$("dashProjSearch").addEventListener("input", (e) => {
+  dashProjQuery = e.target.value.trim().toLowerCase();
+  dashRenderProjects();
+});
 
 async function loadMembers() {
   let { data, error } = await supabase.from("members")
@@ -1768,6 +1865,10 @@ async function syncPendingAvatars() {
         continue;
       }
       if (/^data:image\//.test(url)) {
+        // Guard sesi: sesi habis = jangan upload (anon pasti ditolak
+        // RLS); pending dipertahankan, dicoba lagi nanti. Banner
+        // sudah ditampilkan markSessionExpired() di dalam guard.
+        if (!(await ensureSession())) continue;
         let h = 0;
         for (let i = 0; i < url.length; i++) {
           h = ((h << 5) - h + url.charCodeAt(i)) >>> 0;
@@ -1997,6 +2098,9 @@ async function uploadRoomImage(kind) {
   if (f.size > 2 * 1048576) {
     settingsMsg("Gambar maksimal 2 MB."); return;
   }
+  if (!(await ensureSession())) {
+    settingsMsg(SESSION_EXPIRED_MSG); return;
+  }
   settingsMsg("Mengunggah gambar…");
   try {
     let url;
@@ -2170,6 +2274,9 @@ $("editAvatarFile").onchange = async (e) => {
   }
   if (f.size > 2 * 1048576) {
     $("editAgentMsg").textContent = "Foto maksimal 2 MB."; return;
+  }
+  if (!(await ensureSession())) {
+    $("editAgentMsg").textContent = SESSION_EXPIRED_MSG; return;
   }
   $("editAgentMsg").textContent = "Mengunggah foto…";
   try {
@@ -3395,6 +3502,34 @@ async function downloadAttachment(url, name) {
     setTimeout(() => URL.revokeObjectURL(obj), 5000);
   } catch (err) { dlFailMsg(); }
 }
+// Pratinjau gambar (1.0.55): lightbox di dalam Talk + tombol Unduh.
+// Sebelumnya klik gambar buka tab/popup baru (target=_blank) tanpa
+// tombol unduh di preview-nya — handoff 1.0.54 yang mengklaim ada
+// "Download button in the image preview" ternyata cuma tombol
+// .attach-dl di grid, bukan di preview. Sekarang: klik gambar buka
+// dialog ini; tombol Unduh -> downloadAttachment (jalur shell yang
+// sama seperti .attach-dl); Tutup / klik backdrop / Esc menutup.
+// Gambar tampil pakai thumbnail Drive (driveThumbUrl) seperti grid.
+let imgPreviewUrl = null, imgPreviewName = "gambar";
+function openImgPreview(url, name) {
+  const dlg = $("imgPreviewDlg");
+  if (!dlg) return;
+  imgPreviewUrl = url;
+  imgPreviewName = name || "gambar";
+  const im = $("imgPreviewImg");
+  im.src = driveThumbUrl(url);
+  im.alt = imgPreviewName;
+  $("imgPreviewName").textContent = imgPreviewName;
+  if (!dlg.open) dlg.showModal();
+}
+$("imgPreviewCloseBtn").onclick = () => $("imgPreviewDlg").close();
+$("imgPreviewDlBtn").onclick = () => {
+  if (imgPreviewUrl) downloadAttachment(imgPreviewUrl, imgPreviewName);
+};
+$("imgPreviewDlg").addEventListener("click", (e) => {
+  if (e.target === $("imgPreviewDlg")) $("imgPreviewDlg").close();
+});
+
 function renderAttachments(m, bubble) {
   const atts = m.attachments || [];
   const imgTotal = atts.filter((a) => a && a.url && (a.type || "").startsWith("image/")).length;
@@ -3424,10 +3559,18 @@ function renderAttachments(m, bubble) {
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
       // 1.0.51: link non-http(s) dicegat — jangan navigasi ke
       // halaman error (mis. sandbox:// di Qt: ERR_UNKNOWN_URL_SCHEME).
+      // 1.0.55: klik biasa (tombol kiri, tanpa Ctrl/Cmd/Shift) buka
+      // lightbox di dalam Talk (openImgPreview, ada tombol Unduh) —
+      // bukan tab/popup baru. Ctrl/klik tengah tetap buka tab baru.
       link.addEventListener("click", (e) => {
         if (!isFetchableUrl(a.url)) {
           e.preventDefault();
           roomMsg(attachmentBlockedMsg(a.url));
+          return;
+        }
+        if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+          e.preventDefault();
+          openImgPreview(a.url, a.name || "gambar");
         }
       });
       // Preview gambar Drive pakai thumbnail URL (lihat driveThumbUrl);
@@ -3442,12 +3585,16 @@ function renderAttachments(m, bubble) {
         if (cachedH) img.style.height = cachedH + "px";
         else img.style.minHeight = "160px";
       }
-      // Kompensasi layout shift (Talk 699/700): gambar lazy tanpa
-      // dimensi tumbuh 0 -> 320px saat load; kalau gambarnya di atas
-      // viewport, geser scrollTop sebesar pertumbuhannya supaya
-      // viewport diam; kalau user sudah dekat bawah, tempel lagi ke
-      // bawah. Grid 2/3/4/more tingginya sudah fixed 160px di CSS,
-      // jadi tidak perlu kompensasi.
+      // Kompensasi layout shift (Talk 699/700, 1.0.55): gambar lazy
+      // tanpa dimensi tumbuh 0 -> 320px saat load. Dulu cuma gambar
+      // DI ATAS viewport yang dikompensasi (imgTop <= scrollTop) —
+      // gambar yang sedang TERLIHAT di viewport ikut tumbuh dan
+      // mendorong semua pesan di bawahnya ke bawah tanpa kompensasi:
+      // itulah goyangan saat scroll ruang berisi gambar. Sekarang
+      // semua gambar yang atasnya di atas ATAU di dalam viewport
+      // (imgTop < scrollTop + clientHeight) dikompensasi, supaya
+      // konten di bawah gambar tetap diam (gambar tumbuh ke atas).
+      // Kalau user sudah dekat bawah, tetap tempel ke bawah.
       img.addEventListener("load", () => {
         if (img.closest(".attach-grid-2,.attach-grid-3,.attach-grid-4,.attach-grid-more")) return;
         const wrap = img.closest("#threadList") || img.closest("#timeline");
@@ -3469,7 +3616,7 @@ function renderAttachments(m, bubble) {
         if (isNearBottom(wrap)) { wrap.scrollTop = wrap.scrollHeight; return; }
         const wRect = wrap.getBoundingClientRect();
         const imgTop = img.getBoundingClientRect().top - wRect.top + wrap.scrollTop;
-        if (imgTop <= wrap.scrollTop) wrap.scrollTop += dh;
+        if (imgTop < wrap.scrollTop + wrap.clientHeight) wrap.scrollTop += dh;
       });
       img.src = displayUrl;
       link.append(img);
@@ -3666,6 +3813,29 @@ const NEAR_BOTTOM_PX = 120;
 function isNearBottom(wrap, px = NEAR_BOTTOM_PX) {
   if (!wrap) return true;
   return wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight <= px;
+}
+
+// Autohide scrollbar di layar sentuh (1.0.55, Mr Wan 2026-12-15):
+// @media (hover:hover) tidak jalan di tablet (tidak ada hover),
+// jadi thumb selalu tampil. JS: tampilkan thumb saat container
+// di-scroll (class .sb-show), sembunyikan lagi sesudah 1400ms diam
+// (fade 400ms lewat transition background-color di CSS). Satu
+// listener pasif + satu timer per container; class cuma mengubah
+// warna thumb, bukan layout. Di perangkat ber-pointer jalur CSS
+// hover yang sudah ada tetap bekerja — class ini tidak merusaknya
+// (thumb juga tampil saat scroll, sama seperti perilaku Nomad).
+const SB_HIDE_MS = 1400;
+function initScrollbars() {
+  for (const id of ["timeline", "threadList"]) {
+    const w = $(id);
+    if (!w || w._sbInit) continue;
+    w._sbInit = true;
+    w.addEventListener("scroll", () => {
+      w.classList.add("sb-show");
+      clearTimeout(w._sbTimer);
+      w._sbTimer = setTimeout(() => w.classList.remove("sb-show"), SB_HIDE_MS);
+    }, { passive: true });
+  }
 }
 let pendingNewCount = 0;
 function showNewMsgPill(n) {
@@ -4474,6 +4644,7 @@ function startPreview(mode) {
 // ---------------------------------------------------------------- mulai
 (async () => {
   initTheme();
+  initScrollbars();
   if (PREVIEW) { startPreview(PREVIEW); return; }
   applyFragmentConfig();
   $("cfgUrl").value = cfg.url || "";
@@ -4483,6 +4654,18 @@ function startPreview(mode) {
   if (!cfg.url || !cfg.anonKey) return;
   try {
     await connect();
+    // Listener sesi (b): refresh gagal / sign-out di perangkat lain
+    // langsung kelihatan — banner + tombol upload mati sampai login
+    // lagi. INITIAL_SESSION sengaja diabaikan: belum-login sudah
+    // ditangani getSession() di bawah lewat setupMsg.
+    supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT"
+          || (event === "TOKEN_REFRESHED" && !session)) {
+        markSessionExpired();
+      } else if (session) {
+        clearSessionExpired();
+      }
+    });
     const { data } = await withTimeout(supabase.auth.getSession(), 10000,
       "Sesi tersimpan tidak terbaca dalam 10 detik.");
     if (data.session) { user = data.session.user; await enterRooms(); }

@@ -11,6 +11,7 @@
 </head>
 <body>
 <div id="previewBanner" class="preview-banner" hidden>Mode preview · data contoh, bukan ruang asli</div>
+<div id="sessionBanner" class="preview-banner" hidden>Sesi login habis — login lagi.</div>
 
 <header class="topbar">
   <div class="brand">
@@ -261,8 +262,10 @@
     </div>
   </section>
 
-  <!-- Dashboard aktivitas + status project (1.0.53): satu view,
-       rail tetap kelihatan, kolom chat diganti dashboard. -->
+  <!-- Dashboard aktivitas + status project (1.0.53, rombak total
+       1.0.55 ala dashboard Multi Account): 5 kartu stat sebaris,
+       bar sebaran pesan per ruang, aktivitas terakhir, leaderboard,
+       lalu Status Project dengan chip filter + search. -->
   <section id="dashboardView" class="dash" aria-label="Dashboard" hidden>
     <div class="dash-head">
       <div>
@@ -274,16 +277,22 @@
     <p id="dashMsg" class="msg" role="alert"></p>
     <h3 class="dash-sec">Aktivitas Talk</h3>
     <div class="dash-cards" id="dashCards"></div>
-    <h3>Aktivitas per ruang</h3>
-    <div class="dash-table-wrap"><table class="dash-table">
-      <thead><tr><th>Ruang</th><th>Hari ini</th><th>7 hari</th><th>Online</th><th>Pesan terakhir</th></tr></thead>
-      <tbody id="dashRoomRows"></tbody>
-    </table></div>
+    <div class="dash-cols">
+      <div>
+        <h3>Sebaran pesan per ruang · 7 hari</h3>
+        <div class="dash-dist" id="dashDist"></div>
+      </div>
+      <div>
+        <h3>Aktivitas terakhir</h3>
+        <div class="dash-recent" id="dashRecent"></div>
+      </div>
+    </div>
     <h3>Pengirim teraktif · 7 hari</h3>
     <ol class="dash-leader" id="dashLeader"></ol>
-    <h3>Aktivitas terakhir</h3>
-    <div class="dash-recent" id="dashRecent"></div>
     <h3 class="dash-sec">Status Project</h3>
+    <p class="muted dash-sub">Kondisi project sekali lihat. Klik chip untuk menyaring, atau cari nama project.</p>
+    <div class="dash-chips" id="dashProjChips" role="group" aria-label="Saring status project"></div>
+    <input id="dashProjSearch" class="dash-search" type="search" placeholder="Cari nama atau catatan project…" aria-label="Cari project">
     <div id="dashProjects"></div>
   </section>
 
@@ -585,6 +594,21 @@
   </label>
   <button id="createRoomBtn" class="primary big" type="button">Buat ruang</button>
   <p id="roomDialogMsg" class="msg" role="alert"></p>
+</dialog>
+
+<!-- Pratinjau gambar (1.0.55): klik gambar di grid buka lightbox
+     di dalam Talk (bukan tab/popup baru) — ada tombol Unduh yang
+     memanggil downloadAttachment, dan Tutup. Klik backdrop/Esc
+     juga menutup. Ctrl/klik tengah di gambar tetap buka tab baru. -->
+<dialog id="imgPreviewDlg" class="sheet img-preview" aria-label="Pratinjau gambar">
+  <div class="img-preview-body"><img id="imgPreviewImg" alt="Pratinjau gambar"></div>
+  <div class="img-preview-bar">
+    <span id="imgPreviewName" class="muted"></span>
+    <button id="imgPreviewDlBtn" class="ghost small" type="button">Unduh</button>
+    <button id="imgPreviewCloseBtn" class="icon-btn" type="button" aria-label="Tutup pratinjau" title="Tutup">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
 </dialog>
 
 <!-- Popup seleksi teks ala Antigravity: muncul di atas teks yang
