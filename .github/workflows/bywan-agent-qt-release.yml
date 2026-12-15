@@ -1,8 +1,8 @@
 name: Bywan Agent Qt Release
 
 
-# Sekali pakai untuk 1.0.52: ambil installer dari artifact CI run
-# dan jadikan asset release qt-v1.0.52, supaya file
+# Sekali pakai untuk 1.0.53: ambil installer dari artifact CI run
+# dan jadikan asset release qt-v1.0.53, supaya file
 # exe yang dirilis persis file yang lolos cek ikon, bukan build ulang.
 on:
   workflow_dispatch:
@@ -17,23 +17,24 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: bywan-agent-qt-windows
-          run-id: 49399057526
+          run-id: 49478888008
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact
-      - name: Verifikasi installer + buat release qt-v1.0.52
+      - name: Verifikasi installer + buat release qt-v1.0.53
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.52.exe' | head -n 1)"
+          EXE="$(find artifact -name 'BywanAgent-Setup-1.0.53.exe' | head -n 1)"
           test -n "$EXE"
           echo "installer: $EXE"
           ls -l "$EXE"
-          test "$(stat -c %s "$EXE")" = "87512924"
-          echo "eac7ed6e541ac3f68a9bca0559fe96383621fcaa55618809b122ad8b8263358f  $EXE" | sha256sum -c -
-          gh release create qt-v1.0.52 "$EXE" \
+          test "$(stat -c %s "$EXE")" = "87494296"
+          echo "0960abb28a69f80cb404e2235dea280fbf25f289554327b338cf195d35b4894a  $EXE" | sha256sum -c -
+          gh release create qt-v1.0.53 "$EXE" \
             --repo bywanOS/Bywan \
             --target main \
-            --title "Qt 1.0.52" \
+            --title "Qt 1.0.53" \
             --notes "Talk: anti-dobel pesan (client_request_id + guard kirim) + download file beneran + Glass v2 (panel tembus + glow latar) + auto-scroll tahap 4 + klik kanan salin pesan"
-          gh release view qt-v1.0.52 --repo bywanOS/Bywan --json tagName,name,url,assets
+
+          gh release view qt-v1.0.53 --repo bywanOS/Bywan --json tagName,name,url,assets
