@@ -176,6 +176,7 @@ let cfg = loadCfg();
 let supabase = null;
 let user = null;
 let rooms = [];
+let dashOpen = false; // dashboard terbuka (bukan ruang)
 let room = null;
 let members = [];
 let messages = [];
@@ -656,26 +657,15 @@ $("logoutBtn").onclick = async () => {
   location.reload();
 };
 
-// Logo B header = tombol fitur B overlay (Mr Wan 2026-12-15, opsi 2:
-// satu B saja — yang berkotak merah; B putih tanpa kotak dihapus).
-// Shell Bywan Agent membuka overlay-nya saat event ini; shell
-// mencegah fallback dengan preventDefault(). Di Talk mandiri
-// (hosting/APK tanpa shell), klik B menyembunyikan/menampilkan
-// kolom ruang sebagai fallback. Hapus B putih itu kerja shell
-// (button.html/buttonView_ di main.cpp) — bukan di sini, Talk web
-// tidak punya B putih.
-$("brandBtn")?.addEventListener("click", () => {
-  const ev = new CustomEvent("bywan:open-agent-overlay", { cancelable: true });
-  window.dispatchEvent(ev);
-  if (ev.defaultPrevented) return;
-  document.querySelector(".layout")?.classList.toggle("rail-hidden");
-});
-
 // ---------------------------------------------------------------- ruang
 function showView(name) {
   $("setupView").hidden = name !== "setup";
   $("emptyRoomView").hidden = name !== "empty";
-  $("roomView").hidden = name !== "room";
+  // Dashboard: roomView (rail) tetap kelihatan, kolom chat diganti
+  // dashboard. "room" = chat biasa, "dashboard" = view dashboard.
+  $("roomView").hidden = name !== "room" && name !== "dashboard";
+  $("dashboardView").hidden = name !== "dashboard";
+  $("chatView").hidden = name !== "room";
   $("logoutBtn").hidden = name === "setup";
   $("ownStatusWrap").hidden = name !== "room";
 }
@@ -741,8 +731,9 @@ $("firstRoomForm").onsubmit = async (e) => {
 
 function renderRoomList() {
   const wrap = $("roomList");
+  $("dashBtn")?.classList.toggle("active", dashOpen);
   wrap.replaceChildren(...rooms.map((r) => {
-    const b = el("button", "room-item" + (room && r.id === room.id ? " active" : ""));
+    const b = el("button", "room-item" + (room && !dashOpen && r.id === room.id ? " active" : ""));
     b.type = "button";
     // 1.0.51: ruang yang punya foto profil menampilkan fotonya,
     // bukan ikon huruf.
@@ -803,6 +794,7 @@ $("createRoomBtn").onclick = async () => {
 async function openRoom(roomId) {
   room = rooms.find((r) => r.id === roomId);
   if (!room) return;
+  dashOpen = false;
   cfg.lastRoomId = room.id; saveCfg();
   renderRoomList();
   $("roomTitle").textContent = room.name;
@@ -820,6 +812,251 @@ async function openRoom(roomId) {
   await Promise.all([loadMembers(), loadMessages()]);
   subscribe();
 }
+
+// ---------------------------------------------------------------- dashboard
+// Satu view Dashboard: aktivitas Talk (live dari Supabase, tanpa RPC
+// baru) + status project (tabel project_status; migrasi
+// patch-project-status.sql). Semua query tahan gagal per bagian:
+// satu bagian gagal -> tampil "-" / pesan kecil, dashboard tetap
+// tampil. Buka lewat entri Dashboard di rail (bukan ruang).
+let dashLoading = false;
+
+async function openDashboard() {
+  dashOpen = true;
+  closeThread();
+  showView("dashboard");
+  renderRoomList();
+  await renderDashboard();
+}
+
+async function renderDashboard() {
+  if (dashLoading) return;
+  dashLoading = true;
+  const msg = $("dashMsg");
+  if (msg) msg.textContent = "";
+  try { await dashLoadActivity(); }
+  catch (e) { if (msg) msg.textContent = "Aktivitas gagal dimuat: " + (e && e.message ? e.message : e); }
+  try { await dashLoadProjects(); }
+  catch (e) { /* dashLoadProjects menampilkan pesannya sendiri */ }
+  dashLoading = false;
+}
+
+function dashDayStartISO() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+function dashWeekStartISO() {
+  return new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+}
+
+function dashNum(v) {
+  return v == null ? "–" : String(v);
+}
+
+async function dashLoadActivity() {
+  const cards = $("dashCards");
+  const rows = $("dashRoomRows");
+  const leader = $("dashLeader");
+  const recent = $("dashRecent");
+  if (!supabase || PREVIEW) {
+    if (cards) cards.replaceChildren(el("p", "muted", "Mode preview — aktivitas tidak dimuat."));
+    return;
+  }
+  if (!rooms.length) {
+    if (cards) cards.replaceChildren(el("p", "muted", "Belum ada ruang."));
+    return;
+  }
+  const dayISO = dashDayStartISO();
+  const weekISO = dashWeekStartISO();
+  const perRoom = rooms.map((r) => ({ room: r, today: null, week: null, online: 0, total: 0, last: null }));
+  const byId = Object.fromEntries(perRoom.map((x) => [x.room.id, x]));
+  for (const x of perRoom) {
+    try {
+      const t = await supabase.from("messages").select("id", { count: "exact", head: true })
+        .eq("room_id", x.room.id).gte("created_at", dayISO);
+      if (!t.error && typeof t.count === "number") x.today = t.count;
+    } catch { /* hitung gagal -> tetap "-" */ }
+    try {
+      const w = await supabase.from("messages").select("id", { count: "exact", head: true })
+        .eq("room_id", x.room.id).gte("created_at", weekISO);
+      if (!w.error && typeof w.count === "number") x.week = w.count;
+    } catch { /* hitung gagal -> tetap "-" */ }
+    try {
+      const l = await supabase.from("messages").select("*")
+        .eq("room_id", x.room.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (!l.error && l.data) x.last = normalizeMessage(l.data);
+    } catch { /* pesan terakhir gagal -> tetap "-" */ }
+  }
+  try {
+    const { data, error } = await supabase.from("members")
+      .select("room_id,last_seen_at,is_active").in("room_id", rooms.map((r) => r.id));
+    if (!error) {
+      for (const m of data || []) {
+        const x = byId[m.room_id];
+        if (!x) continue;
+        x.total++;
+        if (m.is_active !== false && m.last_seen_at &&
+            Date.now() - new Date(m.last_seen_at).getTime() < 3 * 60 * 1000) x.online++;
+      }
+    }
+  } catch { /* online/total tetap 0 */ }
+  // Kartu stat.
+  const sum = (k) => perRoom.reduce((a, x) => a + (typeof x[k] === "number" ? x[k] : 0), 0);
+  const anyToday = perRoom.some((x) => typeof x.today === "number");
+  const anyWeek = perRoom.some((x) => typeof x.week === "number");
+  const onlineNow = perRoom.reduce((a, x) => a + x.online, 0);
+  const totalMembers = perRoom.reduce((a, x) => a + x.total, 0);
+  const top = [...perRoom].sort((a, b) => (b.week || 0) - (a.week || 0))[0];
+  const card = (label, value, sub) => {
+    const d = el("div", "dash-card");
+    d.append(el("b", null, value), el("span", null, label));
+    if (sub) d.append(el("small", null, sub));
+    return d;
+  };
+  cards.replaceChildren(
+    card("Pesan hari ini", anyToday ? String(sum("today")) : "–", "semua ruang"),
+    card("Pesan 7 hari", anyWeek ? String(sum("week")) : "–", "semua ruang"),
+    card("Anggota online", String(onlineNow), "dari " + totalMembers + " anggota"),
+    card("Ruang paling aktif", top ? top.room.name : "–", top && typeof top.week === "number" ? top.week + " pesan · 7 hari" : "7 hari"),
+  );
+  // Tabel per ruang.
+  rows.replaceChildren(...perRoom.map((x) => {
+    const tr = document.createElement("tr");
+    const tdRoom = document.createElement("td");
+    tdRoom.append(el("b", null, x.room.name));
+    const tdToday = document.createElement("td"); tdToday.textContent = dashNum(x.today);
+    const tdWeek = document.createElement("td"); tdWeek.textContent = dashNum(x.week);
+    const tdOn = document.createElement("td"); tdOn.textContent = x.online + "/" + x.total;
+    const tdLast = document.createElement("td");
+    tdLast.textContent = x.last ? relTime(x.last.created_at) + " · " + x.last.sender_name : "–";
+    tr.append(tdRoom, tdToday, tdWeek, tdOn, tdLast);
+    return tr;
+  }));
+  // Leaderboard pengirim 7 hari (top 8).
+  leader.replaceChildren();
+  try {
+    const { data, error } = await supabase.from("messages")
+      .select("sender_name,created_at").gte("created_at", weekISO)
+      .order("created_at", { ascending: false }).limit(1000);
+    if (error) throw error;
+    const counts = {};
+    for (const m of data || []) {
+      const name = (m.sender_name || m.sender || "?").trim() || "?";
+      counts[name] = (counts[name] || 0) + 1;
+    }
+    const top8 = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (!top8.length) {
+      leader.append(el("li", "muted", "Belum ada pesan 7 hari terakhir."));
+    } else {
+      const max = top8[0][1];
+      top8.forEach(([name, n], i) => {
+        const li = document.createElement("li");
+        li.append(el("span", "dash-rank", String(i + 1)), el("span", "dash-name", name), el("b", "dash-count", String(n)));
+        const bar = el("div", "dash-bar");
+        const fill = document.createElement("i");
+        fill.style.width = Math.max(4, Math.round((n / max) * 100)) + "%";
+        bar.append(fill);
+        li.append(bar);
+        leader.append(li);
+      });
+    }
+  } catch (e) {
+    leader.append(el("li", "muted", "Leaderboard gagal dimuat."));
+  }
+  // Aktivitas terakhir: 10 pesan lintas ruang.
+  recent.replaceChildren();
+  try {
+    const { data, error } = await supabase.from("messages").select("*")
+      .order("created_at", { ascending: false }).limit(10);
+    if (error) throw error;
+    if (!data || !data.length) {
+      recent.append(el("p", "muted", "Belum ada pesan."));
+    } else {
+      const roomName = (id) => (rooms.find((r) => r.id === id) || {}).name || "Ruang";
+      for (const raw of data) {
+        const m = normalizeMessage(raw);
+        const row = el("div", "dash-recent-row");
+        row.append(el("span", "dash-room-chip", roomName(m.room_id)));
+        const snip = el("span", "dash-snip");
+        snip.append(el("b", null, m.sender_name + " "), document.createTextNode((m.body || "").replace(/\s+/g, " ").slice(0, 80)));
+        const t = document.createElement("time");
+        t.textContent = relTime(m.created_at);
+        row.append(snip, t);
+        recent.append(row);
+      }
+    }
+  } catch (e) {
+    recent.append(el("p", "muted", "Aktivitas terakhir gagal dimuat."));
+  }
+}
+
+function dashBadgeClass(status) {
+  switch (String(status || "").toLowerCase()) {
+    case "live": return "dash-badge-ok";
+    case "dalam pengerjaan": return "dash-badge-work";
+    case "menunggu": return "dash-badge-wait";
+    case "jeda": return "dash-badge-pause";
+    case "sandbox": return "dash-badge-sandbox";
+    default: return "dash-badge-pause";
+  }
+}
+
+async function dashLoadProjects() {
+  const wrap = $("dashProjects");
+  wrap.replaceChildren();
+  if (!supabase || PREVIEW) {
+    wrap.append(el("p", "muted", "Mode preview — status project tidak dimuat."));
+    return;
+  }
+  let data = null, error = null;
+  try {
+    ({ data, error } = await supabase.from("project_status").select("*").order("updated_at", { ascending: false }));
+  } catch (e) { error = e; }
+  if (error) {
+    const m = String((error && error.message) || error);
+    if (/42P01|PGRST205|Could not find the table/i.test(m)) {
+      wrap.append(el("p", "muted", "Status project belum aktif di server — jalankan patch-project-status.sql."));
+    } else {
+      wrap.append(el("p", "muted", "Status project gagal dimuat: " + m));
+    }
+    return;
+  }
+  if (!data || !data.length) {
+    wrap.append(el("p", "muted", "Belum ada status project."));
+    return;
+  }
+  const table = el("table", "dash-table");
+  const head = document.createElement("thead");
+  const hr = document.createElement("tr");
+  for (const h of ["Project", "Status", "Versi", "Catatan", "Terakhir update"]) {
+    const th = document.createElement("th");
+    th.textContent = h;
+    hr.append(th);
+  }
+  head.append(hr);
+  const body = document.createElement("tbody");
+  for (const p of data) {
+    const tr = document.createElement("tr");
+    const tdP = document.createElement("td");
+    tdP.append(el("b", null, p.project || "?"));
+    const tdS = document.createElement("td");
+    tdS.append(el("span", "dash-badge " + dashBadgeClass(p.status), p.status || "–"));
+    const tdV = document.createElement("td"); tdV.textContent = p.version || "–";
+    const tdN = document.createElement("td"); tdN.textContent = p.note || "–";
+    const tdU = document.createElement("td"); tdU.textContent = p.updated_at ? relTime(p.updated_at) : "–";
+    tr.append(tdP, tdS, tdV, tdN, tdU);
+    body.append(tr);
+  }
+  table.append(head, body);
+  const w = el("div", "dash-table-wrap");
+  w.append(table);
+  wrap.append(w);
+}
+
+$("dashBtn").onclick = () => { openDashboard(); };
+$("dashRefreshBtn").onclick = () => { renderDashboard(); };
 
 async function loadMembers() {
   let { data, error } = await supabase.from("members")

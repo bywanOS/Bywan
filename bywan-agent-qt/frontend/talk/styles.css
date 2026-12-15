@@ -1200,3 +1200,46 @@ label .dd{color:var(--text);font-weight:400}
 @keyframes typing-bounce{0%,60%,100%{transform:translateY(0);opacity:.45}
   30%{transform:translateY(-3px);opacity:1}}
 @media (prefers-reduced-motion:reduce){.typing-dots i{animation:none}}
+
+/* Dashboard aktivitas + status project (1.0.53). Token tema yang
+   sama seperti Talk — tanpa warna hardcode, tanpa backdrop-filter
+   blur (dilarang: glitch checkerboard 2026-12-08). Kolom tengah
+   grid .layout; di layar kecil jadi baris kedua (ikut .layout). */
+.dash{grid-column:2;grid-row:1;overflow-y:auto;padding:16px 18px;min-width:0;
+  display:flex;flex-direction:column;gap:14px}
+.dash-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.dash-head h2{margin:0;font-size:19px}
+.dash h3{margin:6px 0 0;font-size:15px}
+.dash-item{margin-bottom:4px}
+.room-item svg{width:22px;height:22px;flex:0 0 auto;fill:none;stroke:currentColor;
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
+.dash-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.dash-card{background:var(--grad-panel);border:1px solid var(--line);
+  border-radius:var(--radius-s);padding:14px}
+.dash-card b{display:block;font-size:24px;line-height:1.1}
+.dash-card span{color:var(--muted);font-size:12.5px}
+.dash-card small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.dash-table-wrap{overflow-x:auto}
+.dash-table{width:100%;border-collapse:collapse;font-size:14px}
+.dash-table th,.dash-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.dash-table th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.dash-badge{display:inline-block;padding:2px 10px;border-radius:var(--radius-chip);font-size:12.5px;font-weight:700;white-space:nowrap}
+.dash-badge-ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.dash-badge-work{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.dash-badge-wait{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.dash-badge-pause{background:color-mix(in srgb,var(--muted) 20%,transparent);color:var(--muted)}
+.dash-badge-sandbox{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.dash-leader{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.dash-leader li{display:grid;grid-template-columns:24px 1fr auto;gap:4px 10px;align-items:center}
+.dash-leader .dash-bar{grid-column:1/-1;height:6px;background:var(--line);border-radius:999px;overflow:hidden}
+.dash-leader .dash-bar i{display:block;height:100%;background:var(--accent)}
+.dash-recent{display:flex;flex-direction:column;gap:8px}
+.dash-recent-row{display:flex;gap:10px;align-items:baseline;min-width:0}
+.dash-room-chip{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--accent)}
+.dash-recent-row .dash-snip{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.dash-recent-row .dash-snip b{color:var(--text)}
+.dash-recent-row time{flex:0 0 auto;color:var(--muted);font-size:12.5px}
+@media (max-width:720px){
+  .dash{grid-column:1;grid-row:2}
+  .dash-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

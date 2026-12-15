@@ -14,9 +14,6 @@
 
 <header class="topbar">
   <div class="brand">
-    <button id="brandBtn" class="brand-btn" type="button" aria-label="Buka overlay agent" title="Buka overlay agent">
-      <img class="brand-mark" src="bywan-b.png" alt="" aria-hidden="true" draggable="false">
-    </button>
     <div class="brand-text">
       <strong>Bywan Talk</strong>
       <small id="connState">belum terhubung</small>
@@ -120,6 +117,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
+    <button id="dashBtn" class="room-item dash-item" type="button" aria-label="Dashboard aktivitas" title="Dashboard aktivitas">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+      <span>Dashboard</span>
+    </button>
     <div id="roomList" class="room-list"></div>
     <button id="addAgentOpenBtn" class="primary rail-cta" type="button" aria-label="Tambah agent">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M19 16v6"/><path d="M22 19h-6"/></svg>
@@ -136,7 +137,7 @@
     <p class="rail-note">Agent membalas di jadwal ceknya.</p>
   </nav>
 
-  <section class="chat" aria-label="Timeline ruang">
+  <section class="chat" id="chatView" aria-label="Timeline ruang">
     <!-- 1.0.51: cover banner ruang (hidden kalau belum ada cover). -->
     <div id="roomCover" class="room-cover" hidden></div>
     <div class="chat-head">
@@ -255,6 +256,31 @@
       </div>
       <p id="roomMsg" class="msg" role="alert"></p>
     </div>
+  </section>
+
+  <!-- Dashboard aktivitas + status project (1.0.53): satu view,
+       rail tetap kelihatan, kolom chat diganti dashboard. -->
+  <section id="dashboardView" class="dash" aria-label="Dashboard" hidden>
+    <div class="dash-head">
+      <div>
+        <h2>Dashboard</h2>
+        <small id="dashMeta" class="muted">Aktivitas Talk &amp; status project</small>
+      </div>
+      <button id="dashRefreshBtn" class="ghost small" type="button">Muat ulang</button>
+    </div>
+    <p id="dashMsg" class="msg" role="alert"></p>
+    <div class="dash-cards" id="dashCards"></div>
+    <h3>Aktivitas per ruang</h3>
+    <div class="dash-table-wrap"><table class="dash-table">
+      <thead><tr><th>Ruang</th><th>Hari ini</th><th>7 hari</th><th>Online</th><th>Pesan terakhir</th></tr></thead>
+      <tbody id="dashRoomRows"></tbody>
+    </table></div>
+    <h3>Pengirim teraktif · 7 hari</h3>
+    <ol class="dash-leader" id="dashLeader"></ol>
+    <h3>Aktivitas terakhir</h3>
+    <div class="dash-recent" id="dashRecent"></div>
+    <h3>Status project</h3>
+    <div id="dashProjects"></div>
   </section>
 
   <aside id="threadPanel" class="thread-panel" aria-label="Thread komentar" hidden>

@@ -109,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.52";
+static const char *VERSION = "1.0.53";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -484,7 +484,7 @@ protected:
     void showEvent(QShowEvent *e) override {
         QMainWindow::showEvent(e);
         layoutShell();
-        if (buttonView_ && activeId_ != "talk") buttonView_->show();
+        if (buttonView_) buttonView_->show();
         if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
     }
     void changeEvent(QEvent *e) override {
@@ -495,7 +495,7 @@ protected:
                     if (v) v->hide();
             } else {
                 layoutShell();
-                if (buttonView_ && activeId_ != "talk") buttonView_->show();
+                if (buttonView_) buttonView_->show();
                 if (overlayView_ && !overlayKind_.isEmpty()) overlayView_->show();
             }
         }
@@ -898,18 +898,6 @@ private:
             zoomPassAgents_.insert(id);
             probePdfContentType(id);
             if (id != "talk") injectVideoFallback(view);
-            if (id == "talk") {
-                // B kotak header Talk -> overlay agent (1.0.51 opsi 2).
-                // Listener disuntikkan tiap load: Talk dispatch
-                // CustomEvent "bywan:open-agent-overlay", listener ini
-                // preventDefault (matikan fallback rail) lalu teruskan
-                // ke C++ lewat console (onTalkConsole).
-                view->page()->runJavaScript(QStringLiteral(
-                    "if(!window.__bywanOverlayListener){window.__bywanOverlayListener=true;"
-                    "window.addEventListener('bywan:open-agent-overlay',function(e){"
-                    "e.preventDefault();"
-                    "console.log('__BYWAN_CMD__'+JSON.stringify({id:0,cmd:'toggle_overlay',args:{kind:'agents'}}));});}"));
-            }
             if (id == activeId_) probePageBgLum();
             pushState();
         });
@@ -1446,9 +1434,10 @@ private:
         if (popoutTimer_) popoutTimer_->stop();
     }
     void makeShellViews() {
-        // Tombol B melayang balik (1.0.52): navigasi global ke overlay.
-        // Di page Talk dia disembunyikan — di sana B kotak header yang
-        // jadi tombol overlay (1.0.51 opsi 2). Satu B per layar.
+        // Tombol B melayang = satu-satunya B (1.0.53, keputusan Mr Wan
+        // 2026-12-15): tampil di semua page termasuk Talk; B header
+        // Talk dihapus (bukan tombol, bukan logo) supaya tidak ada
+        // B kedua. Opsi 2 (1.0.51) dicabut.
         buttonView_ = makeShellView("button");
         popoutTimer_ = new QTimer(this);
         popoutTimer_->setSingleShot(true);
@@ -1461,7 +1450,7 @@ private:
         connect(lumTimer, &QTimer::timeout, this, [this] { probePageBgLum(); probePdfContentType(activeId_); });
         lumTimer->start(2000);
         layoutShell();
-        if (isVisible() && activeId_ != "talk") buttonView_->show();
+        if (isVisible()) buttonView_->show();
     }
     QPoint buttonPos() {
         QJsonArray pos = state_["button_pos"].toArray();
@@ -1551,17 +1540,15 @@ private:
     }
     void layoutShell() {
         // Jangkar posisi panel = posisi tombol B melayang (button_pos
-        // tersimpan). Tombol cuma tampil di luar Talk: di Talk, B kotak
-        // header yang jadi tombol overlay (1.0.51 opsi 2) — satu B
-        // per layar (1.0.52).
+        // tersimpan). Tombol tampil di semua page (1.0.53) — satu B,
+        // yang melayang; B header Talk sudah dihapus.
         QPoint bp = buttonPos();
         bp.setX(qBound(0, bp.x(), qMax(0, width() - 56)));
         bp.setY(qBound(0, bp.y(), qMax(0, height() - 56)));
         QPoint org = mapToGlobal(QPoint(0, 0));
         if (buttonView_) {
             buttonView_->setGeometry(org.x() + bp.x(), org.y() + bp.y(), 56, 56);
-            if (isVisible() && !isMinimized() && activeId_ != "talk") buttonView_->show();
-            else buttonView_->hide();
+            if (isVisible() && !isMinimized()) buttonView_->show();
             buttonView_->raise();
         }
         layoutPdfToolbar(); // di bawah overlay/popout yang di-raise sesudah ini
@@ -2878,10 +2865,6 @@ private:
         const QString prefix = "__BYWAN_CMD__";
         if (!msg.startsWith(prefix)) return;
         QJsonObject req = QJsonDocument::fromJson(msg.mid(prefix.size()).toUtf8()).object();
-        // B kotak header Talk (1.0.51 opsi 2) membuka overlay agent:
-        // Talk dispatch CustomEvent, shell menyuntikkan listener yang
-        // meneruskannya lewat console ini (lihat ensureView).
-        if (req["cmd"].toString() == "toggle_overlay") { toggleOverlay("agents"); return; }
         if (req["cmd"].toString() != "copy_text") return;
         QString text = req["args"].toObject()["text"].toString().left(100000);
         if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
