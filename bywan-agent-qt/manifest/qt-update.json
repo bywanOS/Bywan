@@ -1,7 +1,7 @@
 {
   "channel": "qt",
-  "version": "1.0.54",
-  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.54/BywanAgent-Setup-1.0.54.exe",
-  "sha256": "F49263648B8CDC071B3A1C6DE01162AF0548D915E633A689EE82CD5D1EBEA42A",
-  "notes": "Talk: dashboard nyangkut diperbaiki + rail + dashboard redesign + download shell + Glass 68/60 + scrollbar Nomad"
+  "version": "1.0.55",
+  "installer_url": "https://github.com/bywanOS/Bywan/releases/download/qt-v1.0.55/BywanAgent-Setup-1.0.55.exe",
+  "sha256": "87FDE96DB1C0D41F5DA99F4F56D523BD734C5C1A4E5416BC48E0E9B52D0218E6",
+  "notes": "Talk: dashboard ala Multi Account + lightbox download + session guard + scrollbar tanpa segitiga + download logging"
 }
