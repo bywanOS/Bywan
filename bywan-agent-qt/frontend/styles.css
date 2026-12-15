@@ -368,29 +368,54 @@ html.shell-window, html.shell-window body,
 body.overlay-window, body.popout-window { background: transparent; }
 /* Shell Qt: panel tanpa backdrop-blur — blur+transparan di atas WebEngine
    lain bikin isi Talk tembus & flicker (video 2026-12-08). Panel Glass
-   72% bg (bukan 55% Talk): paling kaca di antara gaya shell tapi tetap
-   moderat — WAJIB tes flicker/keterbacaan di laptop sebelum dibilang jadi. */
+   80% bg (1.0.54: diturunin dari 72% atas permintaan Mr Wan 2026-12-15 —
+   tanpa blur, transparansi 72% bikin isi belakang terlalu mengganggu;
+   tetap paling kaca di antara gaya shell) — WAJIB tes flicker/
+   keterbacaan di laptop sebelum dibilang jadi. */
 html.shell-window { --panel-blur: none; }
-html.shell-window[data-style="glass"] { --panel-bg: color-mix(in srgb, var(--bg) 72%, transparent); }
+html.shell-window[data-style="glass"] { --panel-bg: color-mix(in srgb, var(--bg) 80%, transparent); }
 html.shell-window[data-style="nebula"] { --panel-bg: linear-gradient(155deg,
   color-mix(in srgb, var(--accent) 50%, #100a24) 0%,
   color-mix(in srgb, var(--bg) 32%, #0e0c28) 46%,
   color-mix(in srgb, var(--surface) 34%, #06222c) 100%); }
 [data-icon] { display: inline-grid; place-items: center; }
 
-/* Scrollbar modern tipis di semua permukaan shell, bukan bawaan lama. */
+/* Scrollbar kayak Nomad LIVE (Mr Wan 2026-12-15 16:20 + 16:28 WIB) —
+   nomad-win32-113a/src/main.rs scrollbar(), 2219-2247 (BUKAN nomad.css
+   lama). Track 3px, thumb 3px diam → 7px hover/drag, radius setengah
+   lebar (pil), thumb putih alpha 0.38/0.55/0.75, track putih 0.08/0.14,
+   auto-hide + fade 400ms, overlay. Web: track 7px + thumb border 2px
+   transparan (kelihatan 3px, hover 7px); warna pakai --text supaya di
+   tema terang jadi hitam transparan. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text) 35%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--text) 38%, transparent) transparent;
 }
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: color-mix(in srgb, var(--text) 8%, transparent); }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text) 35%, transparent);
-  border-radius: var(--radius-scroll);
+  background: color-mix(in srgb, var(--text) 38%, transparent);
+  border: 2px solid transparent; background-clip: padding-box;
+  border-radius: 99px;
+  transition: background-color .4s, border-width .4s;
 }
-::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 55%, transparent); border-width: 0; }
+::-webkit-scrollbar-thumb:active { background: color-mix(in srgb, var(--text) 75%, transparent); border-width: 0; }
 ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+/* Autohide ala Nomad: di perangkat ber-pointer (laptop), thumb+track
+   transparan kalau diam, muncul pas area scroll di-hover / lagi
+   di-scroll, lalu fade 400ms; di layar sentuh tetap selalu kelihatan. */
+@media (hover:hover) {
+  * { scrollbar-color: transparent transparent; }
+  *:hover { scrollbar-color: color-mix(in srgb, var(--text) 38%, transparent) transparent; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: transparent; }
+  *:hover::-webkit-scrollbar-track { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  *:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 38%, transparent); }
+  *:hover::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 55%, transparent); border-width: 0; }
+  *:hover::-webkit-scrollbar-thumb:active { background: color-mix(in srgb, var(--text) 75%, transparent); border-width: 0; }
+}
 
 /* --- Panel overlay (daftar agent + Pengaturan) ------------------------ */
 /* Body transparan: yang menggambar bentuk panel rounded-nya sendiri,
@@ -422,7 +447,7 @@ body.overlay-window .guide {
   width: 100%; max-width: none;
   height: 100vh; max-height: none;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: overlay;
   overscroll-behavior: contain;
 }
 
@@ -465,7 +490,7 @@ body.overlay-window .guide {
   display: flex; flex-direction: column; height: 100%;
 }
 #agent-list-view .agent-list {
-  flex: 1; min-height: 0; overflow-y: auto;
+  flex: 1; min-height: 0; overflow-y: overlay;
   overscroll-behavior: contain;
   padding: 12px 12px 16px;
 }

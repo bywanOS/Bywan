@@ -109,7 +109,7 @@
 #include <shobjidl.h>
 #endif
 
-static const char *VERSION = "1.0.53";
+static const char *VERSION = "1.0.54";
 static const char *MANIFEST_URL = "https://bywan.my.id/bywan-agent/qt-update.json";
 static const char *DEFAULT_TALK_URL = "https://myrvoiwptylzjwcgiqnk.supabase.co";
 
@@ -2865,9 +2865,64 @@ private:
         const QString prefix = "__BYWAN_CMD__";
         if (!msg.startsWith(prefix)) return;
         QJsonObject req = QJsonDocument::fromJson(msg.mid(prefix.size()).toUtf8()).object();
-        if (req["cmd"].toString() != "copy_text") return;
-        QString text = req["args"].toObject()["text"].toString().left(100000);
-        if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
+        QString cmd = req["cmd"].toString();
+        if (cmd == "copy_text") {
+            QString text = req["args"].toObject()["text"].toString().left(100000);
+            if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
+            return;
+        }
+        if (cmd == "download") {
+            // 1.0.54: unduhan lampiran Talk — Talk JS mengirim URL+nama
+            // (fetch+blob+klik anchor TIDAK memicu unduhan di WebEngine,
+            // dibuktikan laporan Mr Wan 2026-12-15, di Qt maupun APK),
+            // jadi shell yang mengunduh langsung via QNetworkAccessManager
+            // ke folder Unduhan dan masuk panel Unduhan seperti biasa.
+            QJsonObject args = req["args"].toObject();
+            QUrl url(args["url"].toString());
+            if (url.scheme() != "http" && url.scheme() != "https") return;
+            QString name = QFileInfo(args["name"].toString()).fileName();
+            if (name.isEmpty()) name = url.fileName();
+            if (name.isEmpty()) name = "file";
+            QString dir = downloadDir();
+            QDir().mkpath(dir);
+            QString target = dir + "/" + name;
+            for (int i = 1; QFileInfo::exists(target); i++) {
+                QFileInfo fi(name);
+                target = QString("%1/%2 (%3).%4").arg(dir, fi.completeBaseName()).arg(i).arg(fi.suffix());
+            }
+            QString id = QString("dl%1").arg(++downloadSeq_);
+            downloads_[id] = {"talk", QFileInfo(target).fileName(), target,
+                              "progress", 0, 0,
+                              QDateTime::currentMSecsSinceEpoch()};
+            persistDownloads();
+            pushState();
+            QNetworkRequest nr(url);
+            nr.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                            QNetworkRequest::NoLessSafeRedirectPolicy);
+            auto *reply = net_.get(nr);
+            connect(reply, &QNetworkReply::finished, this, [this, reply, id, target] {
+                reply->deleteLater();
+                QByteArray bytes = reply->readAll();
+                bool ok = reply->error() == QNetworkReply::NoError && !bytes.isEmpty();
+                if (ok) {
+                    QFile f(target);
+                    ok = f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+                    f.close();
+                }
+                if (!ok) QFile::remove(target);
+                downloads_[id].state = ok ? "done" : "failed";
+                downloads_[id].received = ok ? bytes.size() : 0;
+                downloads_[id].total = ok ? bytes.size() : 0;
+                persistDownloads();
+                pushState();
+                QJsonObject d{{"id", id}, {"filename", downloads_[id].filename},
+                              {"state", downloads_[id].state},
+                              {"received", double(downloads_[id].received)},
+                              {"total", double(downloads_[id].total)}};
+                showPopout(findAccount("talk"), ok ? "Unduhan selesai" : "Unduhan gagal", d);
+            });
+            return;
+        }
     }
     void onShellConsole(QWebEngineView *view, const QString &msg) {
         const QString prefix = "__BYWAN_CMD__";

@@ -117,23 +117,26 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
-    <button id="dashBtn" class="room-item dash-item" type="button" aria-label="Dashboard aktivitas" title="Dashboard aktivitas">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-      <span>Dashboard</span>
-    </button>
+    <div class="rail-actions">
+      <button id="dashBtn" class="room-item" type="button" aria-label="Dashboard aktivitas" title="Dashboard aktivitas">
+        <span class="room-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></span>
+        <span>Dashboard</span>
+      </button>
+      <button id="addAgentOpenBtn" class="room-item" type="button" aria-label="Tambah agent" title="Tambah agent">
+        <span class="room-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M19 16v6"/><path d="M22 19h-6"/></svg></span>
+        <span>Tambah agent</span>
+      </button>
+      <button id="aiApiOpenBtn" class="room-item" type="button" aria-label="Pengaturan AI API" title="Pengaturan AI API">
+        <span class="room-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg></span>
+        <span>AI API</span>
+      </button>
+      <button id="contactsOpenBtn" class="room-item" type="button" aria-label="Daftar kontak" title="Daftar kontak">
+        <span class="room-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="12" r="10"/></svg></span>
+        <span>Kontak</span>
+      </button>
+    </div>
+    <div class="rail-sep" role="separator" aria-hidden="true"></div>
     <div id="roomList" class="room-list"></div>
-    <button id="addAgentOpenBtn" class="primary rail-cta" type="button" aria-label="Tambah agent">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M19 16v6"/><path d="M22 19h-6"/></svg>
-      <span>Tambah agent</span>
-    </button>
-    <button id="aiApiOpenBtn" class="ghost rail-ai" type="button" aria-label="Pengaturan AI API">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>
-      <span>AI API</span>
-    </button>
-    <button id="contactsOpenBtn" class="ghost rail-contacts" type="button" aria-label="Daftar kontak" title="Daftar kontak">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="12" r="10"/></svg>
-      <span>Kontak</span>
-    </button>
     <p class="rail-note">Agent membalas di jadwal ceknya.</p>
   </nav>
 
@@ -269,6 +272,7 @@
       <button id="dashRefreshBtn" class="ghost small" type="button">Muat ulang</button>
     </div>
     <p id="dashMsg" class="msg" role="alert"></p>
+    <h3 class="dash-sec">Aktivitas Talk</h3>
     <div class="dash-cards" id="dashCards"></div>
     <h3>Aktivitas per ruang</h3>
     <div class="dash-table-wrap"><table class="dash-table">
@@ -279,7 +283,7 @@
     <ol class="dash-leader" id="dashLeader"></ol>
     <h3>Aktivitas terakhir</h3>
     <div class="dash-recent" id="dashRecent"></div>
-    <h3>Status project</h3>
+    <h3 class="dash-sec">Status Project</h3>
     <div id="dashProjects"></div>
   </section>
 

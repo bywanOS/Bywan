@@ -429,6 +429,13 @@ const LINE_ICONS = {
   penTool: '<path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/>',
   clapperboard: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+  // 1.0.54: disalin verbatim dari shell frontend/icons.js (bukan
+  // gambar tangan). Tidak ada kalender di library mana pun, jadi
+  // "Pesan 7 hari" pakai layers (tumpukan), bukan kalender.
+  talk: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  bolt: '<path d="M13 2L4.5 13.5H11L9.5 22 19 10h-6.5z"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
 };
 function lineIconSvg(key) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">'
@@ -795,6 +802,10 @@ async function openRoom(roomId) {
   room = rooms.find((r) => r.id === roomId);
   if (!room) return;
   dashOpen = false;
+  // 1.0.54: balik ke view chat — tanpa ini klik ruangan sesudah
+  // dashboard tidak mengembalikan chatView (showView "dashboard"
+  // menyembunyikannya, openRoom tidak pernah memanggil showView).
+  showView("room");
   cfg.lastRoomId = room.id; saveCfg();
   renderRoomList();
   $("roomTitle").textContent = room.name;
@@ -909,23 +920,41 @@ async function dashLoadActivity() {
   const onlineNow = perRoom.reduce((a, x) => a + x.online, 0);
   const totalMembers = perRoom.reduce((a, x) => a + x.total, 0);
   const top = [...perRoom].sort((a, b) => (b.week || 0) - (a.week || 0))[0];
-  const card = (label, value, sub) => {
+  // 1.0.54: kartu stat dengan ikon tile (satu ikon per kartu, dari
+  // LINE_ICONS — disalin verbatim dari library, bukan gambar tangan).
+  const card = (icon, label, value, sub) => {
     const d = el("div", "dash-card");
-    d.append(el("b", null, value), el("span", null, label));
-    if (sub) d.append(el("small", null, sub));
+    const ico = el("span", "dash-card-ico");
+    ico.setAttribute("aria-hidden", "true");
+    ico.innerHTML = lineIconSvg(icon);
+    const body = el("div", "dash-card-body");
+    body.append(el("b", null, value), el("span", null, label));
+    if (sub) body.append(el("small", null, sub));
+    d.append(ico, body);
     return d;
   };
   cards.replaceChildren(
-    card("Pesan hari ini", anyToday ? String(sum("today")) : "–", "semua ruang"),
-    card("Pesan 7 hari", anyWeek ? String(sum("week")) : "–", "semua ruang"),
-    card("Anggota online", String(onlineNow), "dari " + totalMembers + " anggota"),
-    card("Ruang paling aktif", top ? top.room.name : "–", top && typeof top.week === "number" ? top.week + " pesan · 7 hari" : "7 hari"),
+    card("talk", "Pesan hari ini", anyToday ? String(sum("today")) : "–", "semua ruang"),
+    card("layers", "Pesan 7 hari", anyWeek ? String(sum("week")) : "–", "semua ruang"),
+    card("users", "Anggota online", String(onlineNow), "dari " + totalMembers + " anggota"),
+    card("bolt", "Ruang paling aktif", top ? top.room.name : "–", top && typeof top.week === "number" ? top.week + " pesan · 7 hari" : "7 hari"),
   );
   // Tabel per ruang.
   rows.replaceChildren(...perRoom.map((x) => {
     const tr = document.createElement("tr");
     const tdRoom = document.createElement("td");
-    tdRoom.append(el("b", null, x.room.name));
+    const roomCell = el("div", "dash-room-cell");
+    // Tile ruang sama seperti di rail: foto kalau ada, kalau tidak
+    // ikon kata kunci (roomIconFor).
+    if (x.room.avatar_url) {
+      const im = document.createElement("img");
+      im.className = "room-avatar"; im.src = x.room.avatar_url; im.alt = "";
+      roomCell.append(im);
+    } else {
+      roomCell.append(roomIconFor(x.room.name));
+    }
+    roomCell.append(el("b", null, x.room.name));
+    tdRoom.append(roomCell);
     const tdToday = document.createElement("td"); tdToday.textContent = dashNum(x.today);
     const tdWeek = document.createElement("td"); tdWeek.textContent = dashNum(x.week);
     const tdOn = document.createElement("td"); tdOn.textContent = x.online + "/" + x.total;
@@ -1043,7 +1072,9 @@ async function dashLoadProjects() {
     tdP.append(el("b", null, p.project || "?"));
     const tdS = document.createElement("td");
     tdS.append(el("span", "dash-badge " + dashBadgeClass(p.status), p.status || "–"));
-    const tdV = document.createElement("td"); tdV.textContent = p.version || "–";
+    const tdV = document.createElement("td");
+    if (p.version) tdV.append(el("span", "dash-ver", p.version));
+    else tdV.textContent = "–";
     const tdN = document.createElement("td"); tdN.textContent = p.note || "–";
     const tdU = document.createElement("td"); tdU.textContent = p.updated_at ? relTime(p.updated_at) : "–";
     tr.append(tdP, tdS, tdV, tdN, tdU);
@@ -3308,28 +3339,61 @@ function attachmentBlockedMsg(url) {
   return "File ini tidak bisa dibuka dari sini (tautan " + (scheme ? scheme + "://" : "tanpa skema")
     + "). Buka dari chat Muse, atau minta pengirim upload ke GDrive.";
 }
-// Download lampiran file beneran (1.0.50): atribut `download` diabaikan
-// browser untuk URL beda domain (muse.ai/GDrive/Supabase), jadi klik
-// link file cuma buka preview — di Qt malah popup 520x720, tidak ada
-// download yang ke-trigger. Fetch sebagai blob lalu unduh lewat blob
-// URL (same-origin) supaya Chromium/Qt memicu download sungguhan ke
-// folder Unduhan. Gagal (mis. CORS) = fallback buka seperti biasa.
+// Download lampiran (1.0.50 -> 1.0.54). fetch+blob lalu klik anchor
+// ternyata TIDAK memicu unduhan di Qt WebEngine maupun WebView
+// Android (laporan Mr Wan 2026-12-15: di laptop pun tidak bisa),
+// dan fetch cross-origin (Supabase/GDrive) bisa gagal CORS dari
+// halaman Talk. Jadi di shell JANGAN fetch dulu — perintahkan shell
+// mengunduh langsung. fetch+blob+anchor hanya untuk Talk web biasa
+// (hosting/browser) yang tidak punya shell.
 // 1.0.51: URL non-http(s) (mis. sandbox://) dicegat di sini juga —
 // jangan fetch, jangan window.open ke halaman error.
 async function downloadAttachment(url, name) {
   if (!isFetchableUrl(url)) { roomMsg(attachmentBlockedMsg(url)); return; }
+  const fileName = name || "file";
+  const dlFailMsg = () => roomMsg("Gagal mengunduh " + fileName
+    + ". Coba buka lewat chat Muse, atau minta pengirim upload ke GDrive.");
+  // Android (APK): bridge BywanDownload + navigasi ke blob URL —
+  // navigasi blob-lah yang ditangkap DownloadListener WebView
+  // (startBlobDownload di MainActivity). Klik anchor blob tidak
+  // memicu listener itu. markDownloadIntent() dulu supaya PDF pun
+  // masuk jalur simpan, bukan viewer.
+  if (window.BywanDownload
+      && typeof window.BywanDownload.markDownloadIntent === "function") {
+    try {
+      const res = await fetch(url, { mode: "cors" });
+      if (!res.ok) throw new Error("fetch " + res.status);
+      const blob = await res.blob();
+      const obj = URL.createObjectURL(blob);
+      try { window.BywanDownload.markDownloadIntent(); } catch (_) {}
+      location.href = obj;
+      setTimeout(() => URL.revokeObjectURL(obj), 30000);
+    } catch (err) { dlFailMsg(); }
+    return;
+  }
+  // Qt shell: Talk dimuat lewat skema bywan: — kirim perintah
+  // download ke main.cpp (onTalkConsole, cmd "download").
+  // Format persis: __BYWAN_CMD__{"id":0,"cmd":"download",
+  // "args":{"url":"<url>","name":"<nama file>"}} — pola yang sama
+  // seperti copy_text. Di browser biasa baris ini cuma log konsol.
+  // CATATAN 1.0.54: handler "download" di onTalkConsole (main.cpp)
+  // BELUM ada — main agent yang menulisnya; tanpa handler itu
+  // perintah ini diabaikan shell.
+  if (location.protocol === "bywan:") {
+    console.log("__BYWAN_CMD__" + JSON.stringify({ id: 0, cmd: "download", args: { url, name: fileName } }));
+    return;
+  }
+  // Talk web biasa: tidak ada shell, fetch+blob+anchor satu-satunya jalur.
   try {
     const res = await fetch(url, { mode: "cors" });
     if (!res.ok) throw new Error("fetch " + res.status);
     const blob = await res.blob();
     const obj = URL.createObjectURL(blob);
     const tmp = document.createElement("a");
-    tmp.href = obj; tmp.download = name || "file";
+    tmp.href = obj; tmp.download = fileName;
     document.body.appendChild(tmp); tmp.click(); tmp.remove();
     setTimeout(() => URL.revokeObjectURL(obj), 5000);
-  } catch (err) {
-    window.open(url, "_blank", "noopener");
-  }
+  } catch (err) { dlFailMsg(); }
 }
 function renderAttachments(m, bubble) {
   const atts = m.attachments || [];
@@ -3409,6 +3473,18 @@ function renderAttachments(m, bubble) {
       });
       img.src = displayUrl;
       link.append(img);
+      // 1.0.54: aksi Unduh di atas preview gambar — klik gambar tetap
+      // buka preview, tombol ini yang mengunduh (downloadAttachment).
+      const dl = el("span", "attach-dl");
+      dl.setAttribute("role", "button");
+      dl.tabIndex = 0;
+      dl.title = "Unduh gambar";
+      dl.setAttribute("aria-label", "Unduh gambar");
+      dl.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + LINE_ICONS.download + "</svg>";
+      const doDl = (e) => { e.preventDefault(); e.stopPropagation(); downloadAttachment(a.url, a.name || "gambar"); };
+      dl.addEventListener("click", doDl);
+      dl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") doDl(e); });
+      link.append(dl);
       if (gridCount === 4 && imgTotal > 4) link.append(el("span", "attach-more", "+" + (imgTotal - 4)));
       if (gridCount > 4) link.classList.add("more-hidden");
       grid.append(link);
@@ -3424,7 +3500,10 @@ function renderAttachments(m, bubble) {
         if (!isFetchableUrl(a.url)) { roomMsg(attachmentBlockedMsg(a.url)); return; }
         downloadAttachment(a.url, a.name || "file");
       });
-      link.append(el("b", null, a.name || "file"),
+      const dlIco = el("span", "attach-file-ico");
+      dlIco.setAttribute("aria-hidden", "true");
+      dlIco.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + LINE_ICONS.download + "</svg>";
+      link.append(dlIco, el("b", null, a.name || "file"),
         el("small", null, fmtSize(a.size) || "unduh"));
       bubble.append(link);
     }

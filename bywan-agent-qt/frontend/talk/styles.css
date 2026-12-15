@@ -61,15 +61,18 @@ html[data-style="rounded"]{--radius:20px;--radius-s:14px;--radius-btn:12px;--rad
   --icon-stroke:2;--icon-cap:round;--icon-join:round}
 html[data-style="glass"]{--radius:24px;--radius-s:18px;--radius-btn:14px;--radius-chip:999px;--radius-tile:18px;
   --icon-stroke:1.75;--icon-cap:round;--icon-join:round;
-  --panel:color-mix(in srgb,var(--surface) 55%,transparent);
-  --panel-2:color-mix(in srgb,var(--surface) 45%,transparent);
+  --panel:color-mix(in srgb,var(--surface) 68%,transparent);
+  --panel-2:color-mix(in srgb,var(--surface) 60%,transparent);
   --grad-panel:linear-gradient(165deg,
-    color-mix(in srgb,#ffffff 12%,transparent),
-    color-mix(in srgb,var(--surface) 55%,transparent) 35%,
-    color-mix(in srgb,var(--surface) 45%,transparent));
+    color-mix(in srgb,#ffffff 10%,transparent),
+    color-mix(in srgb,var(--surface) 68%,transparent) 35%,
+    color-mix(in srgb,var(--surface) 60%,transparent));
   /* 1.0.51: glow ketiga di tengah layar supaya latar punya variasi
      yang kelihatan di seluruh layar — panel tembus 55% jadi
-     kebaca kacanya, bukan cuma di sudut. Tanpa blur (dilarang). */
+     kebaca kacanya, bukan cuma di sudut. Tanpa blur (dilarang).
+     1.0.54: transparansi diturunkan (panel 68%, panel-2 60%) —
+     teks chat di belakang panel tembus terlalu tajam dan
+     mengganggu; glass tetap kebaca dari sheen + glow. */
   --grad-body:
     radial-gradient(900px 520px at 92% -12%,
       color-mix(in srgb,var(--accent) 26%,transparent),transparent 62%),
@@ -81,6 +84,17 @@ html[data-style="glass"]{--radius:24px;--radius-s:18px;--radius-btn:14px;--radiu
       color-mix(in srgb,var(--bg) 90%,var(--accent)) 0%,
       var(--bg) 42%,
       color-mix(in srgb,var(--bg) 96%,var(--surface)) 100%)}
+/* 1.0.54: panel yang menumpuk di atas konten (dialog, menu, popup)
+   dibuat lebih opaque daripada bubble chat — teks di belakangnya
+   tidak boleh tembus tajam. Masih glass (sheen 10% + glow), bukan
+   opaque penuh. */
+html[data-style="glass"] .sheet,
+html[data-style="glass"] .target-menu,
+html[data-style="glass"] .sel-popup{
+  background:linear-gradient(165deg,
+    color-mix(in srgb,#ffffff 10%,transparent),
+    color-mix(in srgb,var(--surface) 84%,transparent) 35%,
+    color-mix(in srgb,var(--surface) 80%,transparent))}
 html[data-style="android"]{--radius:28px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px;
   --icon-stroke:2;--icon-cap:round;--icon-join:round}
 html[data-style="nebula"]{--radius:26px;--radius-s:20px;--radius-btn:999px;--radius-chip:999px;--radius-tile:20px;
@@ -215,6 +229,11 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
 .rail-label,.monitor-head h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .rail-head .icon-btn{width:44px;height:44px}
 .room-list{display:grid;gap:4px}
+/* Kelompok aksi rail (1.0.54): Dashboard + Tambah agent + AI API +
+   Kontak — baris room-item yang sama seperti ruangan, dipisah dari
+   daftar room oleh garis .rail-sep. */
+.rail-actions{display:grid;gap:4px}
+.rail-sep{border-top:1px solid var(--line);margin:2px 4px}
 .room-item{display:flex;gap:10px;align-items:center;width:100%;text-align:left;
   background:transparent;border:1px solid transparent;border-radius:var(--radius-s);
   padding:9px 10px;min-height:48px;color:var(--text)}
@@ -225,7 +244,6 @@ html[data-style="glass"] .composer{box-shadow:var(--shadow),inset 0 1px 0 rgba(2
 img.room-avatar{object-fit:cover;display:block}
 .room-item.active .room-avatar{background:var(--grad-accent);color:var(--on-accent)}
 .room-item span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rail-cta{margin-top:8px;width:100%}
 .rail-note{color:var(--muted);font-size:12px;line-height:1.55;margin:auto 4px 0}
 
 /* chat */
@@ -322,6 +340,19 @@ img.room-avatar{object-fit:cover;display:block}
   border:1px solid var(--line);border-radius:var(--radius-s);
   padding:10px 14px;color:inherit;text-decoration:none}
 .attach-file small{opacity:.75}
+.attach-file-ico{flex:0 0 auto;color:var(--accent);display:grid;place-items:center}
+.attach-file-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
+.attach-file b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Tombol Unduh di atas preview gambar (1.0.54): muncul saat hover /
+   fokus; di layar sentuh selalu kelihatan (hover:none). Klik gambar
+   tetap buka preview. */
+.attach-img{position:relative}
+.attach-dl{position:absolute;top:6px;right:6px;width:32px;height:32px;display:grid;place-items:center;
+  border-radius:999px;background:rgb(0 0 0/.55);color:#fff;border:1px solid rgb(255 255 255/.3);cursor:pointer;opacity:0}
+.attach-img:hover .attach-dl,.attach-img:focus-within .attach-dl{opacity:1}
+.attach-dl svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (hover:none){.attach-dl{opacity:1}}
 .empty{margin:auto;text-align:center;max-width:440px;padding:32px 10px}
 .empty h3{font-size:21px;margin:0 0 10px}
 .empty p{color:var(--muted);line-height:1.65;margin:0 0 20px}
@@ -444,9 +475,11 @@ img.room-avatar{object-fit:cover;display:block}
   .room-list{display:flex;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
   .room-list::-webkit-scrollbar{display:none}
   .room-item{width:auto;flex:0 0 auto}
-  .rail-cta{width:44px;height:44px;margin:0;flex:0 0 auto;padding:0}
   .rail-head .icon-btn{width:44px;height:44px}
-  .rail-cta span{display:none}
+  .rail-actions{display:flex;flex:0 0 auto}
+  .rail-actions .room-item{width:44px;height:44px;padding:0;justify-content:center}
+  .rail-actions .room-item>span:last-child{display:none}
+  .rail-sep{display:none}
   .rail-note{display:none}
   .chat-head{padding:12px 14px 10px}
   .timeline{padding:10px 14px 14px}
@@ -530,17 +563,49 @@ label textarea{margin-top:6px;color:var(--text);font-weight:400;width:100%}
   stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 ::selection{background:color-mix(in srgb,var(--accent) 55%,transparent)}
 
-/* --- UI ramping 2026-12-08: composer/header/member tidak numpuk ---
-   Scrollbar global thin sama seperti shell Bywan Agent (6px),
-   bukan scrollbar bawaan Windows yang jadul berpanah. */
+/* --- Scrollbar kayak Nomad LIVE (Mr Wan 2026-12-15 16:20 + 16:28 WIB) ---
+   Spek dari kode live Nomad (nomad-win32-113a/src/main.rs scrollbar(),
+   2219-2247) — BUKAN nomad.css lama (5px/#3d3d44 itu spek UI web lama).
+   Track 3px, thumb 3px diam → 7px pas hover/drag (tumbuh 2px tiap sisi),
+   radius setengah lebar (pil), thumb putih alpha 0.38 diam / 0.55 hover /
+   0.75 drag, track putih alpha 0.08 / 0.14. Auto-hide: diam = nggak tampil
+   sama sekali, muncul pas wheel/drag/hover lalu fade 400ms. Overlay:
+   nempel di atas konten, nggak makan lebar layout. Thumb min 24px.
+   Terjemahan web: track 7px + thumb border 2px transparan (kelihatan 3px,
+   hover jadi 7px); warna pakai --text supaya di tema terang jadi hitam
+   transparan (putih Nomad hampir nggak kelihatan di latar terang).
+   Fade 400ms via transition; timer tampil 1400ms pasca-scroll tidak ada
+   padanan CSS-nya (hover sudah mencakup wheel-scroll). Min 24px tidak
+   bisa di-CSS-kan (Chromium pakai minimumnya sendiri). */
 *{scrollbar-width:thin;
-  scrollbar-color:color-mix(in srgb,var(--muted) 55%,transparent) transparent}
-::-webkit-scrollbar{width:6px;height:6px}
-::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 55%,transparent);
-  border-radius:var(--radius-chip)}
-::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+  scrollbar-color:color-mix(in srgb,var(--text) 38%,transparent) transparent}
+::-webkit-scrollbar{width:7px;height:7px}
+::-webkit-scrollbar-track{background:color-mix(in srgb,var(--text) 8%,transparent)}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 38%,transparent);
+  border:2px solid transparent;background-clip:padding-box;border-radius:99px;
+  transition:background-color .4s,border-width .4s}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 55%,transparent);
+  border-width:0}
+::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--text) 75%,transparent);
+  border-width:0}
 ::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+.timeline,.thread-list{overflow-y:overlay}
+/* Autohide ala Nomad: di perangkat ber-pointer (laptop), thumb+track
+   transparan kalau diam, muncul pas area scroll di-hover / lagi
+   di-scroll, lalu fade 400ms; di layar sentuh tetap selalu kelihatan. */
+@media (hover:hover){
+  *{scrollbar-color:transparent transparent}
+  *:hover{scrollbar-color:color-mix(in srgb,var(--text) 38%,transparent) transparent}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:transparent}
+  *:hover::-webkit-scrollbar-track{background:color-mix(in srgb,var(--text) 8%,transparent)}
+  *:hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 38%,transparent)}
+  *:hover::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 55%,transparent);
+    border-width:0}
+  *:hover::-webkit-scrollbar-thumb:active{background:color-mix(in srgb,var(--text) 75%,transparent);
+    border-width:0}
+}
 .room-list{scrollbar-width:none}
 .room-list::-webkit-scrollbar{display:none}
 
@@ -782,10 +847,6 @@ html[data-tone="light"]{--ok:#047857;--warn:#b45309;--err:#be123c}
    (judul 20, label/tombol 17-18, meta/status/key 14-15),
    gap sama 6-8px, rata di semua breakpoint. Token radius/
    warna ikut tema, tanpa blur. */
-.rail-ai{display:flex;align-items:center;justify-content:center;gap:8px;
-  width:100%;margin-top:8px}
-.rail-ai svg{width:20px;height:20px;fill:none;stroke:currentColor;
-  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 /* AI API taste pass (Mr Wan 2026-12-08 21:18): satu makna satu
    ikon, gap layout satu token 12, kartu satu struktur
    (kepala 44 + kaki 44), aksi ikon saja 44 rata kanan,
@@ -898,8 +959,6 @@ button.secret-eye:hover{color:var(--text)}
 button:disabled .ai-icon{animation:ai-spin 1s linear infinite}
 @keyframes ai-spin{to{transform:rotate(360deg)}}
 @media (max-width:720px){
-  .rail-ai{width:44px;height:44px;margin:0;padding:0;flex:0 0 auto}
-  .rail-ai span{display:none}
   .ai-sheet{max-height:94dvh}
   .ai-grid{grid-template-columns:minmax(0,1fr)}
   /* Kaki kartu bertumpuk sama di semua kartu: key di atas,
@@ -997,10 +1056,6 @@ label .dd{color:var(--text);font-weight:400}
    termasuk nonaktif/duplikat nama, satu tempat. Tombol rail sama
    persis AI API (ikon+label; sempit ikon saja + tooltip), baris
    sama member-row, badge duplikat berlabel (ambigu, RP-57). */
-.rail-contacts{display:flex;align-items:center;justify-content:center;
-  gap:8px;width:100%;margin-top:8px}
-.rail-contacts svg{width:20px;height:20px;fill:none;stroke:currentColor;
-  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .contacts-sheet{max-height:92dvh;overflow-y:auto}
 .contact-badge{display:inline-block;font-size:11px;font-weight:800;
   border:1px solid var(--warn);color:var(--warn);
@@ -1015,8 +1070,6 @@ label .dd{color:var(--text);font-weight:400}
   overflow:hidden;text-overflow:ellipsis;font-size:14.5px}
 .contact-invite-row .status-pill{flex:0 0 auto}
 @media (max-width:720px){
-  .rail-contacts{width:44px;height:44px;margin:0;padding:0;flex:0 0 auto}
-  .rail-contacts span{display:none}
 }
 
 .invite-actions{grid-area:actions;display:flex;gap:6px;
@@ -1206,22 +1259,33 @@ label .dd{color:var(--text);font-weight:400}
    blur (dilarang: glitch checkerboard 2026-12-08). Kolom tengah
    grid .layout; di layar kecil jadi baris kedua (ikut .layout). */
 .dash{grid-column:2;grid-row:1;overflow-y:auto;padding:16px 18px;min-width:0;
-  display:flex;flex-direction:column;gap:14px}
+  display:flex;flex-direction:column;gap:18px}
 .dash-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .dash-head h2{margin:0;font-size:19px}
-.dash h3{margin:6px 0 0;font-size:15px}
-.dash-item{margin-bottom:4px}
+.dash h3{margin:0;font-size:15px}
+/* Judul section dashboard (1.0.54): Aktivitas Talk + Status Project —
+   garis pemisah di atas tiap section kecuali yang pertama. */
+.dash-sec{padding-top:16px;border-top:1px solid var(--line);font-size:17px}
+.dash-sec:first-of-type{border-top:none;padding-top:0}
 .room-item svg{width:22px;height:22px;flex:0 0 auto;fill:none;stroke:currentColor;
   stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
 .dash-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.dash-card{background:var(--grad-panel);border:1px solid var(--line);
+.dash-card{display:flex;gap:12px;align-items:flex-start;background:var(--grad-panel);border:1px solid var(--line);
   border-radius:var(--radius-s);padding:14px}
-.dash-card b{display:block;font-size:24px;line-height:1.1}
-.dash-card span{color:var(--muted);font-size:12.5px}
-.dash-card small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.dash-card-ico{flex:0 0 auto;width:40px;height:40px;display:grid;place-items:center;
+  border-radius:var(--radius-tile);background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--accent)}
+.dash-card-ico svg{width:20px;height:20px;fill:none;stroke:currentColor;
+  stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
+.dash-card-body{flex:1 1 auto;min-width:0}
+.dash-card-body b{display:block;font-size:24px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-card-body span{color:var(--muted);font-size:12.5px}
+.dash-card-body small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
 .dash-table-wrap{overflow-x:auto}
 .dash-table{width:100%;border-collapse:collapse;font-size:14px}
-.dash-table th,.dash-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.dash-table th,.dash-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.dash-room-cell{display:flex;gap:10px;align-items:center;min-width:0}
+.dash-room-cell b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-ver{display:inline-block;padding:2px 9px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .dash-table th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
 .dash-badge{display:inline-block;padding:2px 10px;border-radius:var(--radius-chip);font-size:12.5px;font-weight:700;white-space:nowrap}
 .dash-badge-ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
@@ -1231,11 +1295,15 @@ label .dd{color:var(--text);font-weight:400}
 .dash-badge-sandbox{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .dash-leader{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .dash-leader li{display:grid;grid-template-columns:24px 1fr auto;gap:4px 10px;align-items:center}
+.dash-rank{width:24px;height:24px;display:grid;place-items:center;border-radius:8px;
+  background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:12.5px}
 .dash-leader .dash-bar{grid-column:1/-1;height:6px;background:var(--line);border-radius:999px;overflow:hidden}
 .dash-leader .dash-bar i{display:block;height:100%;background:var(--accent)}
-.dash-recent{display:flex;flex-direction:column;gap:8px}
-.dash-recent-row{display:flex;gap:10px;align-items:baseline;min-width:0}
-.dash-room-chip{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--accent)}
+.dash-recent{display:flex;flex-direction:column}
+.dash-recent-row{display:flex;gap:10px;align-items:baseline;min-width:0;padding:9px 0;border-bottom:1px solid var(--line)}
+.dash-recent-row:last-child{border-bottom:none}
+.dash-room-chip{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 12%,transparent);padding:2px 9px;border-radius:999px;white-space:nowrap}
 .dash-recent-row .dash-snip{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .dash-recent-row .dash-snip b{color:var(--text)}
 .dash-recent-row time{flex:0 0 auto;color:var(--muted);font-size:12.5px}
