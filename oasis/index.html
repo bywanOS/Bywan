@@ -101,10 +101,11 @@
   /* ---- Motion (added 2026-12-17): light CSS/JS only, no heavy assets ---- */
   .hero{position:relative;overflow:hidden}
   .rings{position:absolute;left:50%;top:74px;width:420px;height:420px;margin-left:-210px;pointer-events:none}
-  .rings i{position:absolute;inset:0;border:1.5px solid rgba(62,214,197,.45);border-radius:50%;opacity:0;animation:ring 4.2s cubic-bezier(.23,1,.32,1) infinite}
-  .rings i:nth-child(2){animation-delay:1.4s}
-  .rings i:nth-child(3){animation-delay:2.8s}
-  @keyframes ring{0%{transform:scale(.18);opacity:0}18%{opacity:.7}100%{transform:scale(1);opacity:0}}
+  .rings i{position:absolute;inset:0;border:2px solid rgba(62,214,197,.6);border-radius:50%;opacity:0;transform:scale(.18);box-shadow:0 0 18px rgba(62,214,197,.15)}
+  /* Ring loop is driven by JS (rAF) below, not CSS animation: the CSS
+     `infinite` version was observed expanding once and then going still
+     in some browsers (reduced-motion clamping), and its fade envelope
+     left the ring nearly invisible most of the cycle. */
   .hero .logo{position:relative}
   @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
   .hero .logo{animation:rise .8s cubic-bezier(.23,1,.32,1) both}
@@ -383,6 +384,33 @@
       }, {threshold: 0.4});
       stats.forEach(function(el){ so.observe(el); });
     }
+  }
+  /* Hero resonance rings: endless loop, driven by rAF so it never
+     stops after one pass. Each ring expands 0.18 -> 1.0 over 4.2 s,
+     staggered 1.4 s apart, so a new ring is always born while the
+     previous one is still fading. Opacity envelope keeps a ring
+     clearly visible through most of its life (peak 0.9, still 0.65
+     at halfway), instead of fading to near-invisible. Gated by the
+     `reduced` flag above: with prefers-reduced-motion the rings
+     stay still (opacity 0), as before. rAF pauses in a background
+     tab and resumes on return — the loop itself has no end. */
+  var rings = document.querySelectorAll('.rings i');
+  if (rings.length && !reduced) {
+    var RING_MS = 4200, STAGGER = RING_MS / 3;
+    function ringOpacity(t){
+      if (t < 0.12) return (t / 0.12) * 0.9;
+      if (t < 0.5) return 0.9 - (t - 0.12) * (0.25 / 0.38);
+      return 0.65 * (1 - (t - 0.5) / 0.5);
+    }
+    function ringTick(now){
+      rings.forEach(function(el, i){
+        var t = ((((now + i * STAGGER) % RING_MS) + RING_MS) % RING_MS) / RING_MS;
+        el.style.transform = 'scale(' + (0.18 + 0.82 * t).toFixed(3) + ')';
+        el.style.opacity = ringOpacity(t).toFixed(3);
+      });
+      requestAnimationFrame(ringTick);
+    }
+    requestAnimationFrame(ringTick);
   }
   /* Synced-lyrics demo: active line glows in turn, looping */
   var demo = document.getElementById('lyricsDemo');
