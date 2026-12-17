@@ -97,6 +97,54 @@
   footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
   footer .links{display:flex;gap:20px}
 
+
+  /* ---- Motion (added 2026-12-17): light CSS/JS only, no heavy assets ---- */
+  .hero{position:relative;overflow:hidden}
+  .rings{position:absolute;left:50%;top:74px;width:420px;height:420px;margin-left:-210px;pointer-events:none}
+  .rings i{position:absolute;inset:0;border:1.5px solid rgba(62,214,197,.45);border-radius:50%;opacity:0;animation:ring 4.2s cubic-bezier(.23,1,.32,1) infinite}
+  .rings i:nth-child(2){animation-delay:1.4s}
+  .rings i:nth-child(3){animation-delay:2.8s}
+  @keyframes ring{0%{transform:scale(.18);opacity:0}18%{opacity:.7}100%{transform:scale(1);opacity:0}}
+  .hero .logo{position:relative}
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  .hero .logo{animation:rise .8s cubic-bezier(.23,1,.32,1) both}
+  .hero h1{animation:rise .8s .12s cubic-bezier(.23,1,.32,1) both}
+  .hero p.tag{animation:rise .8s .24s cubic-bezier(.23,1,.32,1) both}
+  .hero p.sub{animation:rise .8s .32s cubic-bezier(.23,1,.32,1) both}
+  .hero .cta{animation:rise .8s .44s cubic-bezier(.23,1,.32,1) both}
+  .hero .ver-line{animation:rise .8s .54s cubic-bezier(.23,1,.32,1) both}
+  .hero .stats{animation:rise .8s .64s cubic-bezier(.23,1,.32,1) both}
+  .hero .stat-note{animation:rise .8s .72s cubic-bezier(.23,1,.32,1) both}
+  .btn{transition:transform .25s cubic-bezier(.23,1,.32,1),box-shadow .25s ease,background .25s ease,border-color .25s ease}
+  .btn-turq:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(62,214,197,.35)}
+  .btn-ghost:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(62,214,197,.18)}
+  .reveal{opacity:0;transform:translateY(20px);transition:opacity .65s ease,transform .65s cubic-bezier(.23,1,.32,1)}
+  .reveal.in{opacity:1;transform:none}
+  .feat,.ver,.chip{transition:transform .3s cubic-bezier(.23,1,.32,1),border-color .3s ease,box-shadow .3s ease}
+  .feat:hover,.ver:hover{transform:translateY(-4px);border-color:rgba(62,214,197,.55);box-shadow:0 12px 28px rgba(0,0,0,.35)}
+  .chip:hover{transform:translateY(-2px);border-color:rgba(62,214,197,.55)}
+  .shot{transition:transform .35s cubic-bezier(.23,1,.32,1),box-shadow .35s ease,border-color .35s ease}
+  .shot:hover{transform:translateY(-5px);border-color:rgba(62,214,197,.55);box-shadow:0 16px 36px rgba(0,0,0,.4)}
+  .shot img{transition:transform .6s cubic-bezier(.23,1,.32,1)}
+  .shot:hover img{transform:scale(1.03)}
+  nav a{position:relative;transition:color .25s ease}
+  nav a::after{content:"";position:absolute;left:0;bottom:-4px;height:2px;width:0;background:var(--turq);border-radius:2px;transition:width .3s cubic-bezier(.23,1,.32,1)}
+  nav a:hover::after{width:100%}
+  .lyrics-demo{max-width:680px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 28px 22px;text-align:center}
+  .lyrics-demo .np{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--turq);background:rgba(62,214,197,.12);border-radius:999px;padding:5px 12px;margin-bottom:18px}
+  .lyrics-demo .np .dot{width:8px;height:8px;border-radius:50%;background:var(--turq);animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}
+  .lyrics-demo .line{font-size:21px;line-height:1.5;color:var(--muted);opacity:.45;transition:opacity .5s ease,color .5s ease,transform .5s cubic-bezier(.23,1,.32,1);padding:5px 0}
+  .lyrics-demo .line small{display:block;font-size:13px;color:var(--muted);opacity:.85}
+  .lyrics-demo .line.active{opacity:1;color:var(--text);transform:scale(1.04)}
+  .lyrics-demo .line.active small{color:var(--turq)}
+  .lyrics-demo .bar{height:3px;background:var(--bg3);border-radius:3px;margin-top:18px;overflow:hidden}
+  .lyrics-demo .bar i{display:block;height:100%;width:0;background:var(--turq);border-radius:3px}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+    .reveal{opacity:1;transform:none}
+  }
+
   @media (max-width:720px){
     .hero h1{font-size:36px}
     .hero{padding:56px 0 40px}
@@ -123,6 +171,7 @@
 </header>
 
 <div class="hero">
+  <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="wrap">
     <img class="logo" src="img/logo-oasis.png" alt="Oasis logo — irregular turquoise resonance waves, seven rings, sand centre dot">
     <h1>Oasis: a fast, native <span>YouTube Music</span> app for Windows &amp; Android</h1>
@@ -140,44 +189,44 @@
     </div>
     <p class="ver-line">Latest: <b>Desktop 0.1.56</b> &middot; <b>Android v0.1.44</b> — the app updates itself from inside Settings.</p>
     <div class="stats">
-      <div class="stat"><b>4.2 MB</b><span>Windows download</span></div>
-      <div class="stat"><b>~112 MB</b><span>memory at startup</span></div>
-      <div class="stat"><b>0</b><span>Chromium / Electron</span></div>
-      <div class="stat"><b>10</b><span>Home sections, no sign-in</span></div>
+      <div class="stat"><b data-count="4.2" data-decimals="1" data-suffix=" MB">4.2 MB</b><span>Windows download</span></div>
+      <div class="stat"><b data-count="112" data-prefix="~" data-suffix=" MB">~112 MB</b><span>memory at startup</span></div>
+      <div class="stat"><b data-count="0">0</b><span>Chromium / Electron</span></div>
+      <div class="stat"><b data-count="10">10</b><span>Home sections, no sign-in</span></div>
     </div>
     <p class="stat-note">Measured with v0.1.56 on Windows 11: private memory at startup, window idle. Memory while playing is still being measured — the target is under 80 MB.</p>
   </div>
 </div>
 
-<section id="features">
+<section id="features" class="reveal">
   <div class="wrap">
     <h2>Everything you use <span>YouTube Music</span> for.</h2>
     <p class="sec-sub">Your feed, your library and your playlists, in a small native app that stays out of the way.</p>
     <div class="features">
-      <div class="feat"><h3><span>Your feed, richer</span></h3><p>Guest Home now has 10 sections from YouTube Music, Explore and Charts: mixes, throwbacks, trending, new albums, top artists, top albums, popular episodes, video charts, genres and new music videos.</p></div>
-      <div class="feat"><h3><span>Top artists, real photos</span></h3><p>An “Artis teratas” row of real artist photos — tap a circle to open the artist page. No more initial letters where a photo belongs.</p></div>
-      <div class="feat"><h3><span>Synced lyrics</span></h3><p>Lyrics centred on the active line, click a line to jump there, translation in 9 languages, romanization, and manual lyric search when nothing is found.</p></div>
-      <div class="feat"><h3><span>Your own files too</span></h3><p>Drop MP3, FLAC, OGG, WAV, M4A or AAC files on the window. Local songs play in the same queue as streams, tags and cover art included.</p></div>
-      <div class="feat"><h3><span>Queue that breathes</span></h3><p>The queue lives inside the Now Playing panel — and expands to fill the whole window when you want all 12 rows at once. Drag to reorder, Esc to go back.</p></div>
-      <div class="feat"><h3><span>Downloads for offline</span></h3><p>Save songs to listen offline, with file verification and a Downloaded page. Downloaded songs play from the file, even offline.</p></div>
-      <div class="feat"><h3><span>A mini player</span></h3><p>Close to tray, or click the tray icon for a small flyout player above the taskbar — cover, title, timeline and controls, without opening the full window.</p></div>
-      <div class="feat"><h3><span>Updates itself</span></h3><p>New versions are checked from inside Settings, downloaded in the background and verified by SHA-256 before they install.</p></div>
-      <div class="feat"><h3><span>Feels like part of your desktop</span></h3><p>Media keys and Windows system media controls (SMTC), a frameless dark window with its own title bar, and a fullscreen Now Playing view with a spinning vinyl and big lyrics.</p></div>
-      <div class="feat"><h3><span>Radio &amp; autoplay</span></h3><p>Radio from the song you are playing, and autoplay keeps going when the queue runs out.</p></div>
+      <div class="reveal feat"><h3><span>Your feed, richer</span></h3><p>Guest Home now has 10 sections from YouTube Music, Explore and Charts: mixes, throwbacks, trending, new albums, top artists, top albums, popular episodes, video charts, genres and new music videos.</p></div>
+      <div class="reveal feat"><h3><span>Top artists, real photos</span></h3><p>An “Artis teratas” row of real artist photos — tap a circle to open the artist page. No more initial letters where a photo belongs.</p></div>
+      <div class="reveal feat"><h3><span>Synced lyrics</span></h3><p>Lyrics centred on the active line, click a line to jump there, translation in 9 languages, romanization, and manual lyric search when nothing is found.</p></div>
+      <div class="reveal feat"><h3><span>Your own files too</span></h3><p>Drop MP3, FLAC, OGG, WAV, M4A or AAC files on the window. Local songs play in the same queue as streams, tags and cover art included.</p></div>
+      <div class="reveal feat"><h3><span>Queue that breathes</span></h3><p>The queue lives inside the Now Playing panel — and expands to fill the whole window when you want all 12 rows at once. Drag to reorder, Esc to go back.</p></div>
+      <div class="reveal feat"><h3><span>Downloads for offline</span></h3><p>Save songs to listen offline, with file verification and a Downloaded page. Downloaded songs play from the file, even offline.</p></div>
+      <div class="reveal feat"><h3><span>A mini player</span></h3><p>Close to tray, or click the tray icon for a small flyout player above the taskbar — cover, title, timeline and controls, without opening the full window.</p></div>
+      <div class="reveal feat"><h3><span>Updates itself</span></h3><p>New versions are checked from inside Settings, downloaded in the background and verified by SHA-256 before they install.</p></div>
+      <div class="reveal feat"><h3><span>Feels like part of your desktop</span></h3><p>Media keys and Windows system media controls (SMTC), a frameless dark window with its own title bar, and a fullscreen Now Playing view with a spinning vinyl and big lyrics.</p></div>
+      <div class="reveal feat"><h3><span>Radio &amp; autoplay</span></h3><p>Radio from the song you are playing, and autoplay keeps going when the queue runs out.</p></div>
     </div>
   </div>
 </section>
 
-<section id="look">
+<section id="look" class="reveal">
   <div class="wrap">
     <h2>See it <span>for yourself</span></h2>
     <p class="sec-sub">Real screenshots from the app running on a laptop — not mockups. Desktop 0.1.56.</p>
     <div class="shots">
-      <figure class="shot">
+      <figure class="reveal shot">
         <img src="img/desktop-home-0156.png" alt="Oasis desktop 0.1.56 — Home with hero carousel, mood chips, Mix lagu, and Now Playing panel">
         <figcaption class="cap"><span class="badge real">Real screenshot</span><b>Desktop — Home</b><span>Hero carousel, mood chips, Mix lagu, and the Now Playing panel with queue and credits. Desktop 0.1.56, on a laptop.</span></figcaption>
       </figure>
-      <figure class="shot">
+      <figure class="reveal shot">
         <img src="img/desktop-home-0156b.png" alt="Oasis desktop 0.1.56 — Home with hero Dunia Yang Nanti and Mix lagu cards">
         <figcaption class="cap"><span class="badge real">Real screenshot</span><b>Desktop — Home, card view</b><span>Hero with Play / Shuffle, Mix lagu cards with peel slide, and Now Playing. Desktop 0.1.56, on a laptop.</span></figcaption>
       </figure>
@@ -185,28 +234,44 @@
   </div>
 </section>
 
-<section id="under" class="under">
+
+<section id="lyrics" class="reveal">
+  <div class="wrap">
+    <h2 class="center">Lyrics that <span>keep up</span> with you.</h2>
+    <p class="sec-sub center">Words light up as they are sung — the active line glows turquoise, just like in the app. This demo loops the traditional song Sakura Sakura (public domain).</p>
+    <div class="lyrics-demo" id="lyricsDemo">
+      <span class="np"><span class="dot"></span>Now playing &middot; Sakura Sakura</span>
+      <div class="line active">&#12373;&#12367;&#12425; &#12373;&#12367;&#12425;<small>Sakura sakura &middot; Cherry blossoms, cherry blossoms</small></div>
+      <div class="line">&#37326;&#23665;&#12418;&#37324;&#12418;<small>Noyama mo sato mo &middot; Across the hills and villages</small></div>
+      <div class="line">&#35211;&#28193;&#12377;&#38480;&#12426;<small>Miwatasu kagiri &middot; As far as the eye can see</small></div>
+      <div class="line">&#12363;&#12377;&#12415;&#12363;&#38642;&#12363;<small>Kasumi ka kumo ka &middot; Is it mist, or clouds?</small></div>
+      <div class="bar"><i id="lyricBar"></i></div>
+    </div>
+  </div>
+</section>
+
+<section id="under" class="under reveal">
   <div class="wrap">
     <h2>Under the <span>hood</span></h2>
     <p class="sec-sub">No Chromium anywhere in the player.</p>
     <p>The interface is <b>Rust + Win32 / Direct2D</b> on Windows and native Android on phones and tablets. Audio is <b>rodio + Symphonia</b>. Browsing goes straight to YouTube Music’s own internal API (Innertube). It all compiles into a single native executable.</p>
     <div class="stack">
-      <span class="chip"><b>Rust</b> + Win32 / Direct2D</span>
-      <span class="chip"><b>rodio + Symphonia</b> decoding</span>
-      <span class="chip"><b>YouTube Music</b> Innertube API</span>
-      <span class="chip"><b>LRCLIB</b> synced lyrics</span>
-      <span class="chip"><b>SMTC</b> system media controls</span>
+      <span class="reveal chip"><b>Rust</b> + Win32 / Direct2D</span>
+      <span class="reveal chip"><b>rodio + Symphonia</b> decoding</span>
+      <span class="reveal chip"><b>YouTube Music</b> Innertube API</span>
+      <span class="reveal chip"><b>LRCLIB</b> synced lyrics</span>
+      <span class="reveal chip"><b>SMTC</b> system media controls</span>
     </div>
     <p style="margin-top:16px">Playback asks YouTube’s player endpoint as the visionOS client and validates stream URLs past 1&nbsp;MiB, so songs don’t stop at the one-minute mark. If a stream breaks mid-song, it recovers from the same position instead of restarting from zero.</p>
   </div>
 </section>
 
-<section id="download">
+<section id="download" class="reveal">
   <div class="wrap">
     <h2>Get <span>Oasis</span></h2>
     <p class="sec-sub">Free and open source. Every download is on GitHub, with SHA-256 hashes listed on the release page.</p>
     <div class="versions">
-      <div class="ver">
+      <div class="reveal ver">
         <h3>Windows <span class="vnum">0.1.56</span></h3>
         <ul>
           <li>10-section guest Home, top-artists photo row, album &amp; video cards</li>
@@ -217,7 +282,7 @@
         <div class="dl"><a class="btn btn-turq" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.56" target="_blank" rel="noopener">Download Windows zip &middot; 2.2 MB &middot; via GitHub</a></div>
         <p style="font-size:13px;color:var(--muted);margin-top:10px">Recommended: the zip. Extract everything into one folder, then run Oasis.exe — WebView2Loader.dll and libunwind.dll must sit beside it.</p>
       </div>
-      <div class="ver">
+      <div class="reveal ver">
         <h3>Android <span class="vnum">v0.1.44</span></h3>
         <ul>
           <li>List / Card toggle on Home, saved per view</li>
@@ -234,24 +299,24 @@
   </div>
 </section>
 
-<section id="faq" class="faq">
+<section id="faq" class="faq reveal">
   <div class="wrap">
     <h2>Questions, <span>answered.</span></h2>
-    <h3>Is Oasis free?</h3>
+    <h3 class="reveal">Is Oasis free?</h3>
     <p>Yes. Oasis is free and open source. The app has no ads, accounts or paid tiers of its own.</p>
-    <h3>Is it an official YouTube Music app?</h3>
+    <h3 class="reveal">Is it an official YouTube Music app?</h3>
     <p>No. Oasis is an unofficial client built by an independent developer. It talks to the same services music.youtube.com uses, so changes on YouTube’s side can occasionally affect playback, sign-in or lyrics.</p>
-    <h3>Do I need YouTube Premium?</h3>
+    <h3 class="reveal">Do I need YouTube Premium?</h3>
     <p>No. You can browse, search and play without signing in. Signing in unlocks your home feed, library, likes and history. If your account has Premium, Premium-only songs play natively.</p>
-    <h3>Does it run on macOS or Linux?</h3>
+    <h3 class="reveal">Does it run on macOS or Linux?</h3>
     <p>Not yet. Oasis is Windows (desktop) and Android for now. macOS and Linux builds are not planned in this release.</p>
-    <h3>Where do the synced lyrics come from?</h3>
+    <h3 class="reveal">Where do the synced lyrics come from?</h3>
     <p>Synced lyrics come from LRCLIB. If it has nothing for a song, you can search manually and pick from the candidates. Translations come from a free translation service, and romanization covers Japanese, Korean, Chinese and other non-Latin lyrics.</p>
-    <h3>How does signing in work?</h3>
+    <h3 class="reveal">How does signing in work?</h3>
     <p>Open Settings → Login. Google’s own sign-in page opens in a temporary system webview window (WebView2 on Windows), and the session stays on your computer, encrypted. The player itself never runs in a webview. Guest mode stays fully usable without signing in.</p>
-    <h3>How does it update?</h3>
+    <h3 class="reveal">How does it update?</h3>
     <p>The installed app checks GitHub for new releases, downloads them in the background, verifies the SHA-256 hash, and installs when you restart it. You can also turn updates off in Settings → Updates.</p>
-    <h3>Why does Windows warn about the download?</h3>
+    <h3 class="reveal">Why does Windows warn about the download?</h3>
     <p>The exe is not code-signed yet, so SmartScreen may warn. The download is safe to run after you check its SHA-256 hash against the one listed on the GitHub release page.</p>
   </div>
 </section>
@@ -265,6 +330,78 @@
     </div>
   </div>
 </footer>
+
+
+<script>
+(function(){
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* Scroll reveal with a small stagger inside each parent */
+  var items = document.querySelectorAll('.reveal');
+  if (reduced || !('IntersectionObserver' in window)) {
+    items.forEach(function(el){ el.classList.add('in'); });
+  } else {
+    var groups = {};
+    items.forEach(function(el){
+      var p = el.parentElement;
+      var k = p ? p.className + '|' + p.tagName : 'root';
+      groups[k] = (groups[k] || 0);
+      el.style.transitionDelay = (groups[k] % 4) * 70 + 'ms';
+      groups[k]++;
+    });
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, {threshold: 0.15});
+    items.forEach(function(el){ io.observe(el); });
+  }
+  /* Stat count-up when the hero stats enter view */
+  var stats = document.querySelectorAll('[data-count]');
+  function countUp(el){
+    var target = parseFloat(el.getAttribute('data-count'));
+    var dec = parseInt(el.getAttribute('data-decimals') || '0', 10);
+    var pre = el.getAttribute('data-prefix') || '';
+    var suf = el.getAttribute('data-suffix') || '';
+    if (reduced) { el.textContent = pre + target.toFixed(dec) + suf; return; }
+    var start = null, dur = 1100;
+    function tick(ts){
+      if (!start) start = ts;
+      var p = Math.min((ts - start) / dur, 1);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = pre + (target * eased).toFixed(dec) + suf;
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+  if (stats.length) {
+    if (reduced || !('IntersectionObserver' in window)) { stats.forEach(countUp); }
+    else {
+      var so = new IntersectionObserver(function(entries){
+        entries.forEach(function(e){
+          if (e.isIntersecting) { countUp(e.target); so.unobserve(e.target); }
+        });
+      }, {threshold: 0.4});
+      stats.forEach(function(el){ so.observe(el); });
+    }
+  }
+  /* Synced-lyrics demo: active line glows in turn, looping */
+  var demo = document.getElementById('lyricsDemo');
+  if (demo) {
+    var lines = demo.querySelectorAll('.line');
+    var bar = document.getElementById('lyricBar');
+    var idx = 0, STEP = 2400;
+    function show(i){
+      lines.forEach(function(l, j){ l.classList.toggle('active', j === i); });
+      if (bar) {
+        bar.style.transition = 'none'; bar.style.width = '0%';
+        void bar.offsetWidth;
+        bar.style.transition = 'width ' + STEP + 'ms linear'; bar.style.width = '100%';
+      }
+    }
+    if (!reduced) { setInterval(function(){ idx = (idx + 1) % lines.length; show(idx); }, STEP); }
+  }
+})();
+</script>
 
 </body>
 </html>
