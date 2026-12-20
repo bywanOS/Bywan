@@ -1,435 +1,1127 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Oasis — a fast, native YouTube Music app for Windows &amp; Android</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Oasis &mdash; a fast, native YouTube Music app for Windows &amp; Android</title>
 <meta name="description" content="Oasis is a native YouTube Music app for Windows and Android, written in Rust. Synced lyrics, local FLAC files, and a 4.2 MB download with no Chromium anywhere.">
 <link rel="icon" type="image/png" href="img/logo-oasis.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#01090C; --bg2:#04141B; --bg3:#09222C;
-    --turq:#3ED6C5; --sand:#F2C078;
-    --text:#EAF6F3; --muted:#8FB3AC; --card:#06222B; --line:#0E3440;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth}
-  body{background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;line-height:1.6}
-  a{color:var(--turq);text-decoration:none}
-  a:hover{text-decoration:underline}
-  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-
-  header{position:sticky;top:0;z-index:10;background:rgba(1,9,12,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-  header .wrap{display:flex;align-items:center;gap:12px;height:64px}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:var(--text)}
-  .brand img{width:36px;height:36px}
-  .brand small{color:var(--muted);font-weight:400;font-size:13px}
-  nav{margin-left:auto;display:flex;gap:22px;font-size:14px}
-  nav a{color:var(--muted)}
-  nav a:hover{color:var(--turq);text-decoration:none}
-
-  .hero{padding:84px 0 48px;text-align:center;background:radial-gradient(720px 360px at 50% -40px,rgba(62,214,197,.16),transparent 70%),linear-gradient(180deg,var(--bg2),var(--bg))}
-  .hero img.logo{width:148px;height:148px;filter:drop-shadow(0 0 32px rgba(62,214,197,.35))}
-  .hero h1{font-size:52px;line-height:1.1;margin:22px 0 10px;letter-spacing:-.5px}
-  .hero h1 span{color:var(--turq)}
-  .hero p.tag{font-size:19px;color:var(--muted);max-width:680px;margin:0 auto 8px}
-  .hero p.sub{font-size:14px;color:var(--muted);opacity:.8}
-  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:32px}
-  .btn{display:inline-flex;align-items:center;gap:10px;padding:14px 26px;border-radius:999px;font-weight:700;font-size:16px;border:1px solid transparent;cursor:pointer}
-  .btn:hover{text-decoration:none;transform:translateY(-1px)}
-  .btn-turq{background:var(--turq);color:#01211D}
-  .btn-ghost{background:transparent;color:var(--turq);border-color:var(--turq)}
-  .btn small{display:block;font-weight:400;font-size:12px;opacity:.85;line-height:1.2}
-  .ver-line{margin-top:18px;font-size:13px;color:var(--muted)}
-  .ver-line b{color:var(--sand)}
-
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;max-width:880px;margin:40px auto 0}
-  .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 12px}
-  .stat b{display:block;font-size:30px;color:var(--turq);line-height:1.1}
-  .stat span{font-size:13px;color:var(--muted)}
-  .stat-note{max-width:880px;margin:12px auto 0;font-size:12px;color:var(--muted);opacity:.85}
-
-  section{padding:64px 0}
-  section h2{font-size:30px;margin-bottom:8px}
-  section h2 span{color:var(--turq)}
-  .sec-sub{color:var(--muted);max-width:680px;margin-bottom:28px}
-  .sec-sub.center{margin-left:auto;margin-right:auto;text-align:center}
-  h2.center{text-align:center}
-
-  .features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-  .feat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
-  .feat h3{font-size:17px;margin-bottom:6px}
-  .feat h3 span{color:var(--turq)}
-  .feat p{font-size:14px;color:var(--muted)}
-
-  .shots{display:grid;grid-template-columns:1fr;gap:20px}
-  .shot{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  .shot img{display:block;width:100%;height:auto}
-  .shot .cap{padding:14px 18px;font-size:14px}
-  .shot .cap b{display:block;font-size:15px;margin-bottom:2px}
-  .shot .cap span{color:var(--muted);font-size:13px}
-  .badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;border-radius:999px;padding:3px 9px;margin-bottom:6px}
-  .badge.real{background:rgba(62,214,197,.15);color:var(--turq)}
-
-  .stack{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-  .chip{background:var(--bg3);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:14px}
-  .chip b{color:var(--turq)}
-  .under p{color:var(--muted);max-width:680px;margin-bottom:12px}
-  .under p b{color:var(--text)}
-
-  .versions{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-  .ver{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
-  .ver h3{font-size:19px}
-  .ver h3 span{color:var(--turq)}
-  .ver .vnum{color:var(--sand);font-weight:700}
-  .ver ul{margin:14px 0 0 18px;font-size:14px;color:var(--muted)}
-  .ver li{margin-bottom:6px}
-  .ver .dl{margin-top:18px}
-
-  .faq h3{font-size:17px;margin:22px 0 4px}
-  .faq p{font-size:14px;color:var(--muted);max-width:720px}
-  .faq p b{color:var(--text)}
-
-  .note{font-size:13px;color:var(--muted);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:24px}
-  .note b{color:var(--sand)}
-
-  footer{border-top:1px solid var(--line);padding:32px 0 40px;color:var(--muted);font-size:14px}
-  footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
-  footer .links{display:flex;gap:20px}
-
-
-  /* ---- Motion (added 2026-12-17): light CSS/JS only, no heavy assets ---- */
-  .hero{position:relative;overflow:hidden}
-  .rings{position:absolute;left:50%;top:74px;width:420px;height:420px;margin-left:-210px;pointer-events:none}
-  .rings i{position:absolute;inset:0;border:2px solid rgba(62,214,197,.6);border-radius:50%;opacity:0;transform:scale(.18);box-shadow:0 0 18px rgba(62,214,197,.15)}
-  /* Ring loop is driven by JS (rAF) below, not CSS animation: the CSS
-     `infinite` version was observed expanding once and then going still
-     in some browsers (reduced-motion clamping), and its fade envelope
-     left the ring nearly invisible most of the cycle. */
-  .hero .logo{position:relative}
-  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
-  .hero .logo{animation:rise .8s cubic-bezier(.23,1,.32,1) both}
-  .hero h1{animation:rise .8s .12s cubic-bezier(.23,1,.32,1) both}
-  .hero p.tag{animation:rise .8s .24s cubic-bezier(.23,1,.32,1) both}
-  .hero p.sub{animation:rise .8s .32s cubic-bezier(.23,1,.32,1) both}
-  .hero .cta{animation:rise .8s .44s cubic-bezier(.23,1,.32,1) both}
-  .hero .ver-line{animation:rise .8s .54s cubic-bezier(.23,1,.32,1) both}
-  .hero .stats{animation:rise .8s .64s cubic-bezier(.23,1,.32,1) both}
-  .hero .stat-note{animation:rise .8s .72s cubic-bezier(.23,1,.32,1) both}
-  .btn{transition:transform .25s cubic-bezier(.23,1,.32,1),box-shadow .25s ease,background .25s ease,border-color .25s ease}
-  .btn-turq:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(62,214,197,.35)}
-  .btn-ghost:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(62,214,197,.18)}
-  .reveal{opacity:0;transform:translateY(20px);transition:opacity .65s ease,transform .65s cubic-bezier(.23,1,.32,1)}
-  .reveal.in{opacity:1;transform:none}
-  .feat,.ver,.chip{transition:transform .3s cubic-bezier(.23,1,.32,1),border-color .3s ease,box-shadow .3s ease}
-  .feat:hover,.ver:hover{transform:translateY(-4px);border-color:rgba(62,214,197,.55);box-shadow:0 12px 28px rgba(0,0,0,.35)}
-  .chip:hover{transform:translateY(-2px);border-color:rgba(62,214,197,.55)}
-  .shot{transition:transform .35s cubic-bezier(.23,1,.32,1),box-shadow .35s ease,border-color .35s ease}
-  .shot:hover{transform:translateY(-5px);border-color:rgba(62,214,197,.55);box-shadow:0 16px 36px rgba(0,0,0,.4)}
-  .shot img{transition:transform .6s cubic-bezier(.23,1,.32,1)}
-  .shot:hover img{transform:scale(1.03)}
-  nav a{position:relative;transition:color .25s ease}
-  nav a::after{content:"";position:absolute;left:0;bottom:-4px;height:2px;width:0;background:var(--turq);border-radius:2px;transition:width .3s cubic-bezier(.23,1,.32,1)}
-  nav a:hover::after{width:100%}
-  .lyrics-demo{max-width:680px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 28px 22px;text-align:center}
-  .lyrics-demo .np{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--turq);background:rgba(62,214,197,.12);border-radius:999px;padding:5px 12px;margin-bottom:18px}
-  .lyrics-demo .np .dot{width:8px;height:8px;border-radius:50%;background:var(--turq);animation:pulse 1.6s ease-in-out infinite}
-  @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}
-  .lyrics-demo .line{font-size:21px;line-height:1.5;color:var(--muted);opacity:.45;transition:opacity .5s ease,color .5s ease,transform .5s cubic-bezier(.23,1,.32,1);padding:5px 0}
-  .lyrics-demo .line small{display:block;font-size:13px;color:var(--muted);opacity:.85}
-  .lyrics-demo .line.active{opacity:1;color:var(--text);transform:scale(1.04)}
-  .lyrics-demo .line.active small{color:var(--turq)}
-  .lyrics-demo .bar{height:3px;background:var(--bg3);border-radius:3px;margin-top:18px;overflow:hidden}
-  .lyrics-demo .bar i{display:block;height:100%;width:0;background:var(--turq);border-radius:3px}
-  @media (prefers-reduced-motion:reduce){
-    *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
-    .reveal{opacity:1;transform:none}
-  }
-
-  @media (max-width:720px){
-    .hero h1{font-size:36px}
-    .hero{padding:56px 0 40px}
-    .stats{grid-template-columns:1fr 1fr}
-    .versions{grid-template-columns:1fr}
-    nav{display:none}
-    section{padding:44px 0}
-  }
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#04070A}
+@keyframes probePulse{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes heroIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes eq{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}
+@keyframes heartPop{0%{transform:scale(1)}50%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes modeMorph{0%{transform:scale(.6) rotate(-40deg);opacity:.3}100%{transform:none;opacity:1}}
+@keyframes miniIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes shadeIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:none}}
+@keyframes iaHover{0%{transform:scale(1)}45%{transform:scale(1.28) rotate(-8deg)}100%{transform:scale(1.12)}}
+@keyframes lucPlay{0%{transform:translateX(0) rotate(0)}33.3%{transform:translateX(-1px) rotate(-10deg)}66.6%{transform:translateX(2px) rotate(0)}100%{transform:translateX(0) rotate(0)}}
+@keyframes lucHeart{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes lucMoon{0%{transform:rotate(0)}20%{transform:rotate(-10deg)}40%{transform:rotate(10deg)}60%{transform:rotate(-5deg)}80%{transform:rotate(5deg)}100%{transform:rotate(0)}}
+@keyframes lucFolder{0%{transform:rotate(0)}25%{transform:rotate(-8deg)}50%{transform:rotate(6deg)}75%{transform:rotate(-4deg)}100%{transform:rotate(0)}}
+@keyframes lucCheck{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes iaPop{0%{transform:scale(1)}35%{transform:scale(1.5) rotate(-10deg)}65%{transform:scale(.85) rotate(5deg)}100%{transform:scale(1)}}
+@keyframes iaNav{0%{transform:scale(.4) rotate(-35deg);opacity:.2}45%{transform:scale(1.65) rotate(8deg);opacity:1}70%{transform:scale(.95) rotate(-4deg)}100%{transform:scale(1.12) rotate(0)}}
+@keyframes iaNavBg{0%{background:rgba(62,214,197,.30)}100%{background:transparent}}
+@keyframes iaNavLbl{0%{transform:translateX(-7px);opacity:.3}100%{transform:none;opacity:1}}
+@keyframes iaSpin{0%{transform:rotate(0) scale(1)}55%{transform:rotate(250deg) scale(1.3)}100%{transform:rotate(360deg) scale(1)}}
+@keyframes iaFlip{0%{transform:rotate(0) scale(1)}50%{transform:rotate(-200deg) scale(1.45)}100%{transform:rotate(-360deg) scale(1)}}
+@keyframes iaDraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes iaHeart{0%{transform:scale(1)}50%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes iaRing{0%{transform:scale(.35);opacity:.95}100%{transform:scale(2);opacity:0}}
+@keyframes iaSlideR{0%{transform:translateX(0)}35%{transform:translateX(7px) scale(1.3)}65%{transform:translateX(-3px)}100%{transform:none}}
+@keyframes iaSlideL{0%{transform:translateX(0)}35%{transform:translateX(-7px) scale(1.3)}65%{transform:translateX(3px)}100%{transform:none}}
+@keyframes iaBounceY{0%,100%{transform:translateY(0)}35%{transform:translateY(-7px) scale(1.2)}65%{transform:translateY(3px)}}
+@keyframes iaSwing{0%,100%{transform:rotate(0)}25%{transform:rotate(22deg) scale(1.2)}60%{transform:rotate(-16deg)}}
+@keyframes iaSearch{0%{transform:translate(0,0)}33.3%{transform:translate(0,-4px)}66.6%{transform:translate(-3px,0)}100%{transform:translate(0,0)}}
+@keyframes iaPlus{0%{transform:rotate(0) scale(1)}55%{transform:rotate(90deg) scale(1.45)}100%{transform:rotate(180deg) scale(1)}}
+@keyframes iaShareUp{0%,100%{transform:translateY(0)}40%{transform:translateY(-5px) scale(1.15)}}
+@keyframes iaWave{0%,100%{opacity:1;transform:scale(1)}40%{opacity:.25;transform:scale(.7)}}
+@keyframes iaDot{0%,100%{transform:translateY(0)}40%{transform:translateY(-6px) scale(1.5)}}
+@keyframes iaBar{0%,100%{transform:scaleY(1)}40%{transform:scaleY(1.45)}}
+@keyframes iaNeedle{0%{transform:rotate(0)}60%{transform:rotate(300deg) scale(1.15)}100%{transform:rotate(360deg)}}
+@keyframes iaMax{0%{transform:scale(1)}45%{transform:scale(1.5)}100%{transform:scale(1)}}
+@keyframes iaListLine{0%,100%{transform:translateX(0)}40%{transform:translateX(4px)}}
+@keyframes vinylSpin{to{transform:rotate(360deg)}}
+#webStage{display:none}
+body.web-mode #app{display:none}
+body.web-mode{padding-bottom:0}
+body.web-mode #webStage{display:block;position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;
+  scroll-behavior:smooth;background:#04070A;color:#F5F7F6;
+  font-family:"Inter Tight","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  font-size:16px;line-height:1.55;
+  --lp-bg:#04070A;--lp-turq:#3ED6C5;--lp-sand:#F2C078;
+  --lp-text:#F5F7F6;--lp-muted:#9DB3AE;--lp-card:#08131A;
+  --lp-line:rgba(255,255,255,.08);--lp-cc:14,80,74}
+body.web-mode #toast{bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+#webStage img{background:none}
+#webStage a{color:var(--lp-turq);text-decoration:none}
+.lp-wrap{max-width:1180px;margin:0 auto;padding:0 24px;position:relative;z-index:1}
+.lp-glow{position:absolute;top:0;left:0;right:0;height:1180px;overflow:hidden;pointer-events:none;z-index:0}
+.lp-glow img{width:130%;height:100%;margin-left:-15%;object-fit:cover;
+  filter:blur(110px) saturate(1.55) brightness(.82);opacity:.55;
+  transform:translateY(calc(var(--lp-glow-y,0)*1px)) scale(1.25);
+  transition:opacity .8s ease;will-change:transform}
+.lp-glow::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(4,7,10,.25),rgba(4,7,10,0) 34%,rgba(4,7,10,.55) 72%,#04070A 98%)}
+.lp-header{position:sticky;top:0;z-index:10;background:rgba(4,7,10,.72);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border-bottom:1px solid rgba(255,255,255,.06);transition:background .35s ease,border-color .35s ease}
+.lp-header.scrolled{background:rgba(4,7,10,.90);border-bottom-color:transparent}
+.lp-header .lp-wrap{display:flex;align-items:center;gap:16px;height:66px;transition:height .35s cubic-bezier(.23,1,.32,1)}
+.lp-header.scrolled .lp-wrap{height:56px}
+.lp-scroll-bar{position:absolute;left:0;bottom:-7px;width:100%;height:15px;display:block;
+  pointer-events:none;z-index:11}
+.lp-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.02em}
+#webStage a.lp-brand{color:var(--lp-text)}
+.lp-brand img{width:30px;height:30px}
+.lp-nav{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:30px;font-size:15px}
+#webStage .lp-nav a{color:#C9D6D2;position:relative;padding:4px 0;transition:color .25s ease}
+#webStage .lp-nav a:hover{color:#fff}
+#webStage .lp-nav a.on{color:#fff}
+.lp-nav a.on::after{content:"";position:absolute;left:50%;bottom:-3px;width:5px;height:5px;
+  border-radius:50%;background:var(--lp-turq);transform:translateX(-50%)}
+.lp-head-cta{margin-left:auto;display:flex;align-items:center;gap:10px}
+.lp-pill-link{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;
+  font-size:14.5px;font-weight:600;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.04);transition:background .2s,border-color .2s}
+#webStage a.lp-pill-link{color:var(--lp-text)}
+.lp-pill-link:hover{background:rgba(255,255,255,.10)}
+#webStage a.lp-pill-dl{background:#fff;color:#0A0F12;border-color:#fff;font-weight:700}
+#webStage a.lp-pill-dl:hover{background:#E8F2EF}
+.lp-hero{position:relative;text-align:center;padding:104px 0 0;
+  transform:translateY(calc(var(--lp-hero-p,0)*-56px)) scale(calc(1 - var(--lp-hero-p,0)*.035));
+  opacity:calc(1 - var(--lp-hero-p,0)*.92);will-change:transform,opacity}
+.lp-hero>*{position:relative;z-index:1}
+.lp-hero>.lp-rings-hero{position:absolute;z-index:0;left:50%;top:46%;
+  width:min(920px,148vw);aspect-ratio:1;transform:translate(-50%,-50%);
+  pointer-events:none}
+.lp-scroll-cue{position:absolute;left:50%;bottom:-62px;transform:translateX(-50%);
+  color:#A9BDB8;opacity:calc(1 - var(--lp-hero-p,0)*3);pointer-events:none}
+.lp-scroll-cue svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round;animation:lpCue 2.1s ease-in-out infinite}
+@keyframes lpCue{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(7px);opacity:1}}
+.lp-rings-div{display:block;width:100%;height:210px;margin:36px 0 -138px;pointer-events:none}
+.lp-ver{display:inline-flex;align-items:center;gap:9px;padding:8px 16px;border-radius:999px;
+  background:rgba(4,7,10,.45);border:1px solid rgba(255,255,255,.16);
+  font-size:13.5px;font-weight:600;color:#E7F0ED;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:border-color .2s,background .2s}
+#webStage a.lp-ver{color:#E7F0ED}
+.lp-ver:hover{border-color:rgba(255,255,255,.38);background:rgba(4,7,10,.65)}
+.lp-ver i{width:8px;height:8px;border-radius:50%;background:#2FBF71;flex:none}
+.lp-ver .sep{width:1px;height:14px;background:rgba(255,255,255,.28)}
+.lp-ver .notes{color:var(--lp-muted);font-weight:500}
+.lp-hero h1{margin-top:34px;font-size:clamp(58px,9.5vw,118px);line-height:.98;
+  letter-spacing:-.045em;font-weight:780;color:#fff}
+.lp-tag{margin:30px auto 0;font-size:clamp(17px,2vw,20px);line-height:1.6;
+  color:#C4D4D0;max-width:650px}
+.lp-cta{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:38px}
+.lp-btn{display:inline-flex;align-items:center;gap:9px;padding:16px 30px;border-radius:999px;
+  font-weight:700;font-size:16px;border:1px solid transparent;cursor:pointer;letter-spacing:-.01em;
+  transition:transform .25s cubic-bezier(.23,1,.32,1),box-shadow .25s ease,background .2s,border-color .2s}
+.lp-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lp-btn-white{background:#fff;color:#0A0F12}
+#webStage a.lp-btn-white{color:#0A0F12}
+.lp-btn-white:hover{transform:translateY(-2px);box-shadow:0 14px 36px rgba(255,255,255,.22)}
+.lp-btn-ghost{background:rgba(255,255,255,.05);color:var(--lp-text);border-color:rgba(255,255,255,.20);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#webStage a.lp-btn-ghost{color:var(--lp-text)}
+.lp-btn-ghost:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.45)}
+.lp-meta{margin-top:22px;font-size:14px;color:#A9BDB8}
+@keyframes lpRise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.lp-ver{animation:lpRise .8s cubic-bezier(.23,1,.32,1) both}
+.lp-hero h1{animation:lpRise .85s .08s cubic-bezier(.23,1,.32,1) both}
+.lp-tag{animation:lpRise .85s .2s cubic-bezier(.23,1,.32,1) both}
+.lp-cta{animation:lpRise .85s .32s cubic-bezier(.23,1,.32,1) both}
+.lp-meta{animation:lpRise .85s .42s cubic-bezier(.23,1,.32,1) both}
+.lp-show{position:relative;margin-top:76px;animation:lpRise 1s .45s cubic-bezier(.23,1,.32,1) both}
+.lp-show-bar{position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:20px}
+.lp-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:999px;
+  background:rgba(4,7,10,.55);border:1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.lp-tabs button{padding:8px 20px;border-radius:999px;font-size:14.5px;font-weight:600;color:var(--lp-muted);
+  transition:background .25s,color .25s}
+.lp-tabs button:hover{color:#fff}
+.lp-tabs button.on{background:#fff;color:#0A0F12}
+.lp-live-chip{position:absolute;right:0;display:inline-flex;align-items:center;gap:8px;
+  font-size:13.5px;font-weight:600;color:#C4D4D0}
+.lp-live-chip i{width:8px;height:8px;border-radius:50%;background:#2FBF71;
+  box-shadow:0 0 0 0 rgba(47,191,113,.5);animation:lpPing 1.8s ease-out infinite}
+@keyframes lpPing{0%{box-shadow:0 0 0 0 rgba(47,191,113,.45)}100%{box-shadow:0 0 0 9px rgba(47,191,113,0)}}
+.lp-tilt{transform:perspective(1900px) rotateX(var(--lp-tilt,5deg)) scale(var(--lp-stage-s,.965));
+  transform-origin:50% 0;will-change:transform}
+.lp-stage{container-type:inline-size;position:relative;cursor:pointer;border-radius:22px;outline:none}
+.lp-stage:focus-visible{box-shadow:0 0 0 3px rgba(62,214,197,.65)}
+.lp-stage>*{pointer-events:none}
+.lp-dev{display:none}
+.lp-dev.on{display:block;animation:lpDevIn .45s cubic-bezier(.23,1,.32,1) both}
+@keyframes lpDevIn{from{opacity:0;transform:translateY(14px) scale(.992)}to{opacity:1;transform:none}}
+.lp-win{background:#01090C;border:1px solid rgba(160,230,220,.20);border-radius:18px;overflow:hidden;
+  box-shadow:0 34px 90px rgba(0,0,0,.55),0 0 90px rgba(var(--lp-cc),.35);
+  font-size:max(8px,1.18cqw);line-height:1.35;color:#F4EFE6;text-align:left}
+.lp-win .ic{width:1.55em;height:1.55em}
+.lp-titlebar{display:flex;align-items:center;gap:.7em;height:3.1em;padding:0 1em;background:#01090C;color:#90B5C1}
+.lp-titlebar img{width:1.7em;height:1.7em;object-fit:contain}
+.lp-titlebar b{color:#F4EFE6;font-size:1em}
+.lp-titlebar .sp{flex:1}
+.lp-titlebar .win{display:flex;gap:1.5em;font-size:.95em}
+.lp-mid{display:grid;grid-template-columns:15em minmax(0,1fr) 21em;gap:.6em;padding:0 .6em .6em}
+.lp-side{background:#04141B;border-radius:1.4em;padding:1em .7em;color:#90B5C1}
+.lp-side .nv{display:flex;align-items:center;gap:1em;height:3.2em;padding:0 1em;border-radius:1em;
+  font-weight:600;white-space:nowrap}
+.lp-side .nv.on{color:#3ED6C5}
+.lp-side .srch{display:flex;align-items:center;gap:.7em;height:2.8em;margin:.5em .2em 0;padding:0 1em;
+  background:#09222C;border-radius:1em}
+.lp-side .lbl{margin:1.2em 1em .5em;font-size:.92em}
+.lp-main{background:#04141B;border-radius:1.4em;padding:1.2em 1.3em;min-width:0;overflow:hidden}
+.lp-greet{font-size:1.55em;font-weight:700}
+.lp-greet-sub{color:#90B5C1;font-size:.95em;margin-top:.15em}
+.lp-search{display:flex;align-items:center;gap:.8em;height:3.3em;margin-top:.9em;padding:0 1.1em;
+  background:#09222C;border-radius:1em;color:#90B5C1}
+.lp-hero-card{position:relative;height:12.5em;margin-top:1em;border-radius:1.4em;overflow:hidden;
+  background:rgb(var(--lp-cc));transition:background .8s ease}
+.lp-hero-card img{position:absolute;right:0;top:0;width:46%;height:100%;object-fit:cover;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 42%);mask-image:linear-gradient(90deg,transparent,#000 42%);
+  transition:opacity .45s ease}
+.lp-hero-card .hc-body{position:relative;z-index:2;padding:1.5em 1.4em;max-width:62%}
+.lp-hero-card .hc-title{font-size:1.7em;font-weight:700;line-height:1.2;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.lp-hero-card .hc-artist{color:rgba(244,239,230,.75);margin-top:.3em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.lp-hero-card .hc-play{position:absolute;left:1.4em;bottom:1.3em;z-index:2;display:inline-flex;
+  align-items:center;gap:.55em;height:3em;padding:0 1.3em;border-radius:99px;background:#F2C078;
+  color:#1A1206;font-weight:700}
+.lp-hero-card .hc-play .ic{width:1.25em;height:1.25em}
+.lp-hero-card .hc-dots{position:absolute;left:1.4em;bottom:.55em;z-index:2;display:flex;gap:.55em}
+.lp-hero-card .hc-dots i{width:.55em;height:.55em;border-radius:99px;background:rgba(244,239,230,.35);
+  transition:all .3s}
+.lp-hero-card .hc-dots i.on{width:1.7em;background:#F2C078}
+.lp-chips{display:flex;gap:.6em;margin-top:1em;overflow:hidden}
+.lp-chips span{flex:none;padding:.55em 1em;border-radius:.8em;background:#09222C;font-size:.95em}
+.lp-chips span.on{background:#3ED6C5;color:#04222B;font-weight:700}
+.lp-sec-t{font-size:1.25em;font-weight:700;margin:1.1em 0 .7em}
+.lp-marquee{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);
+  mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.lp-marquee-track{display:flex;gap:.9em;width:max-content;animation:lpMarq 46s linear infinite}
+@keyframes lpMarq{to{transform:translateX(-50%)}}
+.lp-mix{flex:none;width:11.5em}
+.lp-mix img{width:11.5em;height:11.5em;border-radius:1em;object-fit:cover}
+.lp-mix b{display:block;margin-top:.55em;font-size:1em;font-weight:600;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.lp-mix span{display:block;color:#90B5C1;font-size:.92em;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.lp-np{background:#04141B;border-radius:1.4em;padding:1.2em;min-width:0;overflow:hidden}
+.lp-np .np-head{display:flex;align-items:center;justify-content:space-between;font-weight:600;
+  color:#F4EFE6;margin-bottom:1em}
+.lp-np .np-head .ic{color:#90B5C1}
+.lp-np>img{width:100%;aspect-ratio:1;border-radius:1em;object-fit:cover;transition:opacity .45s ease}
+.lp-np .np-title{font-size:1.2em;font-weight:700;margin-top:.9em;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.lp-np .np-artist{color:#90B5C1;margin-top:.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-np .np-next{margin-top:1.4em;padding:1em;background:#09222C;border-radius:1em}
+.lp-np .np-next h4{font-size:1em;margin-bottom:.8em}
+.lp-np .np-next .row{display:flex;align-items:center;gap:.85em}
+.lp-np .np-next img{width:3.2em;height:3.2em;border-radius:.6em;object-fit:cover;flex:none}
+.lp-np .np-next .meta{min-width:0}
+.lp-np .np-next b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-np .np-next span{display:block;color:#90B5C1;font-size:.92em;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.lp-player{display:flex;align-items:center;gap:.5em;padding:.9em 1.3em;background:#04141B;
+  border-top:1px solid rgba(144,181,193,.10)}
+.lp-player>img{width:4em;height:4em;border-radius:.6em;object-fit:cover;flex:none}
+.lp-player .meta{width:11em;min-width:0;flex:none;margin:0 .6em}
+.lp-player .meta b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-player .meta span{display:block;color:#90B5C1;font-size:.92em;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.lp-player .tp{width:3.1em;height:3.1em;display:grid;place-items:center;flex:none;color:#F4EFE6}
+.lp-player .tp.dim{color:#90B5C1}
+.lp-player .tp.on{color:#3ED6C5}
+.lp-player .tp.main .ic{width:2em;height:2em}
+.lp-eq{display:inline-flex;gap:.22em;align-items:flex-end;height:1.1em;flex:none}
+.lp-eq i{width:.24em;background:#3ED6C5;border-radius:.2em;animation:eq .9s ease-in-out infinite}
+.lp-eq i:nth-child(1){height:60%}
+.lp-eq i:nth-child(2){height:100%;animation-delay:.25s}
+.lp-eq i:nth-child(3){height:45%;animation-delay:.5s}
+.lp-prog{display:flex;align-items:center;gap:.7em;flex:1;min-width:0;margin:0 .8em;
+  color:#90B5C1;font-size:.88em;font-variant-numeric:tabular-nums}
+.lp-prog .lp-prog-wave{flex:1;min-width:0;height:2.7em;display:block}
+.lp-phone-wrap{display:grid;place-items:center;padding:6px 0 2px}
+.lp-phone{width:min(350px,86cqw);aspect-ratio:800/1280;border-radius:44px;overflow:hidden;
+  display:flex;flex-direction:column;background:#01090C;color:#F4EFE6;position:relative;
+  border:1px solid rgba(160,230,220,.22);font-size:13px;line-height:1.35;text-align:left;
+  box-shadow:0 0 0 9px #0B1C24,0 0 0 10px rgba(160,230,220,.25),0 34px 80px rgba(0,0,0,.65),
+    0 0 90px rgba(var(--lp-cc),.35)}
+.lp-phone .notch{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:96px;height:24px;
+  border-radius:99px;background:#000;z-index:3}
+.lp-phone .status{display:flex;justify-content:space-between;padding:12px 24px 2px;font-weight:600}
+.lp-phone .ph-head{display:flex;align-items:center;gap:8px;padding:10px 16px 4px;font-weight:700;font-size:16px}
+.lp-phone .ph-head img{width:24px;height:24px;object-fit:contain}
+.lp-phone .ph-body{flex:1;min-height:0;overflow:hidden;padding:4px 16px}
+.lp-phone .lp-greet{font-size:20px}
+.lp-phone .lp-search{height:42px;border-radius:99px;font-size:13px}
+.lp-phone .lp-chips span{font-size:12px}
+.lp-ph-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.lp-ph-grid .lp-mix{width:auto}
+.lp-ph-grid .lp-mix img{width:100%;height:auto;aspect-ratio:1}
+.lp-ph-mini{display:flex;align-items:center;gap:10px;margin:0 12px 10px;padding:8px 12px 8px 8px;
+  border-radius:16px;background:rgb(var(--lp-cc));transition:background .8s ease}
+.lp-ph-mini img{width:44px;height:44px;border-radius:9px;object-fit:cover;flex:none}
+.lp-ph-mini .meta{flex:1;min-width:0}
+.lp-ph-mini b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-ph-mini span{display:block;color:rgba(244,239,230,.75);font-size:12px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.lp-ph-mini .ic{width:24px;height:24px;flex:none}
+.lp-ph-nav{display:flex;padding:6px 10px 14px;background:#04141B}
+.lp-ph-nav span{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;
+  font-weight:600;color:#90B5C1}
+.lp-ph-nav span.on{color:#3ED6C5}
+.lp-ph-nav .ic{width:20px;height:20px}
+.lp-tablet{border-radius:26px}
+.lp-tab-mid{display:grid;grid-template-columns:6.5em minmax(0,1fr) 20em;min-height:34em}
+.lp-rail{background:#04141B;border-right:1px solid rgba(144,181,193,.12);padding:1.2em 0;
+  display:flex;flex-direction:column;align-items:center;gap:.6em;color:#90B5C1}
+.lp-rail img{width:2.6em;height:2.6em;object-fit:contain;margin-bottom:1em}
+.lp-rail .rb{width:4.6em;height:4.2em;border-radius:1.2em;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:.25em;font-size:.82em;font-weight:600}
+.lp-rail .rb.on{color:#3ED6C5;background:rgba(62,214,197,.10)}
+.lp-tab-main{padding:1.3em 1.6em;min-width:0;overflow:hidden;background:#01090C}
+.lp-tab-main .lp-greet{font-size:2em}
+.lp-stats{margin-top:118px;border-top:1px solid var(--lp-line);border-bottom:1px solid var(--lp-line);
+  display:grid;grid-template-columns:repeat(4,1fr)}
+.lp-stat{padding:40px 30px 36px;opacity:0;transform:translateY(26px);
+  transition:opacity .8s ease,transform .9s cubic-bezier(.23,1,.32,1)}
+.lp-stats.in .lp-stat{opacity:1;transform:none}
+.lp-stats.in .lp-stat:nth-child(2){transition-delay:.1s}
+.lp-stats.in .lp-stat:nth-child(3){transition-delay:.2s}
+.lp-stats.in .lp-stat:nth-child(4){transition-delay:.3s}
+.lp-stat+.lp-stat{border-left:1px solid var(--lp-line)}
+.lp-stat .num{font-size:clamp(46px,5.4vw,68px);font-weight:760;letter-spacing:-.04em;line-height:1;color:#fff}
+.lp-stat .num small{font-size:.42em;font-weight:650;color:var(--lp-muted);letter-spacing:-.01em;margin-left:4px}
+.lp-stat .lbl{margin-top:10px;font-size:15px;color:var(--lp-muted)}
+.lp-stats-note{margin-top:16px;font-size:13.5px;color:#71857F}
+.lp-sec{padding:150px 0 0;scroll-margin-top:66px}
+.lp-kicker{text-align:center;font-size:12.5px;font-weight:700;letter-spacing:.24em;
+  text-transform:uppercase;color:var(--lp-sand)}
+.lp-kicker::before,.lp-kicker::after{content:"";display:inline-block;vertical-align:middle;
+  width:36px;height:1px;margin:0 14px 3px;background:linear-gradient(90deg,transparent,rgba(242,192,120,.75));
+  transform:scaleX(0);transform-origin:100% 50%;transition:transform .9s .15s cubic-bezier(.23,1,.32,1)}
+.lp-kicker::after{background:linear-gradient(90deg,rgba(242,192,120,.75),transparent);transform-origin:0 50%}
+.lp-kicker.in::before,.lp-kicker.in::after,
+.lp-reveal.in .lp-kicker::before,.lp-reveal.in .lp-kicker::after{transform:scaleX(1)}
+.lp-split .lp-kicker::before{display:none}
+.lp-split .lp-kicker::after{margin-left:14px}
+.lp-sec h2{margin-top:18px;text-align:center;font-size:clamp(40px,6vw,68px);line-height:1.02;
+  letter-spacing:-.04em;font-weight:760;color:#fff}
+.lp-sec-sub{margin:22px auto 0;text-align:center;font-size:18px;line-height:1.6;
+  color:var(--lp-muted);max-width:620px}
+.lp-feat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:60px}
+.lp-card{background:var(--lp-card);border:1px solid var(--lp-line);border-radius:20px;padding:30px;
+  transition:border-color .25s,transform .25s cubic-bezier(.23,1,.32,1)}
+.lp-card:hover{border-color:rgba(62,214,197,.38);transform:translateY(-3px)}
+.lp-ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;
+  background:rgba(242,192,120,.12);color:var(--lp-sand)}
+.lp-ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round}
+.lp-card h3{margin-top:22px;font-size:21px;font-weight:700;letter-spacing:-.02em;color:#fff}
+.lp-card p{margin-top:8px;font-size:15.5px;line-height:1.6;color:var(--lp-muted)}
+.lp-split{display:grid;grid-template-columns:1fr 1.05fr;gap:70px;align-items:center}
+.lp-split .lp-kicker,.lp-split h2{text-align:left}
+.lp-split p.lead{margin-top:22px;font-size:18px;line-height:1.65;color:var(--lp-muted);max-width:460px}
+.lp-lyrics-demo{position:relative;border:1px solid var(--lp-line);border-radius:24px;padding:38px 40px;
+  background:
+    radial-gradient(560px 320px at 85% -60px,rgba(var(--lp-cc),.5),transparent 70%),
+    linear-gradient(165deg,#0A1A22,#050D12 70%);
+  transition:background .8s ease;overflow:hidden}
+.lp-lyrics-demo .lp-np-chip{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--lp-turq);max-width:100%;line-height:1.5;
+  background:rgba(62,214,197,.12);border-radius:999px;padding:6px 13px;margin-bottom:22px}
+.lp-lyrics-demo .lp-np-chip .lp-dot{flex:none}
+.lp-lyrics-demo .lp-dot{width:8px;height:8px;border-radius:50%;background:var(--lp-turq);animation:lpPulse 1.6s ease-in-out infinite}
+@keyframes lpPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}
+.lp-lyrics-demo .lp-line{font-size:clamp(21px,2.8vw,27px);font-weight:720;letter-spacing:-.015em;
+  line-height:1.4;color:var(--lp-muted);opacity:.38;padding:6px 0;
+  transition:opacity .5s ease,color .5s ease,transform .5s cubic-bezier(.23,1,.32,1)}
+.lp-lyrics-demo .lp-line small{display:block;font-size:14px;font-weight:500;letter-spacing:0;opacity:.9}
+.lp-lyrics-demo .lp-line[dir="rtl"]{font-family:"Amiri","Traditional Arabic","Segoe UI",serif;
+  font-size:clamp(25px,3.1vw,31px);font-weight:700;letter-spacing:0;line-height:1.85;
+  text-align:left;padding:1px 0}
+.lp-lyrics-demo .lp-line[dir="rtl"] small{font-family:"Inter Tight","Segoe UI",system-ui,sans-serif;
+  line-height:1.45;margin-top:1px}
+.lp-lyrics-demo .lp-line.active{opacity:1;color:var(--lp-sand);transform:translateX(8px)}
+.lp-lyrics-demo .lp-line.active small{color:var(--lp-turq)}
+.lp-lyrics-demo .lp-lyr-rings{position:absolute;right:-72px;top:-72px;width:264px;height:264px;
+  pointer-events:none}
+.lp-lyrics-demo .lp-np-chip,.lp-lyrics-demo .lp-line{position:relative;z-index:1}
+.lp-dls{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:60px}
+.lp-dl-card{background:var(--lp-card);border:1px solid var(--lp-line);border-radius:24px;padding:38px;
+  display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.lp-dl-card h3{font-size:28px;font-weight:740;letter-spacing:-.03em;color:#fff}
+.lp-dl-card h3 span{color:var(--lp-sand)}
+.lp-dl-card p{font-size:15.5px;color:var(--lp-muted)}
+.lp-dl-card .lp-btn{margin-top:24px}
+.lp-close{position:relative;padding:170px 0 150px;text-align:center;overflow:hidden}
+.lp-close::before{content:"";position:absolute;left:50%;top:52%;width:900px;height:520px;
+  transform:translate(-50%,-50%);pointer-events:none;
+  background:radial-gradient(closest-side,rgba(var(--lp-cc),.42),transparent 72%);
+  filter:blur(30px);transition:background .8s ease}
+.lp-close h2{position:relative;font-size:clamp(50px,8vw,92px);line-height:1;letter-spacing:-.045em;
+  font-weight:780;color:#fff}
+.lp-close .lp-cta{position:relative}
+.lp-footer{border-top:1px solid var(--lp-line);
+  padding:30px 0 calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  color:var(--lp-muted);font-size:14px}
+.lp-footer .lp-wrap{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.lp-footer .lp-links{display:flex;gap:22px;flex-wrap:wrap}
+#webStage .lp-footer a{color:var(--lp-muted)}
+#webStage .lp-footer a:hover{color:#fff}
+.lp-reveal{opacity:0;transform:translateY(38px) scale(.985);filter:blur(7px);
+  transition:opacity .85s ease,transform .95s cubic-bezier(.23,1,.32,1),filter .85s ease}
+.lp-reveal.in{opacity:1;transform:none;filter:none}
+.lp-sec h2.lp-reveal{transform:translateY(52px) scale(.98);filter:blur(9px)}
+.lp-sec h2.lp-reveal.in{transform:none;filter:none}
+.lp-feat .lp-card:nth-child(2){transition-delay:.09s}
+.lp-feat .lp-card:nth-child(3){transition-delay:.18s}
+.lp-feat .lp-card:nth-child(4){transition-delay:.09s}
+.lp-feat .lp-card:nth-child(5){transition-delay:.18s}
+.lp-feat .lp-card:nth-child(6){transition-delay:.27s}
+.lp-feat .lp-card.in{transition:border-color .25s ease,transform .25s cubic-bezier(.23,1,.32,1),
+  opacity .85s ease,filter .85s ease}
+.lp-feat .lp-card.in:nth-child(n){transition-delay:0s}
+.lp-split>div:first-child.lp-reveal{transform:translateX(-42px);filter:blur(7px)}
+.lp-split>div:first-child.lp-reveal.in{transform:none;filter:none}
+.lp-lyrics-demo.lp-reveal{transform:translateX(42px) scale(.975);filter:blur(7px)}
+.lp-lyrics-demo.lp-reveal.in{transform:none;filter:none}
+.lp-dls .lp-dl-card:first-child.lp-reveal{transform:translateX(-44px);filter:blur(7px)}
+.lp-dls .lp-dl-card:last-child.lp-reveal{transform:translateX(44px);filter:blur(7px);transition-delay:.12s}
+.lp-dls .lp-dl-card.lp-reveal.in{transform:none;filter:none}
+.lp-dls .lp-dl-card.in:nth-child(n){transition-delay:0s}
+.lp-close h2.lp-reveal{transform:translateY(44px) scale(.93);filter:blur(10px)}
+.lp-close h2.lp-reveal.in{transform:none;filter:none}
+@media (prefers-reduced-motion:reduce){#webStage *,#webStage *::before,#webStage *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}#webStage{scroll-behavior:auto}.lp-reveal,.lp-sec h2.lp-reveal,.lp-split>div:first-child.lp-reveal,.lp-lyrics-demo.lp-reveal,
+  .lp-dls .lp-dl-card.lp-reveal,.lp-close h2.lp-reveal{opacity:1;transform:none;filter:none}.lp-stats .lp-stat{opacity:1;transform:none}.lp-kicker::before,.lp-kicker::after{transform:scaleX(1)}.lp-hero{transform:none;opacity:1}.lp-scroll-cue{display:none}.lp-marquee-track{animation:none}.lp-tilt{transform:none}}
+body.reduce-motion .lp-reveal,body.reduce-motion .lp-sec h2.lp-reveal,
+body.reduce-motion .lp-split>div:first-child.lp-reveal,body.reduce-motion .lp-lyrics-demo.lp-reveal,
+body.reduce-motion .lp-dls .lp-dl-card.lp-reveal,body.reduce-motion .lp-close h2.lp-reveal{opacity:1;transform:none;filter:none}
+body.reduce-motion .lp-stats .lp-stat{opacity:1;transform:none}
+body.reduce-motion .lp-kicker::before,body.reduce-motion .lp-kicker::after{transform:scaleX(1)}
+body.reduce-motion .lp-hero{transform:none;opacity:1}
+body.reduce-motion .lp-scroll-cue{display:none}
+body.reduce-motion .lp-marquee-track{animation:none}
+body.reduce-motion .lp-tilt{transform:none}
+@media (max-width:980px){.lp-nav{display:none}.lp-feat{grid-template-columns:1fr 1fr}.lp-split{grid-template-columns:1fr;gap:44px}.lp-split p.lead{max-width:none}}
+@media (max-width:700px){.lp-hero{padding-top:64px}.lp-hero>.lp-rings-hero{top:44%;width:172vw}.lp-scroll-cue{bottom:-54px}.lp-rings-div{height:160px;margin:24px 0 -112px}.lp-split>div:first-child.lp-reveal,.lp-lyrics-demo.lp-reveal,
+  .lp-dls .lp-dl-card:first-child.lp-reveal,.lp-dls .lp-dl-card:last-child.lp-reveal{transform:translateY(38px)}.lp-split>div:first-child.lp-reveal.in,.lp-lyrics-demo.lp-reveal.in,
+  .lp-dls .lp-dl-card.lp-reveal.in{transform:none}.lp-show{margin-top:64px}.lp-live-chip{position:static;margin-left:12px}.lp-show-bar{flex-wrap:wrap;gap:10px}.lp-stats{grid-template-columns:1fr 1fr;margin-top:84px}.lp-stat{padding:28px 20px 24px}.lp-stat:nth-child(3){border-left:0}.lp-stat:nth-child(n+3){border-top:1px solid var(--lp-line)}.lp-sec{padding-top:104px}.lp-feat{grid-template-columns:1fr}.lp-dls{grid-template-columns:1fr}.lp-dl-card{padding:30px}.lp-dl-card .lp-btn{width:100%;justify-content:center}.lp-lyrics-demo{padding:30px 26px}.lp-lyrics-demo .lp-line[dir="rtl"]{font-size:21.5px}.lp-close{padding:120px 0 110px}.lp-pill-link.gh{display:none}.lp-btn{padding:15px 26px}}
+body.web-mode #webModeSeg{display:flex;position:fixed;right:16px;z-index:60;
+  bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:rgba(6,12,16,.92);border:1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  box-shadow:0 14px 36px rgba(0,0,0,.5)}
 </style>
 </head>
-<body>
-
-<header>
-  <div class="wrap">
-    <a class="brand" href="#"><img src="img/logo-oasis.png" alt="Oasis logo"> Oasis <small>Open Audio Streaming</small></a>
-    <nav>
-      <a href="#features">Features</a>
-      <a href="#look">Screenshots</a>
-      <a href="#download">Download</a>
-      <a href="#faq">FAQ</a>
-      <a href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">GitHub</a>
-    </nav>
-  </div>
-</header>
-
-<div class="hero">
-  <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="wrap">
-    <img class="logo" src="img/logo-oasis.png" alt="Oasis logo — irregular turquoise resonance waves, seven rings, sand centre dot">
-    <h1>Oasis: a fast, native <span>YouTube Music</span> app for Windows &amp; Android</h1>
-    <p class="tag">Oasis is a native YouTube Music app for Windows and Android, written in Rust. Synced lyrics, local FLAC files, and a 4.2&nbsp;MB download with no Chromium anywhere in the player.</p>
-    <p class="sub">Free and open source &middot; No account needed to listen</p>
-    <div class="cta">
-      <a class="btn btn-turq" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.56" target="_blank" rel="noopener">
-        <span>Download<small>Windows</small></span>
-        <span>Desktop 0.1.56<small>4.2 MB &middot; via GitHub</small></span>
-      </a>
-      <a class="btn btn-ghost" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.56" target="_blank" rel="noopener">
-        <span>Download<small>Android</small></span>
-        <span>APK v0.1.44<small>449 KB &middot; via GitHub</small></span>
-      </a>
+<body class="web-mode">
+<div id="webStage" aria-label="Mode Web — landing page Oasis">
+  <div class="lp-glow" aria-hidden="true"><img class="lp-glow-img" alt=""></div>
+  <header class="lp-header">
+    <div class="lp-wrap">
+      <a class="lp-brand" href="#" data-lp="top"><img src="img/logo-oasis.png" alt="">Oasis</a>
+      <nav class="lp-nav">
+        <a href="#lp-features" data-lp="lp-features">Features</a>
+        <a href="#lp-lyrics" data-lp="lp-lyrics">Lyrics</a>
+        <a href="#lp-download" data-lp="lp-download">Download</a>
+      </nav>
+      <div class="lp-head-cta">
+        <a class="lp-pill-link gh" href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">GitHub</a>
+        <a class="lp-pill-link lp-pill-dl" href="#lp-download" data-lp="lp-download">Download</a>
+      </div>
     </div>
-    <p class="ver-line">Latest: <b>Desktop 0.1.56</b> &middot; <b>Android v0.1.44</b> — the app updates itself from inside Settings.</p>
-    <div class="stats">
-      <div class="stat"><b data-count="4.2" data-decimals="1" data-suffix=" MB">4.2 MB</b><span>Windows download</span></div>
-      <div class="stat"><b data-count="112" data-prefix="~" data-suffix=" MB">~112 MB</b><span>memory at startup</span></div>
-      <div class="stat"><b data-count="0">0</b><span>Chromium / Electron</span></div>
-      <div class="stat"><b data-count="10">10</b><span>Home sections, no sign-in</span></div>
+    <canvas class="lp-scroll-bar" id="lpScrollBar" aria-hidden="true"></canvas>
+  </header>
+
+  <div class="lp-wrap">
+    <div class="lp-hero">
+      <canvas class="lp-rings-hero" id="lpRingsHero" aria-hidden="true"></canvas>
+      <a class="lp-ver" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.57" target="_blank" rel="noopener"><i></i>v0.1.57 is out<span class="sep"></span><span class="notes">Release notes &#8594;</span></a>
+      <h1>Press play.<br>That&rsquo;s it.</h1>
+      <p class="lp-tag">Oasis is a native YouTube Music player for Windows and Android. Synced lyrics, your own files, and nothing in the way.</p>
+      <div class="lp-cta">
+        <a class="lp-btn lp-btn-white" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.57" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>Download for Windows</a>
+        <a class="lp-btn lp-btn-ghost" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.57" target="_blank" rel="noopener">Android</a>
+      </div>
+      <p class="lp-meta">Free and open source &middot; No account needed to listen</p>
+      <span class="lp-scroll-cue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
     </div>
-    <p class="stat-note">Measured with v0.1.56 on Windows 11: private memory at startup, window idle. Memory while playing is still being measured — the target is under 80 MB.</p>
+
+    <div class="lp-show">
+      <div class="lp-show-bar">
+        <div class="lp-tabs" role="tablist" aria-label="Perangkat">
+          <button type="button" class="on" data-lpdev="desktop" role="tab" aria-selected="true">Desktop</button>
+          <button type="button" data-lpdev="hp" role="tab" aria-selected="false">Android</button>
+          <button type="button" data-lpdev="tab" role="tab" aria-selected="false">Tablet</button>
+        </div>
+        <span class="lp-live-chip"><i></i>Live UI — tap to open it</span>
+      </div>
+      <div class="lp-tilt" id="lpTilt">
+        <div class="lp-stage" id="lpStage" role="button" tabindex="0"
+             aria-label="Tampilan aplikasi Oasis yang hidup — ketuk buat membuka mode Desktop">
+          <div class="lp-dev on" data-lpdevpane="desktop" id="lpDevDesktop"></div>
+          <div class="lp-dev" data-lpdevpane="hp" id="lpDevHp"></div>
+          <div class="lp-dev" data-lpdevpane="tab" id="lpDevTab"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lp-reveal lp-stats">
+      <div class="lp-stat"><div class="num">~4<small>MB</small></div><div class="lbl">download</div></div>
+      <div class="lp-stat"><div class="num">0</div><div class="lbl">ads, ever</div></div>
+      <div class="lp-stat"><div class="num">0</div><div class="lbl">accounts needed</div></div>
+      <div class="lp-stat"><div class="num">3</div><div class="lbl">themes built in</div></div>
+    </div>
+    <p class="lp-stats-note">Native Rust, no Electron. Windows 0.1.57 &middot; Android 0.1.45.</p>
+
+    <canvas class="lp-rings-div" data-lprings aria-hidden="true"></canvas>
+    <section class="lp-sec" id="lp-features">
+      <p class="lp-kicker lp-reveal">Features</p>
+      <h2 class="lp-reveal">Everything you<br>listen for.</h2>
+      <p class="lp-sec-sub lp-reveal">Your feed, your library, your files — in a small native app that stays out of the way.</p>
+      <div class="lp-feat">
+          <div class="lp-reveal lp-card"><span class="lp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></svg></span><h3>Synced lyrics</h3><p>Word by word, translated and romanized as they play.</p></div>
+          <div class="lp-reveal lp-card"><span class="lp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span><h3>Your files too</h3><p>FLAC and MP3 sit in the same queue as streams.</p></div>
+          <div class="lp-reveal lp-card"><span class="lp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12.5" y="12" width="6" height="4.5" rx="1"/></svg></span><h3>A mini player</h3><p>Lyrics and controls in a small flyout, out of the way.</p></div>
+          <div class="lp-reveal lp-card"><span class="lp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg></span><h3>Three themes</h3><p>Deep teal, graphite, or warm paper. Switch anytime.</p></div>
+          <div class="lp-reveal lp-card"><span class="lp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5H3"/><path d="M11 12H3"/><path d="M11 19H3"/><path d="M21 16V5"/><circle cx="18" cy="16" r="3"/></svg></span><h3>Mixes &amp; queue</h3><p>Mood mixes, shuffle, repeat — the whole player, native.</p></div>
+          <div class="lp-reveal lp-card"><span class="lp-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></span><h3>Updates itself</h3><p>New versions download in the background.</p></div>
+      </div>
+    </section>
+
+    <canvas class="lp-rings-div" data-lprings aria-hidden="true"></canvas>
+    <section class="lp-sec" id="lp-lyrics">
+      <div class="lp-split">
+        <div class="lp-reveal">
+          <p class="lp-kicker">Lyrics</p>
+          <h2>Follow every<br>word.</h2>
+          <p class="lead">Synced line by line, with the translation under each one — even when you can&rsquo;t read the script.</p>
+        </div>
+        <div class="lp-reveal lp-lyrics-demo" id="lpLyricsDemo">
+          <canvas class="lp-lyr-rings" id="lpLyricRings" aria-hidden="true"></canvas>
+          <span class="lp-np-chip"><span class="lp-dot"></span>Qalbi Fil Madinah &mdash; Maher Zain &amp; Harris J</span>
+          <div class="lp-line active" dir="rtl" lang="ar">&#1587;&#1614;&#1575;&#1604;&#1614; &#1583;&#1614;&#1605;&#1618;&#1593;&#1616;&#1610; &#1588;&#1614;&#1608;&#1618;&#1602;&#1611;&#1575; &#1610;&#1614;&#1575; &#1581;&#1614;&#1576;&#1616;&#1610;&#1576;&#1616;&#1610; &#1573;&#1616;&#1604;&#1614;&#1610;&#1618;&#1603;&#1614;<small dir="ltr" lang="id">Air mataku mengalir karena rindu padamu, kekasihku</small></div>
+          <div class="lp-line" dir="rtl" lang="ar">&#1601;&#1614;&#1575;&#1590;&#1614; &#1602;&#1614;&#1604;&#1618;&#1576;&#1616;&#1610; &#1593;&#1616;&#1588;&#1618;&#1602;&#1611;&#1575; &#1576;&#1616;&#1575;&#1604;&#1589;&#1614;&#1617;&#1604;&#1575;&#1577;&#1616; &#1593;&#1614;&#1604;&#1614;&#1610;&#1618;&#1603;&#1614;<small dir="ltr" lang="id">Hatiku dipenuhi cinta dengan berselawat kepadamu</small></div>
+          <div class="lp-line" dir="rtl" lang="ar">&#1591;&#1614;&#1575;&#1585;&#1614;&#1578;&#1618; &#1585;&#1615;&#1608;&#1581;&#1616;&#1610; &#1581;&#1615;&#1576;&#1617;&#1611;&#1575; &#1601;&#1616;&#1610; &#1575;&#1604;&#1618;&#1605;&#1614;&#1606;&#1614;&#1575;&#1605;&#1616; &#1573;&#1616;&#1604;&#1614;&#1610;&#1618;&#1603;&#1614;<small dir="ltr" lang="id">Jiwaku terbang karena cinta padamu, bahkan dalam mimpi</small></div>
+          <div class="lp-line" dir="rtl" lang="ar">&#1585;&#1614;&#1575;&#1605;&#1614; &#1603;&#1615;&#1604;&#1617;&#1616;&#1610; &#1602;&#1615;&#1585;&#1618;&#1576;&#1611;&#1575; &#1587;&#1614;&#1610;&#1617;&#1616;&#1583;&#1616;&#1610; &#1604;&#1614;&#1576;&#1617;&#1614;&#1610;&#1618;&#1603;&#1614;<small dir="ltr" lang="id">Seluruh diriku mendambakan kedekatan, junjunganku, aku memenuhi panggilanmu</small></div>
+        </div>
+      </div>
+    </section>
+
+    <canvas class="lp-rings-div" data-lprings aria-hidden="true"></canvas>
+    <section class="lp-sec" id="lp-download">
+      <p class="lp-kicker lp-reveal">Download</p>
+      <h2 class="lp-reveal">Get Oasis.</h2>
+      <div class="lp-dls">
+        <div class="lp-reveal lp-dl-card">
+          <h3>Windows <span>0.1.57</span></h3>
+          <p>Setup .exe, .msi, or zip. ~4 MB.</p>
+          <a class="lp-btn lp-btn-white" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.57" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>Download</a>
+        </div>
+        <div class="lp-reveal lp-dl-card">
+          <h3>Android <span>0.1.45</span></h3>
+          <p>APK for phone &amp; tablet.</p>
+          <a class="lp-btn lp-btn-ghost" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.57" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>Download</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="lp-close">
+      <h2 class="lp-reveal">Ready when<br>you are.</h2>
+      <div class="lp-cta lp-reveal">
+        <a class="lp-btn lp-btn-white" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.57" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>Download Oasis</a>
+      </div>
+    </div>
   </div>
+
+  <footer class="lp-footer">
+    <div class="lp-wrap">
+      <div>&copy; 2026 Oasis — by <a href="https://bywan.my.id" target="_blank" rel="noopener">Bywan</a></div>
+      <div class="lp-links">
+        <a href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://bywan.my.id" target="_blank" rel="noopener">bywan.my.id</a>
+      </div>
+    </div>
+  </footer>
 </div>
-
-<section id="features" class="reveal">
-  <div class="wrap">
-    <h2>Everything you use <span>YouTube Music</span> for.</h2>
-    <p class="sec-sub">Your feed, your library and your playlists, in a small native app that stays out of the way.</p>
-    <div class="features">
-      <div class="reveal feat"><h3><span>Your feed, richer</span></h3><p>Guest Home now has 10 sections from YouTube Music, Explore and Charts: mixes, throwbacks, trending, new albums, top artists, top albums, popular episodes, video charts, genres and new music videos.</p></div>
-      <div class="reveal feat"><h3><span>Top artists, real photos</span></h3><p>An “Artis teratas” row of real artist photos — tap a circle to open the artist page. No more initial letters where a photo belongs.</p></div>
-      <div class="reveal feat"><h3><span>Synced lyrics</span></h3><p>Lyrics centred on the active line, click a line to jump there, translation in 9 languages, romanization, and manual lyric search when nothing is found.</p></div>
-      <div class="reveal feat"><h3><span>Your own files too</span></h3><p>Drop MP3, FLAC, OGG, WAV, M4A or AAC files on the window. Local songs play in the same queue as streams, tags and cover art included.</p></div>
-      <div class="reveal feat"><h3><span>Queue that breathes</span></h3><p>The queue lives inside the Now Playing panel — and expands to fill the whole window when you want all 12 rows at once. Drag to reorder, Esc to go back.</p></div>
-      <div class="reveal feat"><h3><span>Downloads for offline</span></h3><p>Save songs to listen offline, with file verification and a Downloaded page. Downloaded songs play from the file, even offline.</p></div>
-      <div class="reveal feat"><h3><span>A mini player</span></h3><p>Close to tray, or click the tray icon for a small flyout player above the taskbar — cover, title, timeline and controls, without opening the full window.</p></div>
-      <div class="reveal feat"><h3><span>Updates itself</span></h3><p>New versions are checked from inside Settings, downloaded in the background and verified by SHA-256 before they install.</p></div>
-      <div class="reveal feat"><h3><span>Feels like part of your desktop</span></h3><p>Media keys and Windows system media controls (SMTC), a frameless dark window with its own title bar, and a fullscreen Now Playing view with a spinning vinyl and big lyrics.</p></div>
-      <div class="reveal feat"><h3><span>Radio &amp; autoplay</span></h3><p>Radio from the song you are playing, and autoplay keeps going when the queue runs out.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="look" class="reveal">
-  <div class="wrap">
-    <h2>See it <span>for yourself</span></h2>
-    <p class="sec-sub">Real screenshots from the app running on a laptop — not mockups. Desktop 0.1.56.</p>
-    <div class="shots">
-      <figure class="reveal shot">
-        <img src="img/desktop-home-0156.png" alt="Oasis desktop 0.1.56 — Home with hero carousel, mood chips, Mix lagu, and Now Playing panel">
-        <figcaption class="cap"><span class="badge real">Real screenshot</span><b>Desktop — Home</b><span>Hero carousel, mood chips, Mix lagu, and the Now Playing panel with queue and credits. Desktop 0.1.56, on a laptop.</span></figcaption>
-      </figure>
-      <figure class="reveal shot">
-        <img src="img/desktop-home-0156b.png" alt="Oasis desktop 0.1.56 — Home with hero Dunia Yang Nanti and Mix lagu cards">
-        <figcaption class="cap"><span class="badge real">Real screenshot</span><b>Desktop — Home, card view</b><span>Hero with Play / Shuffle, Mix lagu cards with peel slide, and Now Playing. Desktop 0.1.56, on a laptop.</span></figcaption>
-      </figure>
-    </div>
-  </div>
-</section>
-
-
-<section id="lyrics" class="reveal">
-  <div class="wrap">
-    <h2 class="center">Lyrics that <span>keep up</span> with you.</h2>
-    <p class="sec-sub center">Words light up as they are sung — the active line glows turquoise, just like in the app. This demo loops the traditional song Sakura Sakura (public domain).</p>
-    <div class="lyrics-demo" id="lyricsDemo">
-      <span class="np"><span class="dot"></span>Now playing &middot; Sakura Sakura</span>
-      <div class="line active">&#12373;&#12367;&#12425; &#12373;&#12367;&#12425;<small>Sakura sakura &middot; Cherry blossoms, cherry blossoms</small></div>
-      <div class="line">&#37326;&#23665;&#12418;&#37324;&#12418;<small>Noyama mo sato mo &middot; Across the hills and villages</small></div>
-      <div class="line">&#35211;&#28193;&#12377;&#38480;&#12426;<small>Miwatasu kagiri &middot; As far as the eye can see</small></div>
-      <div class="line">&#12363;&#12377;&#12415;&#12363;&#38642;&#12363;<small>Kasumi ka kumo ka &middot; Is it mist, or clouds?</small></div>
-      <div class="bar"><i id="lyricBar"></i></div>
-    </div>
-  </div>
-</section>
-
-<section id="under" class="under reveal">
-  <div class="wrap">
-    <h2>Under the <span>hood</span></h2>
-    <p class="sec-sub">No Chromium anywhere in the player.</p>
-    <p>The interface is <b>Rust + Win32 / Direct2D</b> on Windows and native Android on phones and tablets. Audio is <b>rodio + Symphonia</b>. Browsing goes straight to YouTube Music’s own internal API (Innertube). It all compiles into a single native executable.</p>
-    <div class="stack">
-      <span class="reveal chip"><b>Rust</b> + Win32 / Direct2D</span>
-      <span class="reveal chip"><b>rodio + Symphonia</b> decoding</span>
-      <span class="reveal chip"><b>YouTube Music</b> Innertube API</span>
-      <span class="reveal chip"><b>LRCLIB</b> synced lyrics</span>
-      <span class="reveal chip"><b>SMTC</b> system media controls</span>
-    </div>
-    <p style="margin-top:16px">Playback asks YouTube’s player endpoint as the visionOS client and validates stream URLs past 1&nbsp;MiB, so songs don’t stop at the one-minute mark. If a stream breaks mid-song, it recovers from the same position instead of restarting from zero.</p>
-  </div>
-</section>
-
-<section id="download" class="reveal">
-  <div class="wrap">
-    <h2>Get <span>Oasis</span></h2>
-    <p class="sec-sub">Free and open source. Every download is on GitHub, with SHA-256 hashes listed on the release page.</p>
-    <div class="versions">
-      <div class="reveal ver">
-        <h3>Windows <span class="vnum">0.1.56</span></h3>
-        <ul>
-          <li>10-section guest Home, top-artists photo row, album &amp; video cards</li>
-          <li>Full queue expand, window back for artist / detail pages</li>
-          <li>Solid transport icons, lyrics icon resized to match the bar</li>
-          <li>Peel labels, tofu fix, sliver Now Playing tab</li>
-        </ul>
-        <div class="dl"><a class="btn btn-turq" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.56" target="_blank" rel="noopener">Download Windows zip &middot; 2.2 MB &middot; via GitHub</a></div>
-        <p style="font-size:13px;color:var(--muted);margin-top:10px">Recommended: the zip. Extract everything into one folder, then run Oasis.exe — WebView2Loader.dll and libunwind.dll must sit beside it.</p>
-      </div>
-      <div class="reveal ver">
-        <h3>Android <span class="vnum">v0.1.44</span></h3>
-        <ul>
-          <li>List / Card toggle on Home, saved per view</li>
-          <li>No play icons on cards — tap a card to play</li>
-          <li>Solid line timeline, repeat-one “1” without a circle</li>
-          <li>Active nav without a big block, compact Home, log-out door icon</li>
-        </ul>
-        <div class="dl"><a class="btn btn-ghost" href="https://github.com/bywanOS/Oasis/releases/tag/v0.1.56" target="_blank" rel="noopener">Download APK &middot; 449 KB &middot; via GitHub</a></div>
-      </div>
-    </div>
-    <div class="note">
-      <b>Honest limits:</b> the Windows exe is not code-signed yet, so Windows SmartScreen may warn on first run — check the SHA-256 hashes on the release page before running it. Desktop music-video (MV) playback is not built yet. Memory while playing is still above the 80&nbsp;MB target and being optimized. The new 10-section Home is for guests; signed-in users still get the older personal Home for now. Full details are in the <a href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">GitHub repo</a>.
-    </div>
-  </div>
-</section>
-
-<section id="faq" class="faq reveal">
-  <div class="wrap">
-    <h2>Questions, <span>answered.</span></h2>
-    <h3 class="reveal">Is Oasis free?</h3>
-    <p>Yes. Oasis is free and open source. The app has no ads, accounts or paid tiers of its own.</p>
-    <h3 class="reveal">Is it an official YouTube Music app?</h3>
-    <p>No. Oasis is an unofficial client built by an independent developer. It talks to the same services music.youtube.com uses, so changes on YouTube’s side can occasionally affect playback, sign-in or lyrics.</p>
-    <h3 class="reveal">Do I need YouTube Premium?</h3>
-    <p>No. You can browse, search and play without signing in. Signing in unlocks your home feed, library, likes and history. If your account has Premium, Premium-only songs play natively.</p>
-    <h3 class="reveal">Does it run on macOS or Linux?</h3>
-    <p>Not yet. Oasis is Windows (desktop) and Android for now. macOS and Linux builds are not planned in this release.</p>
-    <h3 class="reveal">Where do the synced lyrics come from?</h3>
-    <p>Synced lyrics come from LRCLIB. If it has nothing for a song, you can search manually and pick from the candidates. Translations come from a free translation service, and romanization covers Japanese, Korean, Chinese and other non-Latin lyrics.</p>
-    <h3 class="reveal">How does signing in work?</h3>
-    <p>Open Settings → Login. Google’s own sign-in page opens in a temporary system webview window (WebView2 on Windows), and the session stays on your computer, encrypted. The player itself never runs in a webview. Guest mode stays fully usable without signing in.</p>
-    <h3 class="reveal">How does it update?</h3>
-    <p>The installed app checks GitHub for new releases, downloads them in the background, verifies the SHA-256 hash, and installs when you restart it. You can also turn updates off in Settings → Updates.</p>
-    <h3 class="reveal">Why does Windows warn about the download?</h3>
-    <p>The exe is not code-signed yet, so SmartScreen may warn. The download is safe to run after you check its SHA-256 hash against the one listed on the GitHub release page.</p>
-  </div>
-</section>
-
-<footer>
-  <div class="wrap">
-    <div>© 2026 <b style="color:var(--text)">Oasis</b> — made by <a href="https://bywan.my.id" target="_blank" rel="noopener">Bywan</a>. Free, no ads.</div>
-    <div class="links">
-      <a href="https://github.com/bywanOS/Oasis" target="_blank" rel="noopener">GitHub — bywanOS/Oasis</a>
-      <a href="https://bywan.my.id" target="_blank" rel="noopener">bywan.my.id</a>
-    </div>
-  </div>
-</footer>
-
-
 <script>
-(function(){
-  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  /* Scroll reveal with a small stagger inside each parent */
-  var items = document.querySelectorAll('.reveal');
-  if (reduced || !('IntersectionObserver' in window)) {
-    items.forEach(function(el){ el.classList.add('in'); });
-  } else {
-    var groups = {};
-    items.forEach(function(el){
-      var p = el.parentElement;
-      var k = p ? p.className + '|' + p.tagName : 'root';
-      groups[k] = (groups[k] || 0);
-      el.style.transitionDelay = (groups[k] % 4) * 70 + 'ms';
-      groups[k]++;
-    });
-    var io = new IntersectionObserver(function(entries){
-      entries.forEach(function(e){
-        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-      });
-    }, {threshold: 0.15});
-    items.forEach(function(el){ io.observe(el); });
-  }
-  /* Stat count-up when the hero stats enter view */
-  var stats = document.querySelectorAll('[data-count]');
-  function countUp(el){
-    var target = parseFloat(el.getAttribute('data-count'));
-    var dec = parseInt(el.getAttribute('data-decimals') || '0', 10);
-    var pre = el.getAttribute('data-prefix') || '';
-    var suf = el.getAttribute('data-suffix') || '';
-    if (reduced) { el.textContent = pre + target.toFixed(dec) + suf; return; }
-    var start = null, dur = 1100;
-    function tick(ts){
-      if (!start) start = ts;
-      var p = Math.min((ts - start) / dur, 1);
-      var eased = 1 - Math.pow(1 - p, 3);
-      el.textContent = pre + (target * eased).toFixed(dec) + suf;
-      if (p < 1) requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
-  }
-  if (stats.length) {
-    if (reduced || !('IntersectionObserver' in window)) { stats.forEach(countUp); }
-    else {
-      var so = new IntersectionObserver(function(entries){
-        entries.forEach(function(e){
-          if (e.isIntersecting) { countUp(e.target); so.unobserve(e.target); }
-        });
-      }, {threshold: 0.4});
-      stats.forEach(function(el){ so.observe(el); });
-    }
-  }
-  /* Hero resonance rings: endless loop, driven by rAF so it never
-     stops after one pass. Each ring expands 0.18 -> 1.0 over 4.2 s,
-     staggered 1.4 s apart, so a new ring is always born while the
-     previous one is still fading. Opacity envelope keeps a ring
-     clearly visible through most of its life (peak 0.9, still 0.65
-     at halfway), instead of fading to near-invisible. Gated by the
-     `reduced` flag above: with prefers-reduced-motion the rings
-     stay still (opacity 0), as before. rAF pauses in a background
-     tab and resumes on return — the loop itself has no end. */
-  var rings = document.querySelectorAll('.rings i');
-  if (rings.length && !reduced) {
-    var RING_MS = 4200, STAGGER = RING_MS / 3;
-    function ringOpacity(t){
-      if (t < 0.12) return (t / 0.12) * 0.9;
-      if (t < 0.5) return 0.9 - (t - 0.12) * (0.25 / 0.38);
-      return 0.65 * (1 - (t - 0.5) / 0.5);
-    }
-    function ringTick(now){
-      rings.forEach(function(el, i){
-        var t = ((((now + i * STAGGER) % RING_MS) + RING_MS) % RING_MS) / RING_MS;
-        el.style.transform = 'scale(' + (0.18 + 0.82 * t).toFixed(3) + ')';
-        el.style.opacity = ringOpacity(t).toFixed(3);
-      });
-      requestAnimationFrame(ringTick);
-    }
-    requestAnimationFrame(ringTick);
-  }
-  /* Synced-lyrics demo: active line glows in turn, looping */
-  var demo = document.getElementById('lyricsDemo');
-  if (demo) {
-    var lines = demo.querySelectorAll('.line');
-    var bar = document.getElementById('lyricBar');
-    var idx = 0, STEP = 2400;
-    function show(i){
-      lines.forEach(function(l, j){ l.classList.toggle('active', j === i); });
-      if (bar) {
-        bar.style.transition = 'none'; bar.style.width = '0%';
-        void bar.offsetWidth;
-        bar.style.transition = 'width ' + STEP + 'ms linear'; bar.style.width = '100%';
-      }
-    }
-    if (!reduced) { setInterval(function(){ idx = (idx + 1) % lines.length; show(idx); }, STEP); }
-  }
-})();
-</script>
+function $(id){return document.getElementById(id);}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function fmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
 
+var ICONS={
+"house": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />",
+"compass": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z\" />",
+"library": "<path d=\"m16 6 4 14\" /> <path d=\"M12 6v14\" /> <path d=\"M8 8v12\" /> <path d=\"M4 4v16\" />",
+"history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />",
+"search": "<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />",
+"heart": "<path d=\"M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5\" />",
+"list-music": "<path d=\"M16 5H3\" /> <path d=\"M11 12H3\" /> <path d=\"M11 19H3\" /> <path d=\"M21 16V5\" /> <circle cx=\"18\" cy=\"16\" r=\"3\" />",
+"download": "<path d=\"M12 15V3\" /> <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <path d=\"m7 10 5 5 5-5\" />",
+"shuffle": "<path d=\"m18 14 4 4-4 4\" /> <path d=\"m18 2 4 4-4 4\" /> <path d=\"M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22\" /> <path d=\"M2 6h1.972a4 4 0 0 1 3.6 2.2\" /> <path d=\"M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45\" />",
+"skip-back": "<path d=\"M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\" /> <rect x=\"1.5\" y=\"4\" width=\"3\" height=\"16\" rx=\"1.2\" />",
+"pause": "<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\" /> <rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\" />",
+"skip-forward": "<rect x=\"19.5\" y=\"4\" width=\"3\" height=\"16\" rx=\"1.2\" /> <path d=\"M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z\" />",
+"repeat": "<path d=\"m17 2 4 4-4 4\" /> <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" /> <path d=\"m7 22-4-4 4-4\" /> <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />",
+"volume-2": "<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\" /> <path d=\"M16 9a5 5 0 0 1 0 6\" /> <path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\" />",
+"chevron-right": "<path d=\"m9 18 6-6-6-6\" />",
+"play": "<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />"
+};
+function icon(name,cls,solid){
+  var body=(ICONS[name]||"").replace(/<(path|rect|circle|line|polyline|polygon)/g,'<$1 pathLength="100"');
+  return '<svg class="ic ic-'+name+' '+(cls||"")+(solid?" solid":"")+'" data-icon="'+name+'" viewBox="0 0 24 24" aria-hidden="true">'+body+"</svg>";
+}
+
+var heroColorCache={};
+function coverRGB(src,set){
+  if(heroColorCache[src]){set(heroColorCache[src]);return;}
+  var im=new Image();
+  if(/^https?:/i.test(src))im.crossOrigin="anonymous";
+  im.onload=function(){
+    try{
+      var c=document.createElement("canvas");c.width=24;c.height=24;
+      var g=c.getContext("2d");g.drawImage(im,0,0,24,24);
+      var d=g.getImageData(0,0,24,24).data;
+      var r=0,gg=0,b=0,n=0;
+      for(var i=0;i<d.length;i+=4){r+=d[i];gg+=d[i+1];b+=d[i+2];n++;}
+      r/=n;gg/=n;b/=n;
+      /* panel tetap sisi gelap: luminance warna cover dibatasi,
+         hue cover dipertahankan (Monolog tetap biru gelapnya) */
+      var lum=0.2126*r+0.7152*gg+0.0722*b;
+      if(lum>92){var k=92/lum;r*=k;gg*=k;b*=k;}
+      var rgb=Math.round(r)+","+Math.round(gg)+","+Math.round(b);
+      heroColorCache[src]=rgb;set(rgb);
+    }catch(e){/* cover lintas origin tanpa CORS: warna terakhir dipertahankan */}
+  };
+  im.src=src;
+}
+
+var MOODS=["Feel good","Relax","Commute","Energize","Sad","Romance","Party"];
+var heroIds=[0,1,3,4,5];
+var webOn=true;
+var SEC={"mix":[
+{"title":"Negoro Angin","sub":"Denny Caknan • 174 jt pemutaran","img":"img/covers/mix-negoro-angin.jpg"},
+{"title":"Teh Hijau","sub":"Tulus • 276 jt pemutaran","img":"img/covers/mix-teh-hijau.jpg"},
+{"title":"Dunia Yang Nanti","sub":"Raim Laode • 164 jt pemutaran","img":"img/covers/mix-dunia-yang-nanti.jpg"},
+{"title":"kota ini tak sama tanpamu","sub":"Nadhif Basalamah • 248 jt pemutaran","img":"img/covers/mix-kota-ini-tak-sama-tanpamu.jpg"},
+{"title":"Terbelah Jadi Dua","sub":"Jeyma Monica • 51 jt pemutaran","img":"img/covers/mix-terbelah-jadi-dua.jpg"},
+{"title":"Pulung","sub":"Ajeng Febria • 1,2 jt pemutaran","img":"img/covers/mix-pulung.jpg"},
+{"title":"Orang Bilang (feat. Laila Ayu)","sub":"Maulana Ardiansyah • 1,5 jt pemutaran","img":"img/covers/mix-orang-bilang-feat-laila-ayu.jpg"},
+{"title":"Yang Terdalam","sub":"NOAH • 225 jt pemutaran","img":"img/covers/mix-yang-terdalam.jpg"},
+{"title":"Kangen","sub":"Dewa 19 • 348 jt pemutaran","img":"img/covers/mix-kangen.jpg"},
+{"title":"Jangan Paksa Rindu","sub":"Ifan Seventeen • 271 jt pemutaran","img":"img/covers/mix-jangan-paksa-rindu.jpg"}
+]};
+var SONGS=[
+{"title":"Seribu Kali Sayang","artist":"Iklim","sub":"Iklim","album":"Aduhai! Seribu Kali Sayang","img":"img/covers/hero-seribu-kali-sayang.jpg","dur":318,"id":0},
+{"title":"Monolog","artist":"Pamungkas","sub":"Pamungkas","album":"–","img":"img/covers/hero-monolog.jpg","dur":201,"id":1},
+{"title":"Monokrom","artist":"Tulus","sub":"Tulus","album":"–","img":"img/covers/mix-teh-hijau.jpg","dur":234,"id":2},
+{"title":"Selamat (Selamat Tinggal)","artist":"Virgoun","sub":"Virgoun","album":"Selamat (Selamat Tinggal)","img":"img/covers/hero-selamat-selamat-tinggal.jpg","dur":235,"id":3},
+{"title":"All I Want for Christmas Is You","artist":"Mariah Carey","sub":"Mariah Carey","album":"Merry Christmas","img":"img/covers/hero-all-i-want-for-christmas-is-you.jpg","dur":241,"id":4},
+{"title":"Teh Hijau","artist":"Tulus","sub":"Tulus","album":"—","img":"img/covers/mix-teh-hijau.jpg","dur":204,"id":5}
+];
+var state={playing:false,pos:0,queue:[0,1,2,3,4],qIndex:0};
+var probeActive=false,probeSong=null;
+function cur(){return SONGS[state.queue[state.qIndex]];}
+function setMode(){}
+
+/* ===== mode Web: landing page minimal, screenshot LIVE dari Space =====
+   Replika UI Desktop/HP/Tab dibangun dari data + ikon app yang sama
+   (SEC, SONGS, heroIds, icon), hidup: hero muter 5 dtk, progress jalan,
+   warna panel ngikut cover (coverRGB). Kalau lagu lagi diputar di mode
+   aplikasi, replika ngikut lagu + posisi aslinya. Ketuk panggung =
+   masuk mode aslinya. Timer cuma jalan selagi mode Web aktif. */
+var lpInited=false,lpLyrTimer=0,lpTickTimer=0,lpDev="desktop",
+    lpHero=0,lpDemoPos=42,lpTickN=0,lpLastSong="",lpSongPct=18,lpLyrStart=0;
+/* scroll effect + cincin resonansi: satu loop rAF selagi mode Web aktif */
+var lpFxRaf=0,lpFxBound=false,lpScrollSmooth=0,lpAmpBoost=0,lpWavePhase=1.2,lpFxLastT=0,
+    lpNavLinks=null,lpNavSecs=null,lpRingDivs=null,lpProgWaves=null;
+function lpReduced(){
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ||document.body.classList.contains("reduce-motion");
+}
+function lpMixHTML(items){
+  return items.map(function(it){
+    return '<div class="lp-mix"><img src="'+it.img+'" alt="" loading="lazy"><b>'+esc(it.title)+
+      "</b><span>"+esc(it.sub)+"</span></div>";
+  }).join("");
+}
+function lpPlayerHTML(){
+  return '<div class="lp-player"><img class="lp-cur-cover" alt="">'+
+    '<div class="meta"><b class="lp-cur-title"></b><span class="lp-cur-artist"></span></div>'+
+    '<span class="lp-eq" aria-hidden="true"><i></i><i></i><i></i></span>'+
+    '<span class="tp dim hide-s">'+icon("shuffle")+"</span>"+
+    '<span class="tp">'+icon("skip-back","",true)+"</span>"+
+    '<span class="tp main">'+icon("pause","",true)+"</span>"+
+    '<span class="tp">'+icon("skip-forward","",true)+"</span>"+
+    '<span class="tp dim on hide-s">'+icon("repeat")+"</span>"+
+    '<div class="lp-prog"><span class="lp-tpos">0:00</span>'+
+    '<canvas class="lp-prog-wave" aria-hidden="true"></canvas>'+
+    '<span class="lp-tdur">0:00</span></div>'+
+    '<span class="tp dim hide-s">'+icon("volume-2")+"</span></div>";
+}
+function lpNpHTML(){
+  return '<aside class="lp-np"><div class="np-head"><span>Now Playing</span>'+icon("chevron-right")+"</div>"+
+    '<img class="lp-cur-cover" alt="">'+
+    '<div class="np-title lp-cur-title"></div><div class="np-artist lp-cur-artist"></div>'+
+    '<div class="np-next"><h4>Next</h4><div class="row"><img class="lp-next-cover" alt="">'+
+    '<div class="meta"><b class="lp-next-title"></b><span class="lp-next-artist"></span></div>'+
+    "</div></div></aside>";
+}
+function lpMainHTML(greetCls){
+  var chips=MOODS.slice(0,6).map(function(m,i){
+    return '<span'+(i===0?' class="on"':"")+">"+esc(m)+"</span>";}).join("");
+  var mixes=lpMixHTML(SEC.mix.slice(0,10));
+  return '<div class="'+greetCls+'">Good evening</div>'+
+    '<div class="lp-greet-sub">Rekomendasi umum · mode tamu</div>'+
+    '<div class="lp-search">'+icon("search")+"<span>Cari lagu, artis, album…</span></div>"+
+    '<div class="lp-hero-card"><img class="lp-hero-cover" alt="">'+
+    '<div class="hc-body"><div class="hc-title lp-hero-title"></div>'+
+    '<div class="hc-artist lp-hero-artist"></div></div>'+
+    '<span class="hc-play">'+icon("play","",true)+"Play</span>"+
+    '<span class="hc-dots lp-hero-dots"></span></div>'+
+    '<div class="lp-chips">'+chips+"</div>"+
+    '<div class="lp-sec-t">Mix untukmu</div>'+
+    '<div class="lp-marquee"><div class="lp-marquee-track">'+mixes+mixes+"</div></div>";
+}
+function lpBuildLive(){
+  var nav=[["house","Home",1],["compass","Browse"],["library","Library"],["history","History"]]
+    .map(function(n){return '<div class="nv'+(n[2]?" on":"")+'">'+icon(n[0],n[2]?"solid":"",!!n[2])+
+      "<span>"+n[1]+"</span></div>";}).join("");
+  $("lpDevDesktop").innerHTML=
+    '<div class="lp-win"><div class="lp-titlebar"><img src="img/logo-oasis.png" alt=""><b>Oasis</b>'+
+    '<span class="sp"></span><span class="win"><span>—</span><span>▢</span><span>✕</span></span></div>'+
+    '<div class="lp-mid"><aside class="lp-side">'+nav+
+    '<div class="srch">'+icon("search")+"<span>Search</span></div>"+
+    '<div class="lbl">Your Library</div>'+
+    '<div class="nv">'+icon("heart")+"<span>Liked Songs</span></div>"+
+    '<div class="nv">'+icon("list-music")+"<span>Playlists</span></div>"+
+    '<div class="nv">'+icon("download")+"<span>Downloads</span></div></aside>"+
+    '<main class="lp-main">'+lpMainHTML("lp-greet")+"</main>"+lpNpHTML()+"</div>"+
+    lpPlayerHTML()+"</div>";
+
+  var phGrid=lpMixHTML(SEC.mix.slice(0,4));
+  var phNav=[["house","Home",1],["compass","Browse"],["library","Library"],["history","History"]]
+    .map(function(n){return '<span'+(n[2]?' class="on"':"")+">"+icon(n[0],n[2]?"solid":"",!!n[2])+
+      n[1]+"</span>";}).join("");
+  $("lpDevHp").innerHTML=
+    '<div class="lp-phone-wrap"><div class="lp-phone"><div class="notch"></div>'+
+    '<div class="status"><span class="lp-clock">--:--</span><span>5G ▰▰▰▱</span></div>'+
+    '<div class="ph-head"><img src="img/logo-oasis.png" alt="">Oasis</div>'+
+    '<div class="ph-body"><div class="lp-greet">Good evening</div>'+
+    '<div class="lp-greet-sub">Rekomendasi umum · mode tamu</div>'+
+    '<div class="lp-search">'+icon("search")+"<span>Cari lagu, artis, album…</span></div>"+
+    '<div class="lp-chips">'+MOODS.slice(0,4).map(function(m,i){
+      return '<span'+(i===0?' class="on"':"")+">"+esc(m)+"</span>";}).join("")+"</div>"+
+    '<div class="lp-sec-t">Mix untukmu</div><div class="lp-ph-grid">'+phGrid+"</div></div>"+
+    '<div class="lp-ph-mini"><img class="lp-cur-cover" alt="">'+
+    '<div class="meta"><b class="lp-cur-title"></b><span class="lp-cur-artist"></span></div>'+
+    '<span class="lp-eq" aria-hidden="true"><i></i><i></i><i></i></span>'+icon("pause","",true)+"</div>"+
+    '<div class="lp-ph-nav">'+phNav+"</div></div></div>";
+
+  var rail=[["house","Home",1],["compass","Browse"],["library","Library"],["history","History"]]
+    .map(function(n){return '<div class="rb'+(n[2]?" on":"")+'">'+icon(n[0],n[2]?"solid":"",!!n[2])+
+      "<span>"+n[1]+"</span></div>";}).join("");
+  $("lpDevTab").innerHTML=
+    '<div class="lp-win lp-tablet"><div class="lp-tab-mid">'+
+    '<aside class="lp-rail"><img src="img/logo-oasis.png" alt="">'+rail+"</aside>"+
+    '<main class="lp-tab-main">'+lpMainHTML("lp-greet")+"</main>"+lpNpHTML()+"</div>"+
+    lpPlayerHTML()+"</div>";
+}
+function lpSetAll(sel,fn){
+  document.querySelectorAll("#webStage "+sel).forEach(fn);
+}
+function lpPaint(){
+  var hero=SONGS[heroIds[lpHero]];
+  var live=state.playing&&cur();
+  var song=live?cur():hero;
+  var pos=live?state.pos:(lpDemoPos%(song.dur||200));
+  var pct=song.dur?Math.min(100,pos/song.dur*100):0;
+  lpSetAll(".lp-hero-cover",function(el){if(el.getAttribute("src")!==hero.img)el.src=hero.img;});
+  lpSetAll(".lp-hero-title",function(el){el.textContent=hero.title;});
+  lpSetAll(".lp-hero-artist",function(el){el.textContent=hero.artist;});
+  lpSetAll(".lp-hero-dots",function(el){
+    el.innerHTML=heroIds.map(function(_,i){
+      return '<i'+(i===lpHero?' class="on"':"")+"></i>";}).join("");});
+  lpSetAll(".lp-cur-cover",function(el){if(el.getAttribute("src")!==song.img)el.src=song.img;});
+  lpSetAll(".lp-glow-img",function(el){if(el.getAttribute("src")!==song.img)el.src=song.img;});
+  lpSetAll(".lp-cur-title",function(el){el.textContent=song.title;});
+  lpSetAll(".lp-cur-artist",function(el){el.textContent=song.artist;});
+  var nxt=SONGS[heroIds[(lpHero+1)%heroIds.length]];
+  lpSetAll(".lp-next-cover",function(el){if(el.getAttribute("src")!==nxt.img)el.src=nxt.img;});
+  lpSetAll(".lp-next-title",function(el){el.textContent=nxt.title;});
+  lpSetAll(".lp-next-artist",function(el){el.textContent=nxt.artist;});
+  lpSongPct=pct; /* titik emas cincin hero + gelombang player ngikut posisi lagu */
+  lpSetAll(".lp-tpos",function(el){el.textContent=fmt(pos);});
+  lpSetAll(".lp-tdur",function(el){el.textContent=fmt(song.dur||0);});
+  var d=new Date();
+  lpSetAll(".lp-clock",function(el){
+    el.textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");});
+  if(lpLastSong!==song.img){
+    lpLastSong=song.img;
+    coverRGB(song.img,function(rgb){
+      var st=$("webStage");if(st)st.style.setProperty("--lp-cc",rgb);});
+  }
+}
+function lpInit(){
+  if(lpInited)return;lpInited=true;
+  var stage=$("webStage"),reduced=lpReduced();
+  lpBuildLive();lpPaint();
+  stage.querySelectorAll("[data-lp]").forEach(function(a){
+    a.onclick=function(e){
+      e.preventDefault();
+      var t=a.dataset.lp,behavior=lpReduced()?"auto":"smooth";
+      if(t==="top")stage.scrollTo({top:0,behavior:behavior});
+      else{var el=$(t);if(el)el.scrollIntoView({behavior:behavior});}
+    };
+  });
+  stage.querySelectorAll("[data-lpdev]").forEach(function(b){
+    b.onclick=function(){
+      lpDev=b.dataset.lpdev;
+      stage.querySelectorAll("[data-lpdev]").forEach(function(x){
+        x.classList.toggle("on",x===b);
+        x.setAttribute("aria-selected",x===b?"true":"false");});
+      stage.querySelectorAll("[data-lpdevpane]").forEach(function(p){
+        p.classList.toggle("on",p.dataset.lpdevpane===lpDev);});
+      var names={desktop:"Desktop",hp:"HP Android",tab:"Tab"};
+      $("lpStage").setAttribute("aria-label",
+        "Tampilan aplikasi Oasis yang hidup — ketuk buat membuka mode "+names[lpDev]);
+      lpPaint();
+    };
+  });
+  var open=function(){setMode(lpDev);};
+  $("lpStage").onclick=open;
+  $("lpStage").onkeydown=function(e){
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();open();}};
+  var items=stage.querySelectorAll(".lp-reveal");
+  if(reduced||!("IntersectionObserver" in window)){
+    items.forEach(function(el){el.classList.add("in");});
+  }else{
+    var io=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target);}
+      });
+    },{root:stage,threshold:0.15});
+    items.forEach(function(el){io.observe(el);});
+  }
+  lpFxBind();
+}
+
+function lpClamp01(v){return Math.max(0,Math.min(1,v));}
+function lpWaveY(x,w,mid,amp,phase,seed){
+  var u=w?x/w:0;
+  var env=Math.pow(Math.sin(Math.PI*lpClamp01(u)),0.65)*0.85+0.15;
+  var liar=0.68+0.38*Math.sin(x*0.0042+seed)+0.26*Math.sin(x*0.0107+seed*2.3)
+    +0.16*Math.sin(x*0.023+seed*4.1);
+  liar=Math.max(0.18,liar);
+  var bump=0,k,c,bw;
+  for(k=0;k<3;k++){
+    c=w*(0.22+0.27*k)+Math.sin(phase*0.35+k*2.1+seed)*w*0.045;
+    bw=w*(0.05+0.018*k);
+    bump+=Math.exp(-Math.pow((x-c)/bw,2))*(1-0.16*k)*Math.sin(phase*0.8+k*1.7+seed);
+  }
+  return mid+env*amp*(liar*(Math.sin(x*0.018-phase+seed)*0.62
+    +Math.sin(x*0.041+phase*0.63+seed*1.4)*0.34
+    +Math.sin(x*0.009-phase*0.42+seed*0.7)*0.46)+bump*0.45);
+}
+function lpDrawWave(cv,amp,phase,progress,seed,dotR){
+  if(!cv)return;
+  var w=cv.clientWidth,h=cv.clientHeight;
+  if(!w||!h)return;
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  }
+  var ctx=cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.lineCap="round";ctx.lineJoin="round";
+  var mid=h/2,px=lpClamp01(progress)*w,step=w>900?4:3;
+  var base=amp>20?3.4:amp>8?2.4:1.9;
+  var layers=[
+    {c:"155,126,222",a:0.78,lw:base*0.75,ph:0.9,amp:0.82,seed:seed+2.1},
+    {c:"242,192,120",a:0.52,lw:base*0.55,ph:1.9,amp:0.60,seed:seed+4.4},
+    {c:"62,214,197",a:0.96,lw:base,ph:0,amp:1,seed:seed}
+  ];
+  function path(layer){
+    ctx.beginPath();
+    for(var x=0;x<=w;x+=step){
+      var y=lpWaveY(x,w,mid,amp*layer.amp,phase+layer.ph,layer.seed);
+      y=Math.max(1.5,Math.min(h-1.5,y));
+      if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+  }
+  layers.forEach(function(layer){
+    ctx.strokeStyle="rgba("+layer.c+","+(layer.a*0.42)+")";
+    ctx.lineWidth=layer.lw;path(layer);ctx.stroke();
+    if(px>1){
+      ctx.save();ctx.beginPath();ctx.rect(0,0,px,h);ctx.clip();
+      if(layer.c==="62,214,197"){
+        ctx.strokeStyle="rgba("+layer.c+",0.16)";ctx.lineWidth=layer.lw*3.4;
+        path(layer);ctx.stroke();
+      }
+      ctx.strokeStyle="rgba("+layer.c+","+layer.a+")";ctx.lineWidth=layer.lw;
+      path(layer);ctx.stroke();ctx.restore();
+    }
+  });
+  if(dotR&&px>2&&px<w-2){
+    var dy=lpWaveY(px,w,mid,amp,phase,seed);
+    dy=Math.max(dotR+1,Math.min(h-dotR-1,dy));
+    ctx.fillStyle="rgba(242,192,120,0.22)";
+    ctx.beginPath();ctx.arc(px,dy,dotR*2.3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#F2C078";
+    ctx.beginPath();ctx.arc(px,dy,dotR,0,Math.PI*2);ctx.fill();
+  }
+}
+function lpRingRadius(theta,base,idx,phase,amp){
+  /* radius bergelombang keliling, beneran menggelombang: frekuensi
+     rendah (2-3 gelombang per putaran) dominan biar undulasinya
+     kelihatan, cincin dalam nyaris bundar, makin keluar makin liar.
+     Fase antar-cincin berdekatan supaya cincin tetangga bergelombang
+     searah kayak riak air, bukan saling motong. Amplitudo dibatasi
+     dalam px supaya cincin raksasa di hero tidak jadi blob. */
+  var w=Math.min(0.088,0.016+idx*0.0125)*amp;
+  w=Math.min(w,19/Math.max(base,1));
+  return base*(1+w*(Math.sin(theta*2+phase+idx*0.45)*0.52
+    +Math.sin(theta*3-phase*0.6+idx*0.7)*0.40
+    +Math.sin(theta*5+phase*0.8+idx*1.1)*0.22
+    +Math.sin(theta*7-phase*0.35+idx*1.6)*0.10));
+}
+function lpDrawRings(cv,phase,progress,seed,amp,opts){
+  if(!cv)return;
+  opts=opts||{};
+  var w=cv.clientWidth,h=cv.clientHeight;
+  if(!w||!h)return;
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  }
+  var ctx=cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.lineCap="round";ctx.lineJoin="round";
+  var cx=w/2,cy=h/2,maxR=Math.min(w,h)/2-5;
+  var rings=opts.fracs?opts.fracs.length:(opts.rings||8),
+      inner=opts.innerFrac!=null?opts.innerFrac:0.15;
+  var alphaMul=opts.alpha!=null?opts.alpha:1;
+  var rippleFrom=opts.rippleFrom!=null?opts.rippleFrom:0;
+  /* phase = detik. Animasinya ngikut vinyl fullscreen app aslinya
+     (video Mr Wan): cincin resonansi berdenyut kayak riak yang jalan
+     KELUAR dari cover — puncak riaknya pindah dari cincin dalam ke
+     cincin luar tiap ~1,6 detik, cincin yang lagi kena puncak
+     membesar dikit + lebih terang, yang lain meredup. Undulasi
+     gelombangnya juga jalan mengelilingi cincin, bukan diam. */
+  var und=phase*1.35+seed;
+  var bases=[],offs=[],alphas=[],i,t,frac;
+  for(i=0;i<rings;i++){
+    t=rings>1?i/(rings-1):0;
+    if(opts.fracs)frac=opts.fracs[i];
+    else frac=inner+(1-inner)*Math.pow(t,1.14)
+      +Math.sin(seed+i*2.35)*0.011*(i&&i<rings-1?1:0);
+    var base=maxR*frac,crest=0.5;
+    if(i>=rippleFrom){
+      var rp=phase*(Math.PI*2/1.6)-(i-rippleFrom)*0.85+seed;
+      crest=0.5+0.5*Math.sin(rp);
+      base+=Math.sin(rp)*Math.min(7,maxR*0.018)*(0.4+0.6*t);
+    }
+    bases.push(base);
+    alphas.push((opts.alphas?opts.alphas[i]:(0.40*(1-t)+0.06))
+      *alphaMul*(i>=rippleFrom?(0.55+0.70*crest):1));
+    /* pusat tiap cincin digeser dikit, makin keluar makin geser —
+       cincinnya tidak konsentris sempurna, kayak riak di vinyl */
+    var oa=seed*1.3+i*0.9+phase*0.22,od=maxR*0.030*t;
+    offs.push([Math.cos(oa)*od,Math.sin(oa)*od]);
+  }
+  for(i=0;i<rings;i++){
+    ctx.strokeStyle="rgba("+((opts.colors&&opts.colors[i])||"62,214,197")
+      +","+Math.min(1,alphas[i]).toFixed(3)+")";
+    ctx.lineWidth=opts.lineWidth||1.5;
+    ctx.beginPath();
+    var steps=180,k,th,r;
+    var ringAmp=amp*(i>=rippleFrom?1:0.25);
+    for(k=0;k<=steps;k++){
+      th=k/steps*Math.PI*2;
+      r=lpRingRadius(th,bases[i],i,und,ringAmp);
+      if(k===0)ctx.moveTo(cx+offs[i][0]+Math.cos(th)*r,cy+offs[i][1]+Math.sin(th)*r);
+      else ctx.lineTo(cx+offs[i][0]+Math.cos(th)*r,cy+offs[i][1]+Math.sin(th)*r);
+    }
+    ctx.closePath();ctx.stroke();
+  }
+  function dot(ringIdx,angle,dotR,alpha){
+    if(ringIdx<0||ringIdx>=rings||!dotR)return;
+    var r=lpRingRadius(angle,bases[ringIdx],ringIdx,und,amp);
+    var x=cx+offs[ringIdx][0]+Math.cos(angle)*r,
+        y=cy+offs[ringIdx][1]+Math.sin(angle)*r;
+    ctx.fillStyle="rgba(242,192,120,"+(0.20*alpha)+")";
+    ctx.beginPath();ctx.arc(x,y,dotR*2.4,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="rgba(242,192,120,"+alpha+")";
+    ctx.beginPath();ctx.arc(x,y,dotR,0,Math.PI*2);ctx.fill();
+  }
+  if(progress>=0&&opts.dotR){
+    var dotRing=opts.dotRing!=null?opts.dotRing:rings-3;
+    var ang=-Math.PI/2+lpClamp01(progress)*Math.PI*2;
+    dot(dotRing,ang,opts.dotR,1);
+    if(opts.secondDot)dot(Math.max(0,dotRing-2),ang+2.45,opts.dotR*0.72,0.85);
+  }
+  if(opts.centerDot){
+    ctx.fillStyle="rgba(242,192,120,0.20)";
+    ctx.beginPath();ctx.arc(cx,cy,8,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#F2C078";
+    ctx.beginPath();ctx.arc(cx,cy,3.4,0,Math.PI*2);ctx.fill();
+  }
+}
+function lpDrawAllRings(){
+  var stage=$("webStage"),vh=window.innerHeight||800;
+  var hero=$("lpRingsHero");
+  if(hero&&lpInView(hero)){
+    lpDrawRings(hero,lpWavePhase+lpScrollSmooth*0.0006,lpSongPct/100,0,
+      1+lpAmpBoost*0.7,{rings:9,innerFrac:0.14,alpha:0.92,lineWidth:1.6,
+        dotRing:6,dotR:4.6,secondDot:true});
+  }
+  var max=stage.scrollHeight-stage.clientHeight;
+  lpDrawScrollBar($("lpScrollBar"),max>0?stage.scrollTop/max:0);
+  if(lpRingDivs)lpRingDivs.forEach(function(cv,i){
+    if(!lpInView(cv))return;
+    var r=cv.getBoundingClientRect();
+    lpDrawRings(cv,lpWavePhase+lpScrollSmooth*0.0006+i*0.43,
+      lpClamp01((vh-r.top)/(vh*0.85)),i*2.3,1+lpAmpBoost*0.6,
+      {rings:7,innerFrac:0.10,dotRing:4,dotR:3.6,centerDot:true});
+  });
+  /* progress player replika tetap gelombang timeline app aslinya */
+  if(lpProgWaves)lpProgWaves.forEach(function(cv){
+    if(!cv.clientWidth||!lpInView(cv))return;
+    lpDrawWave(cv,cv.clientHeight*0.30*(1+lpAmpBoost*0.4),
+      lpWavePhase*1.7+lpScrollSmooth*0.003,lpSongPct/100,0.6,0);
+  });
+  var lyr=$("lpLyricRings");
+  if(lyr&&lpInView(lyr)){
+    var frac=lpLyrStart?lpClamp01((performance.now()-lpLyrStart)/2400):0.25;
+    lpDrawRings(lyr,lpWavePhase+lpScrollSmooth*0.0006,frac,3.1,
+      1+lpAmpBoost*0.5,{rings:6,innerFrac:0.18,alpha:0.95,dotRing:3,dotR:3.4});
+  }
+}
+function lpDrawScrollBar(cv,progress){
+  if(!cv)return;
+  var w=cv.clientWidth,h=cv.clientHeight;
+  if(!w||!h)return;
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  }
+  var ctx=cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.lineCap="round";
+  var y=h/2,px=lpClamp01(progress)*w;
+  ctx.strokeStyle="rgba(255,255,255,0.08)";ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();
+  if(px>1){
+    ctx.strokeStyle="rgba(62,214,197,0.85)";
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(px,y);ctx.stroke();
+    ctx.fillStyle="#F2C078";
+    ctx.beginPath();ctx.arc(Math.min(px,w-3),y,3,0,Math.PI*2);ctx.fill();
+  }
+}
+function lpFxApply(){
+  var stage=$("webStage"),vh=window.innerHeight||800;
+  var heroP=lpClamp01(lpScrollSmooth/(vh*0.72));
+  stage.style.setProperty("--lp-hero-p",heroP.toFixed(4));
+  stage.style.setProperty("--lp-glow-y",Math.min(280,lpScrollSmooth*0.24).toFixed(1));
+  var tiltEl=$("lpTilt"),stageEl=$("lpStage");
+  if(tiltEl&&stageEl){
+    var r=stageEl.getBoundingClientRect();
+    var t=lpClamp01((vh-r.top)/(vh*0.85));
+    tiltEl.style.setProperty("--lp-tilt",(6.5*(1-t)).toFixed(2)+"deg");
+    tiltEl.style.setProperty("--lp-stage-s",(0.955+0.045*t).toFixed(4));
+  }
+  var head=stage.querySelector(".lp-header");
+  if(head)head.classList.toggle("scrolled",stage.scrollTop>24);
+  if(lpNavSecs&&lpNavLinks){
+    var cur=null;
+    lpNavSecs.forEach(function(sec){
+      if(sec.getBoundingClientRect().top<=vh*0.45)cur=sec.id;});
+    lpNavLinks.forEach(function(a){a.classList.toggle("on",a.dataset.lp===cur);});
+  }
+}
+function lpFxBind(){
+  if(lpFxBound)return;lpFxBound=true;
+  var stage=$("webStage");
+  lpNavLinks=Array.prototype.slice.call(stage.querySelectorAll(".lp-nav a[data-lp]"));
+  lpNavSecs=["lp-features","lp-lyrics","lp-download"].map(function(id){return $(id);})
+    .filter(function(el){return !!el;});
+  lpRingDivs=Array.prototype.slice.call(stage.querySelectorAll("[data-lprings]"));
+  lpProgWaves=Array.prototype.slice.call(stage.querySelectorAll(".lp-prog-wave"));
+  stage.addEventListener("scroll",function(){
+    if(lpReduced()){
+      lpScrollSmooth=stage.scrollTop;lpFxApply();lpDrawAllRings();
+    }
+  },{passive:true});
+  window.addEventListener("resize",function(){
+    if(webOn&&lpReduced()){lpFxApply();lpDrawAllRings();}
+  });
+}
+function lpFxLoop(now){
+  if(!webOn){lpFxRaf=0;return;}
+  lpFxRaf=requestAnimationFrame(lpFxLoop);
+  var dt=lpFxLastT?Math.min(50,now-lpFxLastT):16.7;
+  lpFxLastT=now;
+  var stage=$("webStage"),target=stage.scrollTop;
+  lpScrollSmooth+=(target-lpScrollSmooth)*Math.min(1,dt*0.011);
+  if(Math.abs(target-lpScrollSmooth)<0.05)lpScrollSmooth=target;
+  var boostT=Math.min(1,Math.abs(target-lpScrollSmooth)/150);
+  lpAmpBoost+=(boostT-lpAmpBoost)*Math.min(1,dt*0.009);
+  lpWavePhase+=dt/1000; /* detik — penggerak riak cincin vinyl */
+  lpFxApply();
+  lpDrawAllRings();
+}
+function lpInView(el){
+  var r=el.getBoundingClientRect(),vh=window.innerHeight||800;
+  return r.bottom>-90&&r.top<vh+90;
+}
+function lpStart(){
+  lpInit();lpPaint();
+  if(lpReduced()){
+    lpScrollSmooth=$("webStage").scrollTop;lpFxApply();lpDrawAllRings();
+    return;
+  }
+  if(!lpFxRaf){lpFxLastT=0;lpFxRaf=requestAnimationFrame(lpFxLoop);}
+  if(!lpTickTimer){
+    lpTickTimer=setInterval(function(){
+      lpTickN++;lpDemoPos+=4;
+      if(lpTickN%10===0)lpHero=(lpHero+1)%heroIds.length;
+      lpPaint();
+    },500);
+  }
+  var demo=$("lpLyricsDemo");
+  if(demo&&!lpLyrTimer){
+    var lines=demo.querySelectorAll(".lp-line"),idx=0,STEP=2400;
+    var show=function(i){
+      lines.forEach(function(l,j){l.classList.toggle("active",j===i);});
+      lpLyrStart=performance.now(); /* titik emas cincin lirik jalan dari sini */
+    };
+    show(0);
+    lpLyrTimer=setInterval(function(){idx=(idx+1)%lines.length;show(idx);},STEP);
+  }
+}
+function lpStop(){
+  if(lpLyrTimer){clearInterval(lpLyrTimer);lpLyrTimer=0;}
+  if(lpTickTimer){clearInterval(lpTickTimer);lpTickTimer=0;}
+  if(lpFxRaf){cancelAnimationFrame(lpFxRaf);lpFxRaf=0;}
+  lpAmpBoost=0;
+}
+
+lpStart();
+</script>
 </body>
 </html>
