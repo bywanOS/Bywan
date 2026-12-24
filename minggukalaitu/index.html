@@ -246,20 +246,17 @@
         <ul>
           <li>TV tabung (Television 01, Gabriel Radić — dilebarkan, knob samping diratakan &amp; ditutup panel speaker, dicat hitam glossy biar kayak flat CRT sejuta umat), bufet, sofa, tanaman, jam dinding, bantal, kursi plastik, frame foto, lampu plafon, meja samping — Poly Haven (CC0)</li>
           <li>Kaki &amp; piyama bocil — MakeHuman base mesh + morph anak, tekstur kulit young_asian_male dari system assets pack (CC0)</li>
-                    <li>remote, tas sekolah — Alex Safayan via Poly Pizza (CC-BY)</li>
+                    <li>kucing tidur melingkar (Sleeping Curled Cat, oranye tabby) — Mint (CC0), tekstur dikecilkan + meshopt buat web</li>
+                    <li>kipas angin berdiri, dispenser galon, remote TV, tas sekolah, bola sepak, rumah kampung &amp; rumah panggung tetangga, sandal jepit, teko keramik, tumpukan buku, ember biru, tempat sampah pedal, tanaman lidah mertua, payung, pintu kayu, jemuran — Mint (CC0), tekstur dikecilkan + meshopt buat web</li>
           <li>lampu jalan — Ellen Na via Poly Pizza (CC-BY)</li>
-          <li>dispenser galon, jemuran, kucing rumah, piring gorengan (piring + potongan gorengan dari model makanan yang sama, diskala ulang &amp; diwarnai cokelat keemasan) — J-Toastie via Poly Pizza (CC-BY)</li>
+          <li>piring gorengan (piring + potongan gorengan dari model makanan yang sama, diskala ulang &amp; diwarnai cokelat keemasan) — J-Toastie via Poly Pizza (CC-BY)</li>
           <li>baterai — Jarlan Perez via Poly Pizza (CC-BY)</li>
                               <li>gelas teh, meja kopi — Kenney via Poly Pizza (CC0)</li>
                     <li>kaset — Michael Fuchs via Poly Pizza (CC-BY)</li>
-          <li>kipas angin — Neko via Poly Pizza (CC-BY)</li>
-                    <li>VCD player, bola, jendela, kaset CD, kucing jalanan, payung, rumah tetangga, sandal jepit, teko, tiang listrik, tirai — Poly by Google via Poly Pizza (CC-BY)</li>
-          <li>anak sepeda/penumpang, antena, ember/mangkok kucing, gerobak sayur, pintu depan, tetangga, tukang sayur — Quaternius via Poly Pizza (CC0)</li>
+                              <li>VCD player, jendela, kaset CD, kucing jalanan, tiang listrik, tirai — Poly by Google via Poly Pizza (CC-BY)</li>
+          <li>anak sepeda/penumpang, antena, mangkok kucing, gerobak sayur, tetangga, tukang sayur — Quaternius via Poly Pizza (CC0)</li>
           <li>sapu — Robert Mark via Poly Pizza (CC-BY)</li>
-                    <li>buku — Tiff Eidmann via Poly Pizza (CC-BY)</li>
-          <li>tempat sampah — Yuwei Xi via Poly Pizza (CC-BY)</li>
-          <li>tanaman pot — Zsky via Poly Pizza (CC-BY)</li>
-          <li>lampu berdiri, sandal, tanaman pot — jeremy via Poly Pizza (CC-BY)</li>
+                                                  <li>lampu berdiri, sandal, tanaman pot — jeremy via Poly Pizza (CC-BY)</li>
           <li>kerucut jalan — smallbigsquare via Poly Pizza (CC0)</li>
           <li>pohon &amp; semak luar — Island Tree 02 &amp; Pachira Aquatica 01 &amp; Calathea Orbifolia 01 (Rob Tuytel &amp; Rico Cilliers), Tree Small 02 — Poly Haven (CC0), scan foliage asli di-decimate buat web</li>
           <li>motor parkir &amp; lewat, sepeda kota, mobil retro, angkot (minibus dicat hijau-krem) — vinish.dev (CC BY 4.0), model detail di-decimate + tekstur dikecilkan buat web</li>
@@ -1013,7 +1010,7 @@
   contactShadow(-.8, -.98, .4, .4, .4, .02);          /* gorengan */
   contactShadow(.54, -.76, .26, .26, .38, .02);       /* teh */
   var dynContact = {
-    cat: contactShadow(-1.7, .9, .62, .78, .5, .02),
+    cat: contactShadow(.66, -1.78, .58, .58, .52, .02),
     footL: contactShadow(-.23, -1.34, .34, .5, .42, .02),
     footR: contactShadow(.225, -1.33, .34, .5, .42, .02),
     ball: contactShadow(1.85, -1.55, .4, .4, .45)
@@ -1403,10 +1400,10 @@
        menyala -> terakota kusam), emissive dimatikan biar jendela
        nggak menyala siang hari. */
     var houseSpecs = [
-      ["houseA", -13.4, -5.2, 3.5, Math.PI / 2], ["houseB", -13.3, -1.2, 3.7, Math.PI / 2],
-      ["houseC", -13.6, 3.0, 3.9, Math.PI / 2], ["houseB", -13.4, 7.4, 3.6, Math.PI / 2],
-      ["houseA", -13.4, -9.4, 3.5, Math.PI / 2], ["houseC", -13.5, 11.6, 3.8, Math.PI / 2],
-      ["houseB", -13.4, -13.6, 3.6, Math.PI / 2],
+      ["houseA", -13.4, -5.2, 3.1, Math.PI / 2], ["houseB", -13.3, -1.2, 3.2, Math.PI / 2],
+      ["houseC", -13.6, 3.0, 3.4, Math.PI / 2], ["houseB", -13.4, 7.4, 3.15, Math.PI / 2],
+      ["houseA", -13.4, -9.4, 3.1, Math.PI / 2], ["houseC", -13.5, 11.6, 3.3, Math.PI / 2],
+      ["houseB", -13.4, -13.6, 3.15, Math.PI / 2],
       ["houseC", -7.2, -12.6, 3.9, 0], ["houseA", -7.0, 12.4, 3.6, Math.PI],
       ["houseB", 5.2, -10.5, 3.8, -.6], ["houseA", 5.6, 9.4, 3.5, 2.6],
       ["houseC", -2.5, -13.8, 3.8, .3], ["houseB", -2.2, 13.6, 3.6, 2.9]
@@ -2194,7 +2191,13 @@
       fanBlades = findNode(holder, /blade/i);
       if (fanBlades) fanBlades.userData.baseRot = fanBlades.rotation.clone();
     });
-    fanBlur = null;
+    /* model kipas baru single-mesh (nggak ada node blade):
+       disc blur transparan berputar di kepala kipas */
+    fanBlur = new THREE.Mesh(new THREE.CircleGeometry(.21, 40),
+      new THREE.MeshBasicMaterial({ color: 0xdfe8ee, transparent: true,
+        opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    fanBlur.position.set(0, 1.22, .035); fanBlur.rotation.y = -.55;
+    fanHead.add(fanBlur);
     var hit = new THREE.Mesh(new THREE.BoxGeometry(.8, 1.5, .6),
       new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.set(2.05, .8, .72);
@@ -2392,7 +2395,7 @@
   /* bola + tas sekolah + lampu — real models */
   (function extras() {
     dynRefs.ball = placeGLB("ball", { w: .27, x: 1.85, y: -.012, z: -1.55, ry: 1.2 });
-    placeGLB("backpack", { h: .44, x: -2.94, y: -.005, z: -.18, ry: 1.25, tint: 0x7d8f74 });
+    placeGLB("backpack", { h: .44, x: -2.94, y: -.005, z: -.18, ry: 1.25 });
     loadModel("modern_ceiling_lamp_01", function (m) {
       var box = new THREE.Box3().setFromObject(m);
       var size = box.getSize(new THREE.Vector3());
@@ -2530,13 +2533,13 @@
     for (var i = 0; i < 4; i++)
       placeGLB("cassette", { w: .085, parent: g, x: -.255 + i * .095, y: -.078, z: -.055,
         rx: -Math.PI / 2, ry: (i - 1.5) * .06 });
-    placeGLB("bookstack", { w: .17, parent: g, x: .20, y: -.078, z: -.15, ry: .1 });
+    placeGLB("bookstack", { w: .13, parent: g, x: .20, y: -.078, z: -.15, ry: .1 });
   });
   dynRefs.drawerR = makeDrawer(.4, "drawerR", "Laci bufet — klik buat buka", function (g) {
     placeGLB("battery", { h: .09, parent: g, x: -.20, y: -.078, z: -.12, ry: .4 });
     placeGLB("remote", { len: .16, parent: g, x: -.02, y: -.075, z: -.18, ry: .3 });
     placeGLB("cd", { w: .12, parent: g, x: .18, y: -.075, z: -.07, rx: -Math.PI / 2, tint: 0xdfe6ea });
-    placeGLB("bookstack", { w: .16, parent: g, x: .18, y: -.078, z: -.21, ry: -.12 });
+    placeGLB("bookstack", { w: .125, parent: g, x: .18, y: -.078, z: -.21, ry: -.12 });
   });
 
   /* VCD tray with a real CD model on it */
@@ -2568,7 +2571,7 @@
         roughness: .85, color: 0xcabfa8 }));
     sill.position.set(-ROOM.x - .05, .025, 1.5); sill.receiveShadow = true; scene.add(sill);
     var hinge = new THREE.Group(); hinge.position.set(-ROOM.x, 0, 1.07); scene.add(hinge);
-    var doorHolder = placeGLB("doorB", { h: 2.02, parent: hinge, x: 0, y: 0, z: .43, ry: Math.PI / 2 });
+    var doorHolder = placeGLB("doorB", { h: 1.98, parent: hinge, x: 0, y: 0, z: .43, ry: Math.PI / 2 });
     dynRefs.doorHinge = hinge;
     hitBox(.3, 2.05, .95, -ROOM.x + .05, 1.02, 1.5, "door",
       "Pintu depan — klik buat buka ke teras", [doorHolder]);
@@ -2737,8 +2740,8 @@
   (function terraceProps() {
     placeGLB("flipflop", { len: .27, x: -3.62, y: .06, z: 1.36, ry: .2, lazy: true });
     placeGLB("broom", { h: 1.35, x: -3.55, y: 0, z: .62, rz: .22, lazy: true });
-    placeGLB("washingline", { len: 2.6, x: -5.32, y: .55, z: -1.55, ry: Math.PI / 2, lazy: true });
-    placeGLB("bucket", { h: .3, x: -5.05, y: 0, z: -2.3, lazy: true });
+    placeGLB("washingline", { len: 2.6, x: -5.32, y: 0, z: -1.55, ry: Math.PI / 2, lazy: true });
+    placeGLB("bucketBlue", { h: .3, x: -5.05, y: 0, z: -2.3, lazy: true });
   })();
   /* ================= street life =================
      Neighbours, cyclists, vendor, motorbikes, cars, cat. Lively when
@@ -3000,29 +3003,34 @@
 
 
   /* ================= kucing rumah =================
-     Real animated cat model (J-Toastie via Poly Pizza, CC-BY),
-     recolored orange tabby. Idle clip from the model + procedural
-     leg swing / tail / ear / head secondary motion. Unhurried
-     Sunday state machine: wander, sit watching TV, sleep, window,
-     bat the ball, bowl, rub the bufet, groom, stretch, cross in
-     front of the TV (briefly, classic cat). Click = pet + purr. */
-  var houseCat = { group: new THREE.Group(), state: "wander", t: 0,
+     Owner verdict 25 Dec 2026: the old animated cat walked
+     BACKWARDS and did not read as a cat — "mendingan tidur aja".
+     Root cause of backwards: rig body axis is X (head +X, tail
+     -X); fitModel rotates len-models +90deg so head ends facing
+     -Z, but heading code assumed +Z forward. Fixed below (+PI).
+     Now: real Sleeping Curled Cat (Mint, CC0, orange tabby,
+     tail wrapped) asleep on the rug as the permanent state —
+     breathing, occasional ear/tail twitch (tiny holder impulse,
+     static mesh has no bones), rare resettle yaw drift. No
+     wandering. Click = pet + purr, stays asleep. */
+  var houseCat = { group: new THREE.Group(), state: "sleepRug", t: 0,
     target: new THREE.Vector3(-1.4, 0, .6), speed: .42, yaw: 0,
     mixer: null, bones: {}, baseRot: {}, hop: null, petUntil: 0,
     nextMeow: 26, forced: null };
-  houseCat.group.position.set(-1.7, 0, .9);
+  houseCat.group.position.set(.66, 0, -1.78); houseCat.yaw = -.55;
+  houseCat.group.rotation.y = houseCat.yaw;
   scene.add(houseCat.group);
   /* Texture: the model's own palette atlas, recolored in the GLB
      (grey -> orange tabby, light grey -> cream belly/paws,
      purple -> pink nose/inner ear). The old canvas fur texture
      replaced the atlas and erased the face markings entirely. */
   (function loadHouseCat() {
-    placeGLB("catC", { len: .47, parent: houseCat.group },
+    placeGLB("catSleep", { len: .44, parent: houseCat.group },
       function (holder, g) {
         holder.traverse(function (o) {
           if (o.isMesh && o.material && o.material.color) {
             o.material = o.material.clone();
-            o.material.color.set(0xffffff);   /* atlas GLB sudah oren tabby */
+            o.material.color.set(0xffffff);   /* tekstur tabby asli model */
             o.material.vertexColors = false;
             o.material.roughness = .92;
             o.material.metalness = 0;
@@ -3042,22 +3050,22 @@
           houseCat.mixer = new THREE.AnimationMixer(holder.userData.inner);
           houseCat.mixer.clipAction(clip).play();
         }
-        holder.scale.set(1.14, 1, 1.14);  /* badan lebih berisi, nggak kurus */
+        holder.scale.set(1, 1, 1);
         houseCat.holder = holder;
         if (houseCat.hit) houseCat.hit.userData.glow = glowify([houseCat.group]);
       });
     /* generous hitbox: the cat is small and moving, and bigger
        invisible boxes (rug, drawers, foot) used to swallow the click */
-    var hit = new THREE.Mesh(new THREE.BoxGeometry(.82, .66, .98),
+    var hit = new THREE.Mesh(new THREE.BoxGeometry(.62, .42, .62),
       new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.y = .27;
+    hit.position.y = .16;
     houseCat.group.add(hit);
-    registerHit(hit, "cat", "Kucing — klik buat elus", []);
+    registerHit(hit, "cat", "Kucing — lagi tidur, klik buat elus", []);
     houseCat.hit = hit;
   })();
   var CAT_SPOTS = {
     sitTV: { p: [.56, 0, -1.52], yaw: Math.PI, dur: [9, 16], label: "Kucingnya ikut nonton kartun." },
-    sleepRug: { p: [-.92, 0, -1.05], yaw: .7, dur: [14, 24], label: "Kucingnya tidur melingkar di karpet." },
+    sleepRug: { p: [.66, 0, -1.78], yaw: -.55, dur: [9999, 9999], label: "Kucingnya tidur melingkar di karpet." },
     sofa: { p: [2.52, .6, -1.02], yaw: -1.9, dur: [12, 20], label: "Kucingnya naik sofa, tidur di sandaran." },
     /* duduk di ambang jendela yang dilebarkan (atas sill y=.92),
        badan di dalam ruangan, bukan nempel/memajang di kaca */
@@ -3070,13 +3078,7 @@
   };
   function catPickState() {
     if (houseCat.forced) return houseCat.forced;
-    var raining = state.rain > 0;
-    var pool = raining
-      ? ["sleepRug", "sofa", "groom", "sitTV", "bowl", "window"]
-      : ["wander", "sitTV", "sleepRug", "ball", "bowl", "rub",
-         "groom", "crossTV", "wander", "sofa"];
-    if (spotName === "sofa") pool.push("beside", "beside");
-    return pool[(Math.random() * pool.length) | 0];
+    return "sleepRug"; /* owner: mendingan tidur aja */
   }
   function catGo(stateName) {
     houseCat.state = stateName;
@@ -3099,7 +3101,8 @@
     }
     houseCat.phase = "go";
   }
-  catGo("wander");
+  catGo("sleepRug");
+  houseCat.phase = "dwell"; houseCat.dwell = 9999;
   function catMeow() {
     if (!actx) return;
     tone(720, .32, "sine", .028, 980);
@@ -3133,13 +3136,7 @@
       L_BLeg_Upper: [0, 0, -1.25], R_BLeg_Upper: [0, 0, -1.25],
       L_BLeg_Lower: [0, 0, 1.55], R_BLeg_Lower: [0, 0, 1.55],
       tail1: [0, .55, 0], tail2: [0, .55, 0], tail3: [0, .45, 0], tail4: [0, .3, 0] } },
-    sleep: { pitch: .04, y: -.125, sy: .72, bones: {
-      chest: [0, .3, -.22], butt: [0, -.26, .16], Neck: [0, .45, -.42], Head: [0, .28, -.3],
-      L_Leg_Upper: [0, 0, 1.05], R_Leg_Upper: [0, 0, 1.05],
-      L_Leg_Lower: [0, 0, -1.45], R_Leg_Lower: [0, 0, -1.45],
-      L_BLeg_Upper: [0, 0, -.85], R_BLeg_Upper: [0, 0, -.85],
-      L_BLeg_Lower: [0, 0, 1.25], R_BLeg_Lower: [0, 0, 1.25],
-      tail1: [0, .75, 0], tail2: [0, .75, 0], tail3: [0, .65, 0], tail4: [0, .5, 0] } },
+    sleep: { pitch: 0, y: 0, sy: .54, bones: {} },
     groom: { pitch: .16, y: -.04, sy: .97, bones: {
       chest: [0, 0, .2], butt: [0, 0, -.15], Neck: [0, 0, -.35], Head: [0, 0, -.6],
       L_BLeg_Upper: [0, 0, -.9], R_BLeg_Upper: [0, 0, -.9],
@@ -3148,12 +3145,11 @@
       tail1: [0, .4, 0], tail2: [0, .4, 0], tail3: [0, .3, 0] } },
     eat: { pitch: -.04, y: 0, sy: 1, bones: {
       Neck: [0, 0, -.38], Head: [0, 0, -.62], chest: [0, 0, -.12] } },
-    pet: { pitch: .05, y: -.012, sy: .94, bones: {
-      Head: [0, 0, .2], Neck: [0, 0, .08],
-      tail1: [0, 0, .16], tail2: [0, 0, .13], tail3: [0, 0, .1], tail4: [0, 0, .08] } }
+    pet: { pitch: 0, y: 0, sy: .54, bones: {} }
   };
   function catPoseName(cat, petting) {
     if (petting) return "pet";
+    if (!cat.forced) return "sleep";
     if (cat.phase !== "dwell") return "stand";
     if (cat.state === "sleepRug" || cat.state === "sofa") return "sleep";
     if (cat.state === "sitTV" || cat.state === "window" || cat.state === "beside") return "sit";
@@ -3176,7 +3172,7 @@
     cat.holderPitch += (pose.pitch - cat.holderPitch) * k;
     cat.holderY += (pose.y - cat.holderY) * k;
     var syT = pose.sy;
-    if (pose === CAT_POSES.sleep) syT += Math.sin(t * 1.6) * .012; /* napas tidur */
+    if (pose === CAT_POSES.sleep || pose === CAT_POSES.pet) syT += Math.sin(t * 1.35) * .022; /* napas tidur: badan naik-turun */
     cat.holderSY += (syT - cat.holderSY) * k;
     var walking = cat.phase === "go" && !petting;
     var ph = t * 8.2;
@@ -3214,23 +3210,41 @@
         oz -= Math.max(0, Math.sin(t * 3.2)) * .75;
       b.rotation.set(base.x + ox, base.y + oy, base.z + oz);
     });
+    /* kedutan telinga/ekor: impuls rotasi kecil acak + pas dielus.
+       Model statis tanpa tulang, jadi kedutnya di holder. */
+    cat.twitch = cat.twitch || 0; cat.nextTwitch = cat.nextTwitch || (4 + Math.random() * 7);
+    cat.nextTwitch -= dt;
+    if (cat.nextTwitch < 0) { cat.twitch = 1; cat.nextTwitch = 5 + Math.random() * 11; }
+    if (petting && Math.random() < dt * 1.4) cat.twitch = 1;
+    cat.twitch = Math.max(0, cat.twitch - dt * 5.5);
+    var tw = Math.sin(cat.twitch * Math.PI) * .028;
+    /* jarang-jarang geser posisi tidur dikit (resettle), tetap di spot */
+    cat.resettle = cat.resettle || 0; cat.nextResettle = cat.nextResettle || (45 + Math.random() * 60);
+    cat.nextResettle -= dt;
+    if (cat.nextResettle < 0 && !cat.forced) {
+      cat.resettle = (Math.random() - .5) * .35;
+      cat.nextResettle = 55 + Math.random() * 75;
+    }
+    if (!cat.forced && cat.phase === "dwell") {
+      var yawT2 = CAT_SPOTS.sleepRug.yaw + cat.resettle;
+      var dy2 = yawT2 - cat.yaw;
+      cat.yaw += dy2 * Math.min(dt * .35, 1);
+      g.rotation.y = cat.yaw;
+    }
     if (cat.holder) {
-      cat.holder.rotation.x = cat.holderPitch +
-        (petting ? Math.sin(t * 2.2) * .03 : 0);
+      cat.holder.rotation.x = cat.holderPitch + tw * .6;
+      cat.holder.rotation.z = tw;
       cat.holder.position.y = cat.holderY;
       cat.holder.scale.y = cat.holderSY;
     }
     g.rotation.z = petting ? Math.sin(t * 2.2) * .05 : g.rotation.z * .9;
     if (petting) return;
     cat.nextMeow -= dt;
-    if (cat.nextMeow < 0) {
-      cat.nextMeow = 30 + Math.random() * 50;
-      if (Math.random() < .6) catMeow();
-    }
+    if (cat.nextMeow < 0) cat.nextMeow = 30 + Math.random() * 50; /* tidur: nggak ngeong */
     if (cat.phase === "go") {
       var to = cat.target.clone().sub(g.position); to.y = 0;
       var dist = to.length();
-      var targetYaw = Math.atan2(to.x, to.z);
+      var targetYaw = Math.atan2(to.x, to.z) + Math.PI; /* model hadap -Z (kepala +X di rig, diputar fitModel) — tanpa +PI jalannya mundur */
       var dy = targetYaw - cat.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
@@ -3262,8 +3276,7 @@
           Math.sin(t * 3.2) > .96 && Math.random() < .3)
         dynRefs.ball.position.x = 1.85 + (Math.random() - .5) * .2;
       if (cat.state === "rub") g.position.x = CAT_SPOTS.rub.p[0] + Math.sin(t * 1.8) * .07;
-      if (cat.t > (cat.dwell || 8) && !cat.forced)
-        catGo(Math.random() < .55 ? "wander" : catPickState());
+      if (cat.t > (cat.dwell || 8) && !cat.forced) { cat.t = 0; cat.dwell = 9999; }
     }
   }
 
@@ -4513,7 +4526,7 @@
     else if (a === "cat") {
       houseCat.petUntil = performance.now() + 4200;
       catPurr();
-      showToast("Dielus… kucingnya merem, ekornya naik. Purrr.");
+      showToast("Dielus… kucingnya tetap tidur, ekornya kedut dikit. Purrr.");
     }
     else if (a === "schedule") {
       openMenu("scheduleSub");
@@ -4983,7 +4996,7 @@
     /* fan */
     fanSpeed += (([0, 13, 26, 40][objState.fanLevel] || 0) - fanSpeed) * Math.min(dt * 1.4, 1);
     if (fanBlades) fanBlades.rotation.z -= fanSpeed * dt;
-    if (fanBlur) fanBlur.material.opacity = Math.min(fanSpeed / 26, 1) * .17;
+    if (fanBlur) { fanBlur.material.opacity = Math.min(fanSpeed / 26, 1) * .17; fanBlur.rotation.z -= fanSpeed * dt; }
     if (fanHead && !reduced) fanHead.rotation.y = Math.sin(t * .55) * (objState.fanLevel ? .5 : .12);
     /* wall clock advances from 07:05 with real elapsed time */
     if (clockHands.second) clockHands.second.rotation.z = -((t % 60) / 60) * Math.PI * 2;
@@ -5153,7 +5166,7 @@
       /* deterministic pet state for capture verification */
       houseCat.petUntil = performance.now() + 600000;
       setTimeout(function () {
-        showToast("Dielus… kucingnya merem, ekornya naik. Purrr.");
+        showToast("Dielus… kucingnya tetap tidur, ekornya kedut dikit. Purrr.");
       }, 1600);
     }
     var panParam = new URLSearchParams(window.location.search).get("pan");
@@ -5168,10 +5181,10 @@
     else if (e.key === "v" || e.key === "V") {
       houseCat.petUntil = performance.now() + 4200;
       catPurr();
-      showToast("Dielus… kucingnya merem, ekornya naik. Purrr.");
+      showToast("Dielus… kucingnya tetap tidur, ekornya kedut dikit. Purrr.");
     }
     else if (e.key === "c" || e.key === "C") {
-      var order = ["sitTV", "sleepRug", "window", "wander"];
+      var order = ["sleepRug", "sitTV", "window", "wander"];
       var idx = order.indexOf(houseCat.forced || "");
       houseCat.forced = order[(idx + 1) % order.length];
       var cs2 = CAT_SPOTS[houseCat.forced];
