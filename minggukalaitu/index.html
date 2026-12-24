@@ -28,7 +28,11 @@
   #screenWrap { position: absolute; left: 0; top: 0; width: 640px; height: 480px;
     transform-origin: 0 0; pointer-events: none; z-index: 3; will-change: transform; }
   #screenClip { position: absolute; inset: 0; overflow: hidden; border-radius: 18px / 14px; background: #0a0e12; }
-  #playerMount, #playerMount iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #playerMount { position: absolute; inset: 0; }
+  /* 16:9 video centre-cropped to fill the 4:3 CRT glass: no letterbox
+     bars, no black border inside the bezel */
+  #playerMount iframe { position: absolute; top: 0; left: -16.67%; width: 133.34%;
+    height: 100%; border: 0; }
   #playerMount iframe { pointer-events: none; background: #000; }
   #staticCanvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 4; }
   #staticCanvas.on { opacity: 1; }
@@ -49,6 +53,12 @@
     color: #8dff7a; text-shadow: 2px 2px 0 rgba(0,60,0,.85), 0 0 14px rgba(90,255,110,.55);
     opacity: 0; transition: opacity .25s; }
   #osd.show { opacity: 1; }
+  #muteBadge { position: absolute; left: 18px; bottom: 18px; z-index: 7;
+    display: none; align-items: center; gap: 7px; cursor: pointer;
+    background: rgba(12,16,12,.72); color: #f3e7cf; border: 1px solid rgba(243,231,207,.35);
+    border-radius: 999px; padding: 8px 14px; font: 600 13px "Plus Jakarta Sans", sans-serif;
+    backdrop-filter: blur(6px); }
+  #muteBadge.show { display: inline-flex; }
   #powerLine { position: absolute; left: 4%; right: 4%; top: 50%; height: 4px; z-index: 7; pointer-events: none;
     background: #fff; border-radius: 3px; box-shadow: 0 0 26px 8px rgba(255,255,255,.85); opacity: 0; transform: scaleX(.2); }
   #powerLine.go { animation: crtline .55s ease-out; }
@@ -64,7 +74,7 @@
   .menu-btn { right: 14px; top: 14px; width: 42px; height: 42px; border-radius: 50%;
     font-size: 20px; line-height: 1; z-index: 22; }
   .menu-panel { right: 14px; top: 64px; width: min(292px, calc(100vw - 28px)); z-index: 21;
-    border-radius: 16px; padding: 10px; display: none; max-height: calc(100dvh - 130px); overflow: auto; }
+    border-radius: 16px; padding: 10px; display: none; max-height: calc(100dvh - 76px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .menu-panel.open { display: block; }
   .menu-panel .mrow { display: flex; align-items: center; justify-content: space-between; gap: 10px;
     width: 100%; min-height: 44px; padding: 9px 12px; border: 0; border-radius: 10px;
@@ -85,12 +95,12 @@
   .menu-panel .credits { font-size: 11.5px; line-height: 1.55; color: #d8c9a8; padding: 4px 10px 8px; }
   .menu-panel .credits ul { margin: 0 0 6px; padding-left: 16px; }
   .menu-panel .credits a { color: #ffd98f; }
-  .menu-panel .keys { font-size: 11px; line-height: 1.6; color: #bfae8d; padding: 4px 10px 8px; }
+  .menu-panel .keys { font-size: 11px; line-height: 1.6; color: #bfae8d; padding: 4px 10px 16px; }
   .hint { left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 10;
     font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 999px;
     pointer-events: none; white-space: nowrap; transition: opacity .8s; }
   .hint.gone { opacity: 0; }
-  .tooltip { position: absolute; z-index: 11; pointer-events: none; transform: translate(-50%, -140%);
+  .tooltip { position: absolute; z-index: 11; pointer-events: none; transform: translate(-50%, -140%); max-width: 86vw;
     background: rgba(24,20,16,.85); color: #f3e7cf; font-size: 12px; font-weight: 600;
     padding: 6px 12px; border-radius: 999px; opacity: 0; transition: opacity .15s; white-space: nowrap; }
   .tooltip.show { opacity: 1; }
@@ -98,12 +108,12 @@
     font-weight: 600; font-size: 13px; padding: 9px 16px; border-radius: 999px;
     opacity: 0; pointer-events: none; transition: .35s; max-width: 92vw; text-align: center; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  .paste-bar { left: 50%; transform: translateX(-50%); z-index: 19;
+  .paste-bar { left: 14px; z-index: 19;
     bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
     border-radius: 999px; }
-  .paste-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 18px;
-    border: 0; border-radius: 999px; background: transparent; color: #f3e7cf;
-    font-weight: 700; font-size: 13px; white-space: nowrap; }
+  .paste-toggle { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 7px 13px;
+    border: 0; border-radius: 999px; background: transparent; color: rgba(243,231,207,.82);
+    font-weight: 700; font-size: 12px; white-space: nowrap; }
   .paste-form { display: none; align-items: center; gap: 8px; padding: 6px 6px 6px 16px;
     width: min(460px, calc(100vw - 24px)); }
   .paste-bar.open .paste-toggle { display: none; }
@@ -207,6 +217,7 @@
       <canvas id="staticCanvas" width="320" height="240"></canvas>
       <div id="crtOverlay"></div>
       <div id="osd"></div>
+      <button id="muteBadge" type="button" aria-label="Nyalakan suara TV">🔇 Suara TV mati — klik buat nyalain</button>
       <div id="powerLine"></div>
     </div>
   </div>
@@ -237,7 +248,7 @@
           <li>Kaki &amp; piyama bocil — MakeHuman base mesh + morph anak, tekstur kulit young_asian_male dari system assets pack (CC0)</li>
                     <li>remote, tas sekolah — Alex Safayan via Poly Pizza (CC-BY)</li>
           <li>lampu jalan — Ellen Na via Poly Pizza (CC-BY)</li>
-          <li>dispenser galon, jemuran, kucing rumah, pagar, piring gorengan — J-Toastie via Poly Pizza (CC-BY)</li>
+          <li>dispenser galon, jemuran, kucing rumah, piring gorengan (piring + potongan gorengan dari model makanan yang sama, diskala ulang &amp; diwarnai cokelat keemasan) — J-Toastie via Poly Pizza (CC-BY)</li>
           <li>baterai — Jarlan Perez via Poly Pizza (CC-BY)</li>
                               <li>gelas teh, meja kopi — Kenney via Poly Pizza (CC0)</li>
                     <li>kaset — Michael Fuchs via Poly Pizza (CC-BY)</li>
@@ -247,7 +258,7 @@
           <li>sapu — Robert Mark via Poly Pizza (CC-BY)</li>
                     <li>buku — Tiff Eidmann via Poly Pizza (CC-BY)</li>
           <li>tempat sampah — Yuwei Xi via Poly Pizza (CC-BY)</li>
-          <li>pagar, tanaman pot — Zsky via Poly Pizza (CC-BY)</li>
+          <li>tanaman pot — Zsky via Poly Pizza (CC-BY)</li>
           <li>lampu berdiri, sandal, tanaman pot — jeremy via Poly Pizza (CC-BY)</li>
           <li>kerucut jalan — smallbigsquare via Poly Pizza (CC0)</li>
           <li>pohon &amp; semak luar — Island Tree 02 &amp; Pachira Aquatica 01 &amp; Calathea Orbifolia 01 (Rob Tuytel &amp; Rico Cilliers), Tree Small 02 — Poly Haven (CC0), scan foliage asli di-decimate buat web</li>
@@ -257,7 +268,7 @@
           <li>Cahaya lingkungan (IBL) — HDRI interior “Anniversary Lounge”, Poly Haven (CC0), diturunkan intensitasnya biar tetap redup jam setengah 7</li>
           <li>Suara hujan — lapisan wash dari rekaman hujan asli “Rain.ogg” oleh ジダネ via Wikimedia Commons (public domain), di-loop mulus; patter genteng, tetes talang, cipratan, dan guntur jauh disintesis di WebAudio per level gerimis/hujan/lebat</li>
         </ul>
-        <p>Semua objek di ruangan ini model 3D asli dari sumber di atas, dioptimasi buat web. Yang dibentuk di kode cuma arsitektur (tembok/lantai/atap bertekstur PBR), kertas jadwal/kalender, strip tombol TV, kabel, dan efek hujan/debu.</p>
+        <p>Semua objek di ruangan ini model 3D asli dari sumber di atas, dioptimasi buat web. Yang dibentuk di kode cuma arsitektur (tembok/lantai/atap/plafon teras/pagar chain-link/gerbang besi/jalan aspal + marka bertekstur PBR), kertas jadwal/kalender, strip tombol TV, kabel, dan efek hujan/debu.</p>
       </div>
     </div>
     <div class="sep"></div>
@@ -268,10 +279,10 @@
 
   <div class="ui glass paste-bar" id="pasteBar">
     <div class="glass paste-msg" id="ytMsg" role="status"></div>
-    <button class="paste-toggle" id="pasteToggle" type="button" aria-expanded="false">🔗 Tempel link YouTube</button>
+    <button class="paste-toggle" id="pasteToggle" type="button" aria-expanded="false">🔗 Link YouTube</button>
     <form class="paste-form" id="noteForm">
       <input id="ytInput" type="text" inputmode="url" autocomplete="off" spellcheck="false"
-             aria-label="Link YouTube" placeholder="youtube.com/watch?v=… / youtu.be/… / shorts/…" />
+             aria-label="Link YouTube" placeholder="Tempel link YouTube…" />
       <button type="submit">Putar ▶</button>
     </form>
   </div>
@@ -380,7 +391,7 @@
     var idx = 0, chanBtns = [];
     function play(id, label) {
       iframe.src = "https://www.youtube-nocookie.com/embed/" + id +
-        "?autoplay=1&mute=1&rel=0&playsinline=1";
+        "?autoplay=1&mute=1&rel=0&playsinline=1&controls=0&modestbranding=1&iv_load_policy=3";
       msg.textContent = label ? "Sekarang tayang: " + label + " (suara mati dulu, klik videonya buat nyalain)" : "";
       chanBtns.forEach(function (b, i) { b.classList.toggle("active", CHANNELS[i].id === id); });
     }
@@ -627,8 +638,8 @@
   sun.shadow.radius = 4;
   sun.target.position.set(0.6, 0.1, -1.1);
   scene.add(sun); scene.add(sun.target);
-  var fill = new THREE.PointLight(0xffd9a8, 0.5, 8, 1.9);
-  fill.position.set(1.8, 2.4, 1.2); scene.add(fill);
+  var fill = new THREE.PointLight(0xffd9a8, 0.85, 8, 1.9);
+  fill.position.set(1.6, 2.2, .6); scene.add(fill);
   var bounce = new THREE.PointLight(0xffc9a0, 0.13, 2.2, 1.8);
   bounce.position.set(0, .34, -0.45); scene.add(bounce);
   var tvGlow = new THREE.PointLight(0xbdd8ee, 1.4, 3.6, 1.8);
@@ -644,7 +655,9 @@
   /* warm fill from the kid's own viewpoint: without it the medial
      ankle/foot surfaces receive almost no light and read as black
      patches between cuff and foot */
-  var legFill = new THREE.PointLight(0xffd2a8, 1.35, 2.3, 1.55);
+  var sofaFill = new THREE.PointLight(0xffd9b0, 0.55, 3.2, 1.8);
+  sofaFill.position.set(1.9, 1.7, -0.5); scene.add(sofaFill);
+  var legFill = new THREE.PointLight(0xffd2a8, 1.65, 2.3, 1.55);
   legFill.position.set(0, 0.44, -0.70); scene.add(legFill);
 
   /* ================= loading ================= */
@@ -986,23 +999,23 @@
     return m;
   }
   contactShadow(0, -2.18, 2.75, 1.0, .62);            /* bufet */
-  contactShadow(0, -2.16, 1.15, .62, .5, .458);       /* TV di atas bufet */
-  contactShadow(.62, -2.14, .62, .5, .42, .458);      /* VCD */
+  contactShadow(0, -2.16, 1.15, .62, .5, .44);        /* TV di atas bufet */
+  contactShadow(.62, -2.14, .62, .5, .42, .44);       /* VCD */
   contactShadow(2.6, -.55, 1.35, 2.45, .6);           /* sofa */
   contactShadow(2.05, .72, .72, .72, .5);             /* kipas */
   contactShadow(-2.82, -2.32, .68, .68, .55);         /* dispenser */
-  contactShadow(-2.35, -1.95, .78, .78, .45);         /* kursi plastik */
-  contactShadow(1.78, -2.32, .8, .8, .5);             /* tanaman */
+  contactShadow(-2.10, -1.70, .72, .72, .45);         /* kursi plastik */
+  contactShadow(1.78, -2.32, .62, .62, .5);           /* tanaman */
   contactShadow(1.55, -.55, .95, .8, .48);            /* meja kopi */
   contactShadow(-2.85, .95, .7, .7, .45);             /* meja samping */
   contactShadow(2.85, 1.55, .6, .6, .45);             /* lampu berdiri */
-  contactShadow(-2.6, -.15, .62, .55, .45);           /* tas */
-  contactShadow(-.5, -.82, .45, .45, .4, .02);        /* gorengan */
+  contactShadow(-2.94, -.18, .55, .5, .45);           /* tas */
+  contactShadow(-.8, -.98, .4, .4, .4, .02);          /* gorengan */
   contactShadow(.54, -.76, .26, .26, .38, .02);       /* teh */
   var dynContact = {
     cat: contactShadow(-1.7, .9, .62, .78, .5, .02),
-    footL: contactShadow(-.23, -1.42, .34, .5, .42, .02),
-    footR: contactShadow(.225, -1.41, .34, .5, .42, .02),
+    footL: contactShadow(-.23, -1.34, .34, .5, .42, .02),
+    footR: contactShadow(.225, -1.33, .34, .5, .42, .02),
     ball: contactShadow(1.85, -1.55, .4, .4, .45)
   };
   /* gradient AO di kaki dinding + sudut plafon */
@@ -1054,7 +1067,7 @@
     bar(.09, h + .16, .1, fx, cy, WIN.z0 - .02);
     bar(.09, h + .16, .1, fx, cy, WIN.z1 + .02);
     bar(.09, .1, w + .16, fx, WIN.y1 + .03, cz);
-    bar(.14, .07, w + .24, fx + .03, WIN.y0 - .035, cz);           /* sill */
+    bar(.34, .07, w + .24, fx + .1, WIN.y0 - .035, cz);             /* sill lebar: kucing bisa duduk beneran di atasnya */
     bar(.06, h, .055, fx, cy, cz);                                  /* mullion */
     bar(.06, .055, w, fx, cy + .12, cz);
     var ironMat = new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: .45, metalness: .75 });
@@ -1092,10 +1105,12 @@
         h.traverse(function (o) {
           if (o.isMesh && o.material) {
             o.material = o.material.clone();
-            if (o.material.color) o.material.color.set(0xf3e2c2);
-            o.material.transparent = true; o.material.opacity = .8;
+            if (o.material.color) o.material.color.set(0xe6cf9f);
+            o.material.normalMap = linenNormal; o.material.normalScale = new THREE.Vector2(.8, .8);
+            o.material.roughness = .94;
+            o.material.transparent = true; o.material.opacity = .92;
             if ("sheen" in o.material) { o.material.sheen = .7; o.material.sheenColor = new THREE.Color(0xffe2b8); }
-            if (o.material.emissive) { o.material.emissive = new THREE.Color(0xffdfae); o.material.emissiveIntensity = .1; }
+            if (o.material.emissive) { o.material.emissive = new THREE.Color(0xffdfae); o.material.emissiveIntensity = .045; }
             o.material.side = THREE.DoubleSide; o.material.depthWrite = false;
             o.renderOrder = 4;
           }
@@ -1105,7 +1120,7 @@
   }
   var curtainL = makeCurtain(WIN.z0 + .34, -1);
   var curtainR = makeCurtain(WIN.z1 - .34, 1);
-  var curtainAnim = .75; /* default: tirai setengah terbuka, luar rumah kelihatan, cahaya tetap redup */
+  var curtainAnim = .55, curtainTarget = .55; /* default setengah terbuka; klik = buka lebar (1) / tutup rapat (.06), gerakannya kelihatan jelas */
   /* god rays: beberapa bidang gradien lembut dari celah tirai,
      tepi selalu memudar (nggak ada lagi poligon keras), streak
      noise halus + napas opacity pelan. Debu beterbangan di dalamnya. */
@@ -1196,7 +1211,7 @@
     }
     /* fill luar PELAN saja: 20 candela di sini yang dulu membakar
        pagar/pohon/motor jadi putih di GPU asli */
-    var outsideFill = new THREE.PointLight(0xffe4b8, 6, 15, 1.8);
+    var outsideFill = new THREE.PointLight(0xffe4b8, 9, 16, 1.8);
     outsideFill.position.set(-7.2, 3.6, -0.4); g.add(outsideFill);
     /* pale morning sky backdrop */
     var skyTex = canvasTex(512, 512, function (c, w, h) {
@@ -1214,10 +1229,11 @@
     sky.position.set(-4, 2, -0.6); sky.renderOrder = -10; g.add(sky);
     /* ground / grass */
     var grassMat = wetMat(new THREE.MeshStandardMaterial({
-      map: tex("assets/tex/leafy_grass_Diffuse_1k.jpg", true, 16, 16),
-      normalMap: tex("assets/tex/leafy_grass_nor_gl_1k.jpg", false, 16, 16),
-      roughnessMap: tex("assets/tex/leafy_grass_Rough_1k.jpg", false, 16, 16),
-      roughness: 1, color: 0x76855c }), 0x4c5a42, .8);
+      map: tex("assets/tex/leafy_grass_Diffuse_1k.jpg", true, 34, 34),
+      normalMap: tex("assets/tex/leafy_grass_nor_gl_1k.jpg", false, 34, 34),
+      roughnessMap: tex("assets/tex/leafy_grass_Rough_1k.jpg", false, 34, 34),
+      roughness: 1, color: 0x7d8c5e }), 0x46543c, .65);
+    grassMat.normalScale = new THREE.Vector2(.7, .7);
     var ground = new THREE.Mesh(new THREE.CircleGeometry(29, 40), grassMat);
     ground.rotation.x = -Math.PI / 2; ground.position.set(-4, -.03, -0.6);
     ground.receiveShadow = true; g.add(ground);
@@ -1226,7 +1242,7 @@
       map: tex("assets/tex/rectangular_paving_Diffuse_1k.jpg", true, 2.4, 6),
       normalMap: tex("assets/tex/rectangular_paving_nor_gl_1k.jpg", false, 2.4, 6),
       roughnessMap: tex("assets/tex/rectangular_paving_Rough_1k.jpg", false, 2.4, 6),
-      roughness: .85, color: 0xa99a80 }), 0x5f5a50, .22);
+      roughness: .85, color: 0xa99a80 }), 0x4e4a42, .12);
     box(2.1, .12, 5.3, terraceMat, -4.32, .0, -0.25);
     var roofMat = wetMat(new THREE.MeshStandardMaterial({
       map: tex("assets/tex/clay_roof_tiles_02_Diffuse_1k.jpg", true, 4, 8),
@@ -1234,6 +1250,18 @@
       roughness: .9, color: 0x9c6f58 }), 0x4e352c, .55);
     var porchRoof = box(2.5, .07, 5.5, roofMat, -4.42, 2.66, -0.25);
     porchRoof.rotation.z = .1; porchRoof.castShadow = false;
+    /* underside atap teras: plafon kayu terang + balok, bukan
+       bidang genteng hitam bergaris dari bawah */
+    var plafonMat = new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/wood_planks_Diffuse_1k.jpg", true, 3, 7),
+      normalMap: tex("assets/tex/wood_planks_nor_gl_1k.jpg", false, 3, 7),
+      roughness: .82, color: 0xd8bd92, envMapIntensity: .4 });
+    var plafon = box(2.44, .025, 5.44, plafonMat, -4.42, 2.615, -0.25);
+    plafon.rotation.z = .1; plafon.castShadow = false;
+    [-2.6, -1.3, 0, 1.3, 2.35].forEach(function (bz) {
+      var beam = box(2.44, .07, .09, plafonMat, -4.42, 2.58, bz - .25);
+      beam.rotation.z = .1; beam.castShadow = false;
+    });
     var postMat = new THREE.MeshStandardMaterial({ color: 0xb3a487, roughness: .8 });
     [[-5.35, -2.75], [-5.35, 2.2]].forEach(function (pp) {
       var post = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, 2.6, 10), postMat);
@@ -1243,26 +1271,74 @@
       new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: .45, metalness: .6, side: THREE.DoubleSide }));
     talang.rotation.x = Math.PI / 2; talang.rotation.z = Math.PI;
     talang.position.set(-5.62, 2.56, -0.25); g.add(talang);
-    /* fence + open iron gate */
+    /* fence + iron gate — arsitektur: tembok rendah + chain-link
+       diamond kecil (tekstur alpha) + tiang ramping, biar pandangan
+       ke jalan kebuka, nggak kayak di dalam kandang. Model pagar/
+       gerbang lama diamond-nya raksasa dan tiangnya setebal kolom. */
     var fenceMat = new THREE.MeshStandardMaterial({
       map: tex("assets/tex/concrete_block_wall_Diffuse_1k.jpg", true, 3, 1),
       normalMap: tex("assets/tex/concrete_block_wall_nor_gl_1k.jpg", false, 3, 1),
       roughness: .92, color: 0xb8a888 });
-    box(.14, .58, 1.5, fenceMat, -5.5, .29, -2.2);
-    box(.14, .58, 3.1, fenceMat, -5.5, .29, 1.05);
+    box(.14, .45, 1.55, fenceMat, -5.5, .225, -2.25);
+    box(.14, .45, 2.95, fenceMat, -5.5, .225, 1.02);
+    /* pagar samping pekarangan nutup horizon hijau kosong */
+    box(2.2, .45, .14, fenceMat, -4.42, .225, -3.05);
+    box(2.2, .45, .14, fenceMat, -4.42, .225, 2.65);
     [[-5.5, -1.45], [-5.5, -.45]].forEach(function (pp) {
-      box(.24, 1.05, .24, fenceMat, pp[0], .52, pp[1]);
-      box(.3, .07, .3, roofMat, pp[0], 1.08, pp[1]);
+      box(.17, .98, .17, fenceMat, pp[0], .49, pp[1]);
+      box(.22, .05, .22, fenceMat, pp[0], 1.0, pp[1]);
     });
-
-    var ironMat = new THREE.MeshStandardMaterial({ color: 0x3c4148, roughness: .45, metalness: .7 });
-    var gate = new THREE.Group(); gate.position.set(-5.5, 0, -1.45); gate.rotation.y = -.85; g.add(gate);
+    var chainTex = canvasTex(128, 128, function (c) {
+      c.clearRect(0, 0, 128, 128);
+      c.strokeStyle = "rgba(220,226,230,1)"; c.lineWidth = 4;
+      for (var i = -128; i < 256; i += 32) {
+        c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 128, 128); c.stroke();
+        c.beginPath(); c.moveTo(i + 128, 0); c.lineTo(i, 128); c.stroke();
+      }
+    });
+    chainTex.wrapS = chainTex.wrapT = THREE.RepeatWrapping;
+    chainTex.colorSpace = THREE.NoColorSpace;
+    var ironMat = new THREE.MeshStandardMaterial({ color: 0x4a554e, roughness: .48, metalness: .65 });
+    function chainPanel(len, x, z, ry) {
+      var t = chainTex.clone(); t.needsUpdate = true;
+      t.repeat.set(Math.max(5, len * 8), 4.2);
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(len, .52),
+        new THREE.MeshStandardMaterial({ map: t, alphaTest: .32, side: THREE.DoubleSide,
+          color: 0xd4dadc, roughness: .45, metalness: .55 }));
+      m.position.set(x, .71, z); m.rotation.y = ry; g.add(m);
+      /* tiang ramping + rel atas */
+      var n = Math.max(2, Math.round(len / .95));
+      for (var i = 0; i <= n; i++) {
+        var off = -len / 2 + len * i / n;
+        var post = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .56, 8), ironMat);
+        post.position.set(x + (ry ? 0 : off), .71, z + (ry ? off : 0));
+        post.castShadow = true; g.add(post);
+      }
+      var rail = new THREE.Mesh(new THREE.CylinderGeometry(.016, .016, len, 8), ironMat);
+      rail.rotation.z = Math.PI / 2; rail.rotation.y = ry;
+      rail.position.set(x, .98, z); g.add(rail);
+      return m;
+    }
+    chainPanel(1.55, -5.5, -2.25, Math.PI / 2);
+    chainPanel(2.95, -5.5, 1.02, Math.PI / 2);
+    chainPanel(2.2, -4.42, -3.05, 0);
+    chainPanel(2.2, -4.42, 2.65, 0);
+    /* gerbang besi hijau kusam, engsel di z=-1.45, lebar pas celah */
+    var gate = new THREE.Group(); gate.position.set(-5.5, 0, -1.45); gate.rotation.y = 0; g.add(gate);
     outsideRefs.gate = gate;
-    placeGLB("gate", { h: 1.02, parent: gate, x: 0, y: 0, z: .5, ry: Math.PI / 2, lazy: true });
-    /* fence panels (real model) atop the low concrete wall */
-    [-2.2, -.1, 1.6].forEach(function (fz) {
-      placeGLB("fence", { len: 1.7, parent: g, x: -5.5, y: .52, z: fz, ry: Math.PI / 2, lazy: true });
-    });
+    (function buildGate() {
+      function bar(r, len, x, y, z, rx, rz) {
+        var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), ironMat);
+        m.position.set(x, y, z); if (rx) m.rotation.x = rx; if (rz) m.rotation.z = rz;
+        m.castShadow = true; gate.add(m); return m;
+      }
+      bar(.024, .98, 0, .97, .49, Math.PI / 2);          /* rel atas */
+      bar(.024, .98, 0, .14, .49, Math.PI / 2);          /* rel bawah */
+      bar(.024, .86, 0, .55, .03); bar(.024, .86, 0, .55, .95);
+      for (var i = 1; i < 8; i++) bar(.013, .83, 0, .55, .03 + i * .115);
+      var latch = new THREE.Mesh(new THREE.BoxGeometry(.05, .04, .14), ironMat);
+      latch.position.set(0, .78, .9); gate.add(latch);
+    })();
 
     /* stepping stones across yard — paving slabs, PBR stone */
     var stoneMat = wetMat(new THREE.MeshStandardMaterial({
@@ -1275,19 +1351,45 @@
       stone.rotation.y = (sti % 2 ? .16 : -.12);
       stone.receiveShadow = true; stone.castShadow = true; g.add(stone);
     }
-    /* street + puddles */
+    /* street + puddles — aspal lebar dua lajur (x -10.35..-6.75),
+       trotoar dua sisi, curb, marka tengah putus-putus + tepi,
+       biar kendaraan kebaca jalan di jalan, bukan di rumput */
     var streetMat = wetMat(new THREE.MeshStandardMaterial({
-      map: tex("assets/tex/asphalt_02_Diffuse_1k.jpg", true, 1.4, 12),
-      normalMap: tex("assets/tex/asphalt_02_nor_gl_1k.jpg", false, 1.4, 12),
-      roughnessMap: tex("assets/tex/asphalt_02_Rough_1k.jpg", false, 1.4, 12),
-      roughness: .94, color: 0x6d7074 }), 0x3e4246, .16);
-    var street = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 34), streetMat);
-    street.rotation.x = -Math.PI / 2; street.position.set(-8.35, .005, -0.6);
+      map: tex("assets/tex/asphalt_02_Diffuse_1k.jpg", true, 2.2, 16),
+      normalMap: tex("assets/tex/asphalt_02_nor_gl_1k.jpg", false, 2.2, 16),
+      roughnessMap: tex("assets/tex/asphalt_02_Rough_1k.jpg", false, 2.2, 16),
+      roughness: .94, color: 0x83868a }), 0x33373b, .1);
+    var street = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 36), streetMat);
+    street.rotation.x = -Math.PI / 2; street.position.set(-8.55, .008, -0.6);
     street.receiveShadow = true; g.add(street);
-    var puddleMat = new THREE.MeshStandardMaterial({ color: 0xa9bfc6, roughness: .04,
-      metalness: 0, transparent: true, opacity: .0, envMapIntensity: 1.5 });
+    var walkMat = wetMat(new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/rectangular_paving_Diffuse_1k.jpg", true, 1, 22),
+      normalMap: tex("assets/tex/rectangular_paving_nor_gl_1k.jpg", false, 1, 22),
+      roughness: .88, color: 0xb0a48c }), 0x57534a, .18);
+    [[-6.48], [-10.62]].forEach(function (wx) {
+      var walk = new THREE.Mesh(new THREE.BoxGeometry(.56, .07, 36), walkMat);
+      walk.position.set(wx[0], .035, -0.6);
+      walk.receiveShadow = true; walk.castShadow = false; g.add(walk);
+    });
+    var markMat = new THREE.MeshStandardMaterial({ color: 0xd8d2b8, roughness: .7 });
+    for (var mz = -16; mz < 16; mz += 1.6) {
+      var dash = new THREE.Mesh(new THREE.PlaneGeometry(.11, .85), markMat);
+      dash.rotation.x = -Math.PI / 2; dash.position.set(-8.55, .014, mz);
+      dash.receiveShadow = true; g.add(dash);
+    }
+    [-6.88, -10.22].forEach(function (ex) {
+      var edge = new THREE.Mesh(new THREE.PlaneGeometry(.09, 36), markMat);
+      edge.rotation.x = -Math.PI / 2; edge.position.set(ex, .013, -0.6);
+      edge.receiveShadow = true; g.add(edge);
+    });
+    /* jalan setapak gerbang -> trotoar */
+    var path = new THREE.Mesh(new THREE.BoxGeometry(1.35, .05, 1.05), walkMat);
+    path.position.set(-5.95, .025, -.95); path.receiveShadow = true; g.add(path);
+    var puddleMat = new THREE.MeshStandardMaterial({ color: 0xb8ccd2, roughness: .03,
+      metalness: 0, transparent: true, opacity: .0, envMapIntensity: 2.1 });
     var puddles = [];
-    [[-7.6, -1.8, .55], [-8.8, .4, .7], [-4.6, -2.2, .4], [-4.1, .2, .34], [-8.2, -3.6, .5]].forEach(function (pp) {
+    [[-7.6, -1.8, .6], [-8.8, .4, .75], [-4.6, -2.2, .42], [-4.1, .2, .36], [-8.2, -3.6, .55],
+     [-9.4, -2.6, .5], [-7.3, 1.6, .48], [-4.9, -.7, .38], [-6.5, .9, .3], [-9.7, 2.4, .45]].forEach(function (pp) {
       var pud = new THREE.Mesh(new THREE.CircleGeometry(pp[2], 22), puddleMat);
       pud.rotation.x = -Math.PI / 2;
       pud.position.set(pp[0], pp[0] > -6 ? .068 : .012, pp[1]);
@@ -1296,15 +1398,36 @@
 
     /* neighbour houses across the street — real house models, plus a
        closing ring so no pan direction ever sees void */
+    /* rumah dimundurkan: halaman/lawn modelnya dulu nutupin aspal,
+       kendaraan kayak lewat di rumput. Warna dimute (atap merah
+       menyala -> terakota kusam), emissive dimatikan biar jendela
+       nggak menyala siang hari. */
     var houseSpecs = [
-      ["houseA", -11.8, -4.9, 3.6, Math.PI / 2], ["houseB", -11.7, -1.1, 3.9, Math.PI / 2],
-      ["houseC", -12.1, 2.9, 4.1, Math.PI / 2], ["houseB", -11.8, 7.2, 3.8, Math.PI / 2],
-      ["houseA", -11.8, -9.0, 3.6, Math.PI / 2], ["houseC", -6.4, -10.5, 4.0, 0],
-      ["houseA", -6.2, 10.2, 3.7, Math.PI], ["houseB", 4.5, -9.5, 3.9, -.6],
-      ["houseA", 5.0, 8.5, 3.6, 2.6]
+      ["houseA", -13.4, -5.2, 3.5, Math.PI / 2], ["houseB", -13.3, -1.2, 3.7, Math.PI / 2],
+      ["houseC", -13.6, 3.0, 3.9, Math.PI / 2], ["houseB", -13.4, 7.4, 3.6, Math.PI / 2],
+      ["houseA", -13.4, -9.4, 3.5, Math.PI / 2], ["houseC", -13.5, 11.6, 3.8, Math.PI / 2],
+      ["houseB", -13.4, -13.6, 3.6, Math.PI / 2],
+      ["houseC", -7.2, -12.6, 3.9, 0], ["houseA", -7.0, 12.4, 3.6, Math.PI],
+      ["houseB", 5.2, -10.5, 3.8, -.6], ["houseA", 5.6, 9.4, 3.5, 2.6],
+      ["houseC", -2.5, -13.8, 3.8, .3], ["houseB", -2.2, 13.6, 3.6, 2.9]
     ];
     houseSpecs.forEach(function (hs) {
-      placeGLB(hs[0], { h: hs[3], parent: g, x: hs[1], y: 0, z: hs[2], ry: hs[4], lazy: true });
+      placeGLB(hs[0], { h: hs[3], parent: g, x: hs[1], y: 0, z: hs[2], ry: hs[4], lazy: true },
+        function (hd) {
+          hd.traverse(function (o) {
+            if (!o.isMesh || !o.material) return;
+            /* material model dipakai bersama antar clone: clone dulu,
+               kalau nggak multiply-nya numpuk sampai hitam pekat */
+            o.material = Array.isArray(o.material)
+              ? o.material.map(function (m) { return m.clone(); }) : o.material.clone();
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+              if (m.color) m.color.multiply(new THREE.Color(0x9c8d7c));
+              if (m.emissive) { m.emissive.setHex(0x000000); m.emissiveIntensity = 0; }
+              m.roughness = Math.max(m.roughness == null ? .9 : m.roughness, .88);
+              m.envMapIntensity = .25;
+            });
+          });
+        });
     });
     /* pohon & semak: scan foliage asli Poly Haven (CC0) yang
        di-decimate buat web — Island Tree 02 (kanopi lebar melintir),
@@ -1327,7 +1450,7 @@
               m.alphaTest = .42;
               /* daun scan aslinya gelap; angkat dikit biar hijaunya
                  kebaca di cahaya pagi redup */
-              if (m.color) m.color.setRGB(1.38, 1.45, 1.25);
+              if (m.color) m.color.setRGB(1.14, 1.2, 1.04);
             }
             m.roughness = .92;
           });
@@ -1340,72 +1463,84 @@
     }
     /* empat pohon terdekat dari teras/jendela pakai LOD daun rapat,
        sisanya LOD jauh yang ringan */
-    [["treeIsland", -6.45, -3.45, 3.05], ["treeSmall", -6.55, 2.05, 3.3],
-     ["treeIsland", -10.45, -3.2, 3.6], ["treeSmall", -10.55, 1.6, 3.7],
-     ["treeSmallFar", -6.7, -6.9, 3.5], ["treeIslandFar", -6.75, 5.7, 3.3],
-     ["treeIslandFar", -10.65, -7.5, 3.8], ["treeSmallFar", -10.45, 6.5, 3.6],
-     ["treeIslandFar", 3.9, -5.6, 3.4], ["treeSmallFar", 4.3, 5.3, 3.4]
+    /* pohon dekat di pojok pekarangan (bukan di jalur kendaraan/
+       trotoar), pohon seberang di belakang trotoar jauh; barisan
+       jauh nutup horizon di ujung jalan dua arah */
+    [["treeIsland", -6.0, -3.7, 2.7], ["treeSmall", -6.05, 3.1, 2.9],
+     ["treeIsland", -11.15, -3.4, 3.4], ["treeSmall", -11.2, 1.9, 3.5],
+     ["treeSmallFar", -6.1, -7.4, 3.3], ["treeIslandFar", -6.15, 6.4, 3.1],
+     ["treeIslandFar", -11.3, -8.0, 3.6], ["treeSmallFar", -11.1, 7.0, 3.4],
+     ["treeIslandFar", 3.9, -5.6, 3.4], ["treeSmallFar", 4.3, 5.3, 3.4],
+     ["treeIslandFar", -8.6, -15.5, 4.0], ["treeSmallFar", -10.8, -14.2, 3.8],
+     ["treeIslandFar", -8.4, 15.2, 4.0], ["treeSmallFar", -11.0, 14.0, 3.8],
+     ["treeSmallFar", -5.2, -11.8, 3.4], ["treeIslandFar", -5.0, 11.4, 3.4]
     ].forEach(function (tr) { foliage(tr[0], tr[1], tr[2], tr[3]); });
-    foliage("pachira", -6.15, 2.5, 1.9);
-    foliage("pachira", -9.95, -5.6, 2.2);
-    [[-5.15, -2.55], [-5.15, .7], [-6.1, -.15], [-6.7, -1.9], [-5.2, 2.6],
-     [-9.9, -2.2], [-9.9, .9]].forEach(function (pp, i) {
-      foliage(i % 2 ? "pachira" : "calathea", pp[0], pp[1], i % 2 ? .85 : .55);
+    foliage("pachira", -5.95, 2.45, 1.55);
+    foliage("pachira", -11.0, -6.0, 2.0);
+    /* semak rumpun daun asli, skala semak beneran, di sepanjang
+       pagar dalam + pagar samping, nggak di jalan/trotoar */
+    [[-5.12, -2.55], [-5.12, .75], [-5.15, 2.3], [-4.0, -2.78], [-4.9, -2.78],
+     [-4.1, 2.38], [-5.0, 2.38], [-11.0, -2.4], [-11.0, .9]].forEach(function (pp, i) {
+      foliage(i % 2 ? "pachira" : "calathea", pp[0], pp[1], i % 2 ? .68 : .44);
     });
     [[-3.75, -2.5], [-3.75, .55], [-4.9, .62]].forEach(function (pp, i) {
       placeGLB(i % 2 ? "flowerpot" : "houseplant",
         { h: .62, parent: g, x: pp[0], y: .06, z: pp[1], lazy: true });
     });
-    /* power poles (real model) + sagging wires */
-    [-4.5, -.6, 3.3].forEach(function (pz) {
-      placeGLB("pole", { h: 5.6, parent: g, x: -9.95, y: 0, z: pz, ry: Math.PI / 2, lazy: true });
+    /* power poles (real model) — cuma dua, jarak jauh, di trotoar
+       seberang; kabel dua jalur melengkung antar tiang + ke ujung */
+    [-9.5, 8.5].forEach(function (pz) {
+      placeGLB("pole", { h: 4.7, parent: g, x: -10.62, y: .07, z: pz, ry: Math.PI / 2, lazy: true });
     });
-    [-.38, 0, .38].forEach(function (off) {
-      [-4.5, -.6].forEach(function (pz) {
-        var a = new THREE.Vector3(-9.95 + off, 5.28, pz);
-        var b = new THREE.Vector3(-9.95 + off, 5.28, pz + 3.9);
-        var mid = a.clone().lerp(b, .5); mid.y -= .34;
+    [-.3, .3].forEach(function (off) {
+      [[-15, -9.5], [-9.5, 8.5], [8.5, 15]].forEach(function (span) {
+        var a = new THREE.Vector3(-10.62 + off, 4.45, span[0]);
+        var b = new THREE.Vector3(-10.62 + off, 4.45, span[1]);
+        var mid = a.clone().lerp(b, .5); mid.y -= .3;
         var wire = new THREE.Mesh(new THREE.TubeGeometry(
-          new THREE.QuadraticBezierCurve3(a, mid, b), 18, .009, 5),
+          new THREE.QuadraticBezierCurve3(a, mid, b), 18, .008, 5),
           new THREE.MeshBasicMaterial({ color: 0x22252a }));
         g.add(wire);
       });
     });
-    /* street props */
-    placeGLB("streetlamp", { h: 3.6, parent: g, x: -6.9, y: 0, z: -3.4, lazy: true });
-    placeGLB("cone", { h: .5, parent: g, x: -6.85, y: 0, z: 1.15, lazy: true });
+    /* street props — lampu di trotoar dekat, kerucut di tepi jalan
+       jauh dari gerbang, tong sampah di pojok pekarangan */
+    placeGLB("streetlamp", { h: 3.6, parent: g, x: -6.48, y: .07, z: -4.6, lazy: true });
+    placeGLB("cone", { h: .5, parent: g, x: -7.05, y: 0, z: 3.1, lazy: true });
     placeGLB("trashbin", { h: .72, parent: g, x: -5.85, y: 0, z: 2.45, lazy: true });
 
     /* motor parkir di teras — skuter step-through detail (vinish.dev
        CC BY 4.0, 57k tris di-decimate), dicat merah marun */
+    /* parkir menyamping mepet dinding teras, nggak menghadap kamera
+       dan nggak nutup jalur sempit teras */
     outsideRefs.bikeLamp = placeGLB("scooterV",
-      { len: 1.86, parent: g, x: -4.45, y: .06, z: -2.0, ry: .42, lazy: true,
+      { len: 1.74, parent: g, x: -3.78, y: .06, z: -2.02, ry: .05, lazy: true,
         paint: { Paint_Mint: 0x8e2323, Paint_Cream: 0xe8dcc4 } });
-    /* sepeda kota bersandar di pagar — model detail berkeranjang */
+    /* sepeda kota bersandar pagar samping, jauh dari gerbang keluar */
     placeGLB("bicycleV",
-      { len: 1.78, parent: g, x: -5.28, y: 0, z: .62, ry: 1.25, rz: .05, lazy: true });
+      { len: 1.72, parent: g, x: -4.55, y: .06, z: 2.32, ry: Math.PI / 2, rz: .04, lazy: true });
     /* ---------- rain fx (outside only: x < -3.45) ---------- */
-    var RAIN_N = 1100, rainPos = new Float32Array(RAIN_N * 6), rainVel = new Float32Array(RAIN_N);
+    var RAIN_N = 1700, rainPos = new Float32Array(RAIN_N * 6), rainVel = new Float32Array(RAIN_N);
     for (var ri = 0; ri < RAIN_N; ri++) {
-      var rx = -11 + Math.random() * 7.4, ry = Math.random() * 6.5, rz = -5.5 + Math.random() * 9;
-      rainPos.set([rx, ry, rz, rx + .035, ry + .24, rz], ri * 6);
+      var rx = -11.2 + Math.random() * 7.6, ry = Math.random() * 6.5, rz = -6 + Math.random() * 10;
+      rainPos.set([rx, ry, rz, rx + .05, ry + .36, rz], ri * 6);
       rainVel[ri] = 6.5 + Math.random() * 3.5;
     }
     var rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
-    var rainMat = new THREE.LineBasicMaterial({ color: 0xd4e4ea, transparent: true, opacity: 0 });
+    var rainMat = new THREE.LineBasicMaterial({ color: 0xeaf4f8, transparent: true, opacity: 0 });
     var rainLines = new THREE.LineSegments(rainGeo, rainMat);
     rainLines.frustumCulled = false; rainLines.visible = false; g.add(rainLines);
     /* splashes */
     var splashes = [];
     var splashMat = new THREE.MeshBasicMaterial({ color: 0xdcecf2, transparent: true,
       opacity: 0, side: THREE.DoubleSide, depthWrite: false });
-    for (var si2 = 0; si2 < 80; si2++) {
-      var onTerrace = si2 < 34;
-      var ring = new THREE.Mesh(new THREE.RingGeometry(.7, 1, 14), splashMat);
+    for (var si2 = 0; si2 < 110; si2++) {
+      var onTerrace = si2 < 44;
+      var ring = new THREE.Mesh(new THREE.RingGeometry(.62, 1, 14), splashMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(onTerrace ? -5.3 + Math.random() * 1.9 : -9.5 + Math.random() * 2.4,
-        onTerrace ? .068 : .014, -3.4 + Math.random() * 5.6);
+      ring.position.set(onTerrace ? -5.3 + Math.random() * 1.9 : -10.1 + Math.random() * 3.3,
+        onTerrace ? .068 : .016, -3.6 + Math.random() * 6.2);
       ring.userData.phase = Math.random();
       ring.visible = false; g.add(ring); splashes.push(ring);
     }
@@ -1417,7 +1552,7 @@
     }
     var dripGeo = new THREE.BufferGeometry();
     dripGeo.setAttribute("position", new THREE.BufferAttribute(dripPos, 3));
-    var dripMat = new THREE.PointsMaterial({ size: .02, color: 0xdcecf2, transparent: true, opacity: 0 });
+    var dripMat = new THREE.PointsMaterial({ size: .034, color: 0xeaf4f8, transparent: true, opacity: 0 });
     var drips = new THREE.Points(dripGeo, dripMat);
     drips.frustumCulled = false; drips.visible = false; g.add(drips);
     /* droplets on window glass */
@@ -1452,14 +1587,16 @@
     if (!rainFx) return;
     var on = rainK > .02;
     rainFx.lines.visible = on; rainFx.drips.visible = on;
-    rainFx.mat.opacity = .34 * rainK;
-    rainFx.dripMat.opacity = .75 * rainK;
-    rainFx.dropMat.opacity = .85 * rainK;
+    /* gerimis pun harus kelihatan: ada lantai opacity/jumlah,
+       bukan skala linear dari nol yang hilang di cahaya pagi */
+    rainFx.mat.opacity = on ? .22 + .4 * rainK : 0;
+    rainFx.dripMat.opacity = .35 + .6 * rainK;
+    rainFx.dropMat.opacity = .3 + .65 * rainK;
     rainFx.dropTex.offset.y = -(t * .018 % 1);
-    rainFx.puddleMat.opacity = .42 * rainK;
-    rainFx.skyMat.color.setScalar(1 - .3 * rainK);
+    rainFx.puddleMat.opacity = .62 * rainK;
+    rainFx.skyMat.color.setRGB(1 - .42 * rainK, 1 - .38 * rainK, 1 - .3 * rainK);
     if (on) {
-      var count = Math.floor(1100 * rainK);
+      var count = Math.floor(650 + 1050 * rainK);
       rainFx.geo.setDrawRange(0, count * 2);
       var pos = rainFx.pos;
       for (var i = 0; i < count; i++) {
@@ -1468,9 +1605,9 @@
         pos[i * 6] -= dy * .14; pos[i * 6 + 3] -= dy * .14;
         if (pos[i * 6 + 1] < 0) {
           var ny = 5.6 + Math.random() * 1.2;
-          pos[i * 6 + 1] = ny; pos[i * 6 + 4] = ny + .24;
-          pos[i * 6] = -11 + Math.random() * 7.4; pos[i * 6 + 3] = pos[i * 6] + .035;
-          pos[i * 6 + 2] = pos[i * 6 + 5] = -5.5 + Math.random() * 9;
+          pos[i * 6 + 1] = ny; pos[i * 6 + 4] = ny + .36;
+          pos[i * 6] = -11.2 + Math.random() * 7.6; pos[i * 6 + 3] = pos[i * 6] + .05;
+          pos[i * 6 + 2] = pos[i * 6 + 5] = -6 + Math.random() * 10;
         }
       }
       rainFx.geo.attributes.position.needsUpdate = true;
@@ -1480,12 +1617,12 @@
         if (dp[d * 3 + 1] < .05) { dp[d * 3 + 1] = 2.52; dp[d * 3 + 2] = -2.9 + Math.random() * 3.9; }
       }
       rainFx.dripGeo.attributes.position.needsUpdate = true;
-      rainFx.splashMat.opacity = .5 * rainK;
+      rainFx.splashMat.opacity = .3 + .55 * rainK;
       rainFx.splashes.forEach(function (ring, idx) {
-        ring.visible = idx < 80 * rainK;
+        ring.visible = idx < 40 + 70 * rainK;
         if (!ring.visible) return;
         var ph = (t * 1.7 + ring.userData.phase) % 1;
-        var sc = .018 + ph * .075;
+        var sc = .03 + ph * .115;
         ring.scale.set(sc, sc, sc);
       });
     } else {
@@ -1495,7 +1632,7 @@
       wm.mat.color.copy(wm.dry).lerp(wm.wet, rainK);
       wm.mat.roughness = wm.dryR + (wm.wetR - wm.dryR) * rainK;
       /* basah = pantulan langit/IBL naik, jalanan jadi cermin kusam */
-      wm.mat.envMapIntensity = wm.dryEnv + (.55 - wm.dryEnv) * rainK;
+      wm.mat.envMapIntensity = wm.dryEnv + (.95 - wm.dryEnv) * rainK;
     });
   }
 
@@ -1705,11 +1842,11 @@
      Local frame: origin bottom-centre, front face z=+.20, glass
      x[-.215,.215] y[.109,.431] (4:3 landscape, inside the bezel). */
   var tvGroup = new THREE.Group();
-  tvGroup.position.set(0, .455, -2.18);
+  tvGroup.position.set(0, .438, -2.18);
   scene.add(tvGroup);
   var TV_SCALE = 1;
   /* glass rect after the reshape below: centred, 4:3, inside the bezel */
-  var SCREEN_LOCAL = { x0: -.21, x1: .21, y0: .145, y1: .46, z: .163 };
+  var SCREEN_LOCAL = { x0: -.224, x1: .224, y0: .134, y1: .470, z: .163 };
   var btnMeshes = {}, ledMesh;
   (function buildTV() {
     /* REAL model: Poly Haven "Television 01" (Gabriel Radic, CC0).
@@ -1868,14 +2005,25 @@
     scene.add(m);
   });
   loadModel("sofa_02", function (m) {
+    m.traverse(function (o) {
+      if (o.isMesh && o.material) {
+        o.material = o.material.clone();
+        if (o.material.color) o.material.color.multiplyScalar(2.3);
+        if (o.material.emissive) {
+          o.material.emissive = new THREE.Color(0x4a3423);
+          o.material.emissiveIntensity = .95;
+        }
+        o.material.envMapIntensity = .65;
+      }
+    });
     m.scale.setScalar(1.12);
     m.position.set(2.62, 0, -0.55);
     m.rotation.y = -Math.PI / 2;
     scene.add(m);
   });
   loadModel("potted_plant_02", function (m) {
-    m.scale.setScalar(1.35);
-    m.position.set(1.78, .02, -2.32);
+    m.scale.setScalar(.88);
+    m.position.set(1.78, 0, -2.32);
     scene.add(m);
   });
   loadModel("wall_clock", function (m) {
@@ -1910,17 +2058,22 @@
     m.traverse(function (o) {
       if (o.isMesh) { o.material = o.material.clone(); o.material.color = new THREE.Color(0x4a7fc9); }
     });
-    m.position.set(-2.35, 0, -1.95);
-    m.rotation.y = .85;
+    m.position.set(-2.10, 0, -1.70);
+    m.rotation.y = 1.05;
     scene.add(m);
+    dynRefs.chairModel = m;
   });
   loadModel("hanging_picture_frame_01", function (m) {
     var posterTex = canvasTex(512, 720, function (g, w, h) {
       var grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, "#f7d9a0"); grad.addColorStop(.6, "#e8a86b"); grad.addColorStop(1, "#9c5a3c");
+      grad.addColorStop(0, "#ffe9b8"); grad.addColorStop(.6, "#f2bc7e"); grad.addColorStop(1, "#b5764a");
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
       g.fillStyle = "#fff3d6"; g.beginPath(); g.arc(370, 150, 62, 0, 7); g.fill();
       g.fillStyle = "#5d7c4e"; g.beginPath(); g.ellipse(256, 720, 380, 190, 0, Math.PI, 7); g.fill();
+      g.fillStyle = "#8a5a3a"; g.fillRect(96, 300, 320, 180);
+      g.fillStyle = "#a03c28"; g.beginPath();
+      g.moveTo(76, 300); g.lineTo(256, 196); g.lineTo(436, 300); g.closePath(); g.fill();
+      g.fillStyle = "#fff3d6"; g.fillRect(226, 386, 60, 94);
       [[150, 470, 54, "#c73e2e"], [256, 440, 62, "#3f7fbf"], [356, 486, 44, "#f0b93e"]].forEach(function (p) {
         g.fillStyle = "#e8b58a"; g.beginPath(); g.arc(p[0], p[1] - p[2] - 26, p[2] * .52, 0, 7); g.fill();
         g.fillStyle = "#3a2c1c"; g.beginPath(); g.arc(p[0], p[1] - p[2] - 40, p[2] * .52, Math.PI, 7); g.fill();
@@ -1930,21 +2083,45 @@
       g.fillText("keluarga cemara ~ 1998", w / 2, 672);
     });
     m.traverse(function (o) {
-      if (o.isMesh && o.material && /artwork/.test(o.material.name || "")) {
-        o.material = o.material.clone(); o.material.map = posterTex; o.material.needsUpdate = true;
-      }
+      if (!o.isMesh || !o.material) return;
+      var wasArr = Array.isArray(o.material);
+      var mats = wasArr ? o.material : [o.material];
+      o.material = mats.map(function (mm) {
+        var nm = (mm && mm.name) || "";
+        if (/artwork/.test(nm))
+          return new THREE.MeshBasicMaterial({ map: posterTex });
+        if (/glass/.test(nm)) {
+          var gl = mm.clone(); gl.transparent = true; gl.opacity = .10;
+          gl.depthWrite = false; return gl;
+        }
+        return mm;
+      });
+      if (!wasArr) o.material = o.material[0];
     });
     m.scale.setScalar(1.05);
     m.position.set(-1.72, 1.68, ROOM.back + .03);
     m.rotation.z = .012;
     scene.add(m);
+    /* guaranteed-visible family artwork inside the real frame */
+    var art = new THREE.Mesh(new THREE.PlaneGeometry(.47, .66),
+      new THREE.MeshBasicMaterial({ map: posterTex }));
+    art.position.set(-1.72, 1.68, ROOM.back + .075);
+    art.rotation.z = .012;
+    scene.add(art);
   });
 
 
   var dynRefs = {};
   /* VCD player + discs + remote — real models */
   (function vcd() {
-    placeGLB("dvdB", { len: .42, x: .62, y: .455, z: -2.16, ry: Math.PI });
+    placeGLB("dvdB", { len: .42, x: .62, y: .438, z: -2.16, ry: Math.PI });
+    /* power/AV cable drooping off the back of the bufet */
+    var cableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(.78, .47, -2.28), new THREE.Vector3(.86, .40, -2.42),
+      new THREE.Vector3(.84, .18, -2.50), new THREE.Vector3(.88, .02, -2.46)]);
+    var cable = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 24, .006, 6),
+      new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: .7 }));
+    scene.add(cable);
     var dispTex = canvasTex(512, 96, function (c, w, h) {
       c.fillStyle = "#10151a"; c.fillRect(0, 0, w, h);
       c.fillStyle = "#9fe8ff"; c.font = "64px VT323, monospace"; c.textAlign = "left";
@@ -1953,17 +2130,32 @@
     });
     var disp = new THREE.Mesh(new THREE.PlaneGeometry(.20, .05),
       new THREE.MeshBasicMaterial({ map: dispTex }));
-    disp.position.set(.56, .495, -1.938); scene.add(disp);
+    disp.position.set(.56, .475, -2.028); scene.add(disp);
     window.__vcdDispTex = dispTex;
+    /* clock advances with real elapsed time from 07:05 */
+    var vcdStart = Date.now();
+    window.__clockText = function () {
+      var mins = 7 * 60 + 5 + Math.floor((Date.now() - vcdStart) / 60000);
+      var hh = Math.floor(mins / 60) % 24, mm = mins % 60;
+      return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
+    };
+    setInterval(function () {
+      var c = dispTex.image.getContext("2d");
+      c.fillStyle = "#10151a"; c.fillRect(0, 0, 512, 96);
+      c.fillStyle = "#9fe8ff"; c.font = "64px VT323, monospace"; c.textAlign = "left";
+      c.fillText(window.__clockText(), 22, 66);
+      c.fillStyle = "#262320"; c.fillRect(330, 34, 160, 14);
+      dispTex.needsUpdate = true;
+    }, 1000);
     for (var i = 0; i < 3; i++) {
-      placeGLB("cd", { w: .12, x: -.58 + i * .03, y: .458 + i * .004, z: -1.99,
-        rx: -Math.PI / 2, tint: 0xdfe6ea });
+      placeGLB("cd", { w: .12, x: -.52 + i * .035, y: .440 + i * .0035, z: -2.0,
+        rx: -Math.PI / 2, ry: i * .7, tint: 0xdfe6ea });
     }
     /* remote far away on the sofa arm — real model */
-    placeGLB("remote", { len: .17, x: 2.38, y: .665, z: -.08, ry: .5 });
+    placeGLB("remote", { len: .19, x: 2.34, y: .475, z: -.22, ry: .5 });
     var rHit = new THREE.Mesh(new THREE.BoxGeometry(.16, .1, .26),
       new THREE.MeshBasicMaterial({ visible: false }));
-    rHit.position.set(2.38, .68, -.08);
+    rHit.position.set(2.34, .52, -.22);
     rHit.userData = { action: "remote", label: "Remote — jauh banget di sofa…" };
     scene.add(rHit); interactives.push(rHit);
   })();
@@ -1971,19 +2163,25 @@
   function paperPlane(texMap, w, h, x, y, rot, action, label) {
     var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
       new THREE.MeshStandardMaterial({ map: texMap, roughness: .92 }));
-    m.position.set(x, y, ROOM.back + .018); m.rotation.z = rot;
+    m.position.set(x, y, ROOM.back + .012); m.rotation.z = rot;
     m.receiveShadow = true; scene.add(m);
-    var tape = new THREE.Mesh(new THREE.PlaneGeometry(w * .42, .045),
-      new THREE.MeshStandardMaterial({ color: 0xf5de96, transparent: true, opacity: .75, roughness: .6 }));
-    tape.position.set(x, y + h / 2 + .008, ROOM.back + .024); tape.rotation.z = rot + .04;
+    var tape = new THREE.Mesh(new THREE.PlaneGeometry(w * .34, .035),
+      new THREE.MeshStandardMaterial({ color: 0xf5de96, transparent: true, opacity: .7, roughness: .6 }));
+    tape.position.set(x, y + h / 2 - .012, ROOM.back + .026); tape.rotation.z = rot + .03;
     scene.add(tape);
+    [-1, 1].forEach(function (sd) {
+      var pin = new THREE.Mesh(new THREE.SphereGeometry(.011, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xc73e2e, roughness: .35 }));
+      pin.position.set(x + sd * w * .42, y + h / 2 - .025, ROOM.back + .03);
+      scene.add(pin);
+    });
     if (action) {
       m.userData = { action: action, label: label };
       interactives.push(m);
     }
     return m;
   }
-  paperPlane(scheduleTex, .46, .575, 1.28, 1.52, -.028, "schedule", "Jadwal acara — klik buat lihat");
+  paperPlane(scheduleTex, .34, .425, 1.18, 1.48, -.015, "schedule", "Jadwal acara — klik buat lihat");
   paperPlane(calendarTex, .36, .45, -1.05, 1.98, .035, null, null);
 
   /* ================= procedural props ================= */
@@ -2015,13 +2213,170 @@
   var steamSprites = [];
   (function snacks() {
     dynRefs.gorenganPieces = [];
-    placeGLB("platefood", { w: .34, x: -.50, y: .012, z: -.82 }, function (holder) {
+    placeGLB("platefood", { w: .27, x: -.80, y: .012, z: -.98 }, function (holder) {
+      /* Gorengan, bukan burger: only the small plate survives from the
+         platefood model. The fritters are the model's own bun-top and
+         fries geometry, cut apart (bun bottom + patty layers dropped,
+         so no sandwich), squashed, noise-deformed, tapered and mottled
+         golden-brown with a crispy bump — irregular bakwan / pisang
+         goreng pieces, varied sizes, piled on the plate. */
+      var bunMesh = null, fryMesh = null;
       holder.traverse(function (o) {
-        if (o.isMesh && /fries|burger|ketchup/i.test(o.name || ""))
-          dynRefs.gorenganPieces.push(o);
+        if (!o.isMesh) return;
+        var mats = Array.isArray(o.material) ? o.material : [o.material];
+        var names = mats.map(function (m) { return (m && m.name) || ""; });
+        if (names.indexOf("BurgerBun") >= 0) bunMesh = o;
+        if (names.indexOf("FrenchFry") >= 0) fryMesh = o;
+        if (names.every(function (nm) { return /plate/i.test(nm); })) {
+          o.material = mats.map(function (m) {
+            var c = m.clone(); c.color = new THREE.Color(0xe6dcc8);
+            c.roughness = .38; return c;
+          });
+          if (!Array.isArray(o.material) || o.material.length === 1) o.material = o.material[0];
+        } else o.visible = false;
       });
-      if (!dynRefs.gorenganPieces.length)
-        holder.traverse(function (o) { if (o.isMesh) dynRefs.gorenganPieces.push(o); });
+      var crispTex = canvasTex(256, 256, function (g, w, h) {
+        g.fillStyle = "#8a8a8a"; g.fillRect(0, 0, w, h);
+        for (var i = 0; i < 9000; i++) {
+          var v = 60 + Math.random() * 180;
+          g.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+          g.fillRect(Math.random() * w, Math.random() * h,
+            1 + Math.random() * 3, 1 + Math.random() * 3);
+        }
+      });
+      crispTex.colorSpace = THREE.NoColorSpace;
+      crispTex.wrapS = crispTex.wrapT = THREE.RepeatWrapping;
+      /* one material-group of real food geometry -> deformed fritter.
+         topOnly keeps just the bun dome (no bottom half, no gap). */
+      function fritterGeo(mesh, matName, topOnly, seed, elong) {
+        if (!mesh) return null;
+        var geo = mesh.geometry;
+        var mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        var mi = -1;
+        mats.forEach(function (m, i) { if (m && m.name === matName) mi = i; });
+        if (mi < 0) return null;
+        var pos = geo.attributes.position, uv = geo.attributes.uv, idx = geo.index;
+        var groups = (geo.groups && geo.groups.length) ? geo.groups
+          : [{ start: 0, count: idx ? idx.count : pos.count, materialIndex: 0 }];
+        var tris = [], mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+        groups.forEach(function (gr) {
+          if (gr.materialIndex !== mi) return;
+          for (var i = gr.start; i + 2 < gr.start + gr.count; i += 3) {
+            var tri = [0, 1, 2].map(function (t) { return idx ? idx.getX(i + t) : i + t; });
+            tris.push(tri);
+            tri.forEach(function (vi) {
+              for (var a = 0; a < 3; a++) {
+                var v = a === 0 ? pos.getX(vi) : a === 1 ? pos.getY(vi) : pos.getZ(vi);
+                if (v < mn[a]) mn[a] = v;
+                if (v > mx[a]) mx[a] = v;
+              }
+            });
+          }
+        });
+        if (!tris.length) return null;
+        if (topOnly) {
+          var cutY = mn[1] + (mx[1] - mn[1]) * .60;
+          tris = tris.filter(function (tri) {
+            return (pos.getY(tri[0]) + pos.getY(tri[1]) + pos.getY(tri[2])) / 3 > cutY;
+          });
+          mn = [1e9, 1e9, 1e9]; mx = [-1e9, -1e9, -1e9];
+          tris.forEach(function (tri) { tri.forEach(function (vi) {
+            for (var a = 0; a < 3; a++) {
+              var v = a === 0 ? pos.getX(vi) : a === 1 ? pos.getY(vi) : pos.getZ(vi);
+              if (v < mn[a]) mn[a] = v;
+              if (v > mx[a]) mx[a] = v;
+            }
+          }); });
+        }
+        var cx = (mn[0] + mx[0]) / 2, cz = (mn[2] + mx[2]) / 2;
+        var sx = Math.max(mx[0] - mn[0], .001), sy = Math.max(mx[1] - mn[1], .001),
+            sz = Math.max(mx[2] - mn[2], .001);
+        var P = [], U = [], C = [];
+        var dark = [0.42, 0.23, 0.07], gold = [0.85, 0.52, 0.18],
+            pale = [0.98, 0.76, 0.42];
+        tris.forEach(function (tri) { tri.forEach(function (vi) {
+          var x = (pos.getX(vi) - cx) / sx, z = (pos.getZ(vi) - cz) / sz;
+          var y = (pos.getY(vi) - mn[1]) / sy;
+          var ang = Math.atan2(z, x);
+          var rad = 1 + .20 * Math.sin(ang * 3 + seed) +
+            .12 * Math.sin(ang * 6 - seed * 1.7) +
+            .05 * Math.sin(x * 15 + seed) * Math.sin(z * 12 - seed);
+          x *= rad;
+          z *= rad * (1 - .30 * elong * Math.pow(Math.min(Math.abs(x * 2), 1), 2));
+          var lump = .070 * Math.sin(x * 17 + seed * 2.1) * Math.cos(z * 14 - seed);
+          P.push(x, y * .40 + lump * y, z);
+          U.push(uv ? uv.getX(vi) * 3 : x + .5, uv ? uv.getY(vi) * 3 : z + .5);
+          var n = .5 + .30 * Math.sin(x * 23 + seed * 3) * Math.sin(z * 20 - seed) +
+            .20 * Math.sin((x + z) * 31 + seed);
+          var c = n < .5
+            ? dark.map(function (d, i) { return d + (gold[i] - d) * n * 2; })
+            : gold.map(function (d, i) { return d + (pale[i] - d) * (n - .5) * 2; });
+          C.push(c[0], c[1], c[2]);
+        }); });
+        var out = new THREE.BufferGeometry();
+        out.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+        out.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+        out.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+        out.computeVertexNormals();
+        /* weld normals at coincident verts: soft fritter, not faceted cake */
+        var nor = out.attributes.normal, seen = {};
+        for (var vi = 0; vi < nor.count; vi++) {
+          var key = P[vi * 3].toFixed(3) + "," + P[vi * 3 + 1].toFixed(3) +
+            "," + P[vi * 3 + 2].toFixed(3);
+          if (!seen[key]) seen[key] = [0, 0, 0, []];
+          seen[key][0] += nor.getX(vi); seen[key][1] += nor.getY(vi);
+          seen[key][2] += nor.getZ(vi); seen[key][3].push(vi);
+        }
+        Object.keys(seen).forEach(function (key) {
+          var a = seen[key], len = Math.hypot(a[0], a[1], a[2]) || 1;
+          a[3].forEach(function (vi) {
+            nor.setXYZ(vi, a[0] / len, a[1] / len, a[2] / len);
+          });
+        });
+        return out;
+      }
+      /* [x, y, z, scaleX, scaleY, scaleZ, rotY, tilt, tint, elong, fries?] */
+      /* geometry y is 0..~.44, so scaleY ~2.5x the wanted thickness;
+         position y is the piece base, sitting in/on the pile */
+      var pieces = [
+        [-.848, .024, -1.008, .118, .090, .054,  .62,  .07, 0xd19442, 1, 0],
+        [-.752, .026,  -.942, .106, .082, .050, -.94, -.06, 0xc98a3e, 1, 0],
+        [-.812, .048,  -.962, .084, .095, .076, 1.90,  .10, 0xdda050, 0, 0],
+        [-.742, .022, -1.028, .070, .078, .063,  .30, -.08, 0xbb7c30, 0, 0],
+        [-.868, .024,  -.938, .088, .080, .072, -.42,  .05, 0xd19442, 0, 1]
+      ];
+      pieces.forEach(function (sp, i) {
+        var geo = sp[10] ? fritterGeo(fryMesh, "FrenchFry", false, 2.7 + i, 0)
+                         : fritterGeo(bunMesh, "BurgerBun", true, 1.3 + i * 1.9, sp[9]);
+        if (!geo) return;
+        var piece = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+          color: sp[8], vertexColors: true, roughness: .96, metalness: 0,
+          bumpMap: crispTex, bumpScale: .5,
+          emissive: 0x2a1404, emissiveIntensity: .45, side: THREE.DoubleSide }));
+        piece.scale.set(sp[3], sp[4], sp[5]);
+        piece.position.set(sp[0], sp[1], sp[2]);
+        piece.rotation.set(sp[7], sp[6], sp[7] * .7);
+        piece.castShadow = true; piece.receiveShadow = true;
+        scene.add(piece);
+        dynRefs.gorenganPieces.push(piece);
+      });
+      /* remah gorengan di piring/karpet — crumbs, not counted pieces */
+      var crumbGeo = fritterGeo(bunMesh, "BurgerBun", true, 7.1, 0);
+      if (crumbGeo) {
+        [[-.790, .030, -.905, .016], [-.905, .028, -.985, .013],
+         [-.705, .016, -.955, .015], [-.835, .015, -1.085, .012],
+         [-.760, .032, -1.055, .011], [-.720, .015, -1.070, .014]
+        ].forEach(function (sp, i) {
+          var crumb = new THREE.Mesh(crumbGeo, new THREE.MeshStandardMaterial({
+            color: 0xc98a3e, vertexColors: true, roughness: 1,
+            bumpMap: crispTex, bumpScale: .5,
+            emissive: 0x2a1404, emissiveIntensity: .45, side: THREE.DoubleSide }));
+          crumb.scale.set(sp[3], sp[3] * .55, sp[3] * .85);
+          crumb.position.set(sp[0], sp[1], sp[2]);
+          crumb.rotation.y = i * 1.13;
+          scene.add(crumb);
+        });
+      }
     });
     dynRefs.teaCup = placeGLB("cupteaB", { h: .11, x: .54, y: .012, z: -.76 });
     for (var i = 0; i < 5; i++) {
@@ -2036,8 +2391,8 @@
 
   /* bola + tas sekolah + lampu — real models */
   (function extras() {
-    dynRefs.ball = placeGLB("ball", { w: .27, x: 1.85, y: 0, z: -1.55, ry: 1.2 });
-    placeGLB("backpack", { h: .46, x: -2.6, y: 0, z: -.15, ry: .9 });
+    dynRefs.ball = placeGLB("ball", { w: .27, x: 1.85, y: -.012, z: -1.55, ry: 1.2 });
+    placeGLB("backpack", { h: .44, x: -2.94, y: -.005, z: -.18, ry: 1.25, tint: 0x7d8f74 });
     loadModel("modern_ceiling_lamp_01", function (m) {
       var box = new THREE.Box3().setFromObject(m);
       var size = box.getSize(new THREE.Vector3());
@@ -2047,7 +2402,7 @@
       scene.add(m);
     });
     /* majalah/komik stack on cabinet + coffee table with teapot/books */
-    placeGLB("bookstack", { w: .26, x: -.58, y: .455, z: -2.24, ry: .16 });
+    placeGLB("bookstack", { w: .22, x: -.70, y: .438, z: -2.26, ry: .16 });
     placeGLB("coffeetable", { h: .42, x: 1.55, y: 0, z: -.55 });
     placeGLB("teapot", { h: .16, x: 1.48, y: .42, z: -.62 });
     placeGLB("bookstack", { w: .2, x: 1.66, y: .42, z: -.42, ry: -.4 });
@@ -2136,16 +2491,16 @@
 
   /* antenna behind TV on cabinet — real model */
   (function antennaObj() {
-    var g = placeGLB("antenna", { h: .34, x: -.56, y: .455, z: -2.42, tint: 0x9aa2a8 });
+    var g = placeGLB("antenna", { h: .52, x: -.82, y: .438, z: -2.38, tint: 0xc8d2da });
     dynRefs.antenna = g;
-    hitBox(.5, .7, .3, -.5, .75, -2.38, "antenna", "Antena — klik buat digoyang", [g]);
+    hitBox(.5, .85, .3, -.8, .82, -2.36, "antenna", "Antena — klik buat digoyang", [g]);
   })();
 
   /* bufet drawers with real contents (cassette tapes, books, batteries,
      spare remote, CD) — drawer box is furniture joinery with wood PBR */
   function makeDrawer(sideX, action, label, fillContents) {
-    var g = new THREE.Group(); g.position.set(sideX, .2, -1.99); scene.add(g);
-    var front = new THREE.Mesh(new THREE.BoxGeometry(.7, .21, .03),
+    var g = new THREE.Group(); g.position.set(sideX, .2, -2.03); scene.add(g);
+    var front = new THREE.Mesh(new THREE.BoxGeometry(.66, .19, .03),
       new THREE.MeshStandardMaterial({
         map: tex("assets/tex/wood_planks_Diffuse_1k.jpg", true, 1.6, .5),
         normalMap: tex("assets/tex/wood_planks_nor_gl_1k.jpg", false, 1.6, .5),
@@ -2157,35 +2512,36 @@
     var boxMat = new THREE.MeshStandardMaterial({
       map: tex("assets/tex/wood_planks_Diffuse_1k.jpg", true, 1, 1),
       roughness: .9, color: 0xc0a37e, side: THREE.DoubleSide });
-    var bottom = new THREE.Mesh(new THREE.BoxGeometry(.64, .015, .36), boxMat);
-    bottom.position.set(0, -.085, -.19); g.add(bottom);
+    var bottom = new THREE.Mesh(new THREE.BoxGeometry(.60, .015, .30), boxMat);
+    bottom.position.set(0, -.085, -.16); g.add(bottom);
     [-1, 1].forEach(function (sd) {
-      var side = new THREE.Mesh(new THREE.BoxGeometry(.015, .16, .36), boxMat);
-      side.position.set(sd * .32, 0, -.19); g.add(side);
+      var side = new THREE.Mesh(new THREE.BoxGeometry(.015, .16, .30), boxMat);
+      side.position.set(sd * .30, 0, -.16); g.add(side);
     });
-    var back = new THREE.Mesh(new THREE.BoxGeometry(.64, .16, .015), boxMat);
-    back.position.set(0, 0, -.37); g.add(back);
+    var back = new THREE.Mesh(new THREE.BoxGeometry(.60, .16, .015), boxMat);
+    back.position.set(0, 0, -.31); g.add(back);
     fillContents(g);
-    var hit = hitBox(.74, .26, .2, sideX, .2, -1.95, action, label, [front]);
+    var hit = hitBox(.70, .24, .2, sideX, .2, -2.0, action, label, [front]);
     hit.userData.drawer = g;
+    g.userData.hit = hit;
     return g;
   }
   dynRefs.drawerL = makeDrawer(-.4, "drawerL", "Laci bufet — klik buat buka", function (g) {
     for (var i = 0; i < 4; i++)
-      placeGLB("cassette", { w: .11, parent: g, x: -.22 + i * .07, y: -.075, z: -.2,
-        ry: (i - 1.5) * .12, lazy: true });
-    placeGLB("bookstack", { w: .24, parent: g, x: .17, y: -.075, z: -.2, ry: .1, lazy: true });
+      placeGLB("cassette", { w: .085, parent: g, x: -.255 + i * .095, y: -.078, z: -.055,
+        rx: -Math.PI / 2, ry: (i - 1.5) * .06 });
+    placeGLB("bookstack", { w: .17, parent: g, x: .20, y: -.078, z: -.15, ry: .1 });
   });
   dynRefs.drawerR = makeDrawer(.4, "drawerR", "Laci bufet — klik buat buka", function (g) {
-    placeGLB("battery", { h: .09, parent: g, x: -.18, y: -.075, z: -.16, ry: .4, lazy: true });
-    placeGLB("remote", { len: .16, parent: g, x: .02, y: -.07, z: -.26, ry: .3, lazy: true });
-    placeGLB("cd", { w: .12, parent: g, x: .19, y: -.07, z: -.09, rx: -Math.PI / 2, tint: 0xdfe6ea, lazy: true });
-    placeGLB("bookstack", { w: .2, parent: g, x: .16, y: -.075, z: -.3, ry: -.12, lazy: true });
+    placeGLB("battery", { h: .09, parent: g, x: -.20, y: -.078, z: -.12, ry: .4 });
+    placeGLB("remote", { len: .16, parent: g, x: -.02, y: -.075, z: -.18, ry: .3 });
+    placeGLB("cd", { w: .12, parent: g, x: .18, y: -.075, z: -.07, rx: -Math.PI / 2, tint: 0xdfe6ea });
+    placeGLB("bookstack", { w: .16, parent: g, x: .18, y: -.078, z: -.21, ry: -.12 });
   });
 
   /* VCD tray with a real CD model on it */
   (function vcdTray() {
-    var tray = new THREE.Group(); tray.position.set(.62, .478, -2.0); scene.add(tray);
+    var tray = new THREE.Group(); tray.position.set(.62, .462, -2.06); scene.add(tray);
     var plate = new THREE.Mesh(new THREE.BoxGeometry(.3, .012, .3),
       new THREE.MeshStandardMaterial({ color: 0x2a2724, roughness: .55 }));
     plate.position.z = -.13; tray.add(plate);
@@ -2220,13 +2576,28 @@
   /* window sliding glass */
   (function windowGlass() {
     var pane = new THREE.Mesh(new THREE.PlaneGeometry((WIN.z1 - WIN.z0) / 2, WIN.y1 - WIN.y0),
-      new THREE.MeshPhysicalMaterial({ color: 0xcfe0e4, roughness: .06, transparent: true,
-        opacity: .16, side: THREE.DoubleSide }));
+      new THREE.MeshPhysicalMaterial({ color: 0xbdd4dc, roughness: .05, transparent: true,
+        opacity: .3, side: THREE.DoubleSide, envMapIntensity: 1.1 }));
     pane.rotation.y = Math.PI / 2;
     pane.position.set(-ROOM.x - .01, (WIN.y0 + WIN.y1) / 2, (WIN.z0 + WIN.z1) / 2 + .4);
+    /* kusen + handle nempel di kaca geser: gerakannya kebaca mata,
+       bukan cuma toast (dulu kaca nyaris tak terlihat) */
+    var paneFrameMat = new THREE.MeshStandardMaterial({ color: 0x6e5136, roughness: .6 });
+    [[0, (WIN.y1 - WIN.y0) / 2 - .03, (WIN.z1 - WIN.z0) / 2, .06],
+     [0, -(WIN.y1 - WIN.y0) / 2 + .03, (WIN.z1 - WIN.z0) / 2, .06]].forEach(function (fb) {
+      var barM = new THREE.Mesh(new THREE.BoxGeometry(fb[2], fb[3], .045), paneFrameMat);
+      barM.position.set(fb[0], fb[1], 0); pane.add(barM);
+    });
+    [-1, 1].forEach(function (sd) {
+      var stile = new THREE.Mesh(new THREE.BoxGeometry(.06, WIN.y1 - WIN.y0, .045), paneFrameMat);
+      stile.position.set(sd * ((WIN.z1 - WIN.z0) / 4 - .03), 0, 0); pane.add(stile);
+    });
+    var handle = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .22, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3c4148, roughness: .4, metalness: .7 }));
+    handle.position.set(-(WIN.z1 - WIN.z0) / 4 + .09, 0, .045); pane.add(handle);
     scene.add(pane);
     dynRefs.windowPane = pane;
-    hitBox(.24, WIN.y1 - WIN.y0, WIN.z1 - WIN.z0, -ROOM.x + .1, (WIN.y0 + WIN.y1) / 2,
+    hitBox(.12, WIN.y1 - WIN.y0, WIN.z1 - WIN.z0, -ROOM.x + .02, (WIN.y0 + WIN.y1) / 2,
       (WIN.z0 + WIN.z1) / 2, "window", "Jendela — klik buat geser kaca", [pane]);
   })();
 
@@ -2238,16 +2609,17 @@
     "Jam dinding — klik buat lihat", []);
   hitBox(.62, .85, .14, -1.72, 1.68, ROOM.back + .07, "photo",
     "Foto keluarga — klik buat lihat dekat", []);
-  hitBox(1.0, .95, 1.9, 2.62, .45, -.55, "sofa", "Sofa — remote-nya di sini, jauh…", []);
-  hitBox(.85, 1.0, .85, 1.78, .45, -2.32, "plant", "Tanaman — klik buat siram", []);
-  hitBox(.62, .95, .62, -2.35, .45, -1.95, "chair", "Kursi plastik — klik buat geser", []);
+  hitBox(.66, .9, 1.95, 2.72, .45, -.55, "sofa", "Sofa — klik buat duduk, remote-nya di sini", []);
+  hitBox(.72, .46, .55, 1.55, .24, -.55, "table", "Meja kopi — teko sama majalah", []);
+  hitBox(.62, .72, .62, 1.78, .34, -2.32, "plant", "Tanaman — klik buat siram", []);
+  hitBox(.58, .9, .58, -2.10, .45, -1.70, "chair", "Kursi plastik — klik buat geser", []);
   hitBox(.55, 1.5, .55, -2.82, .75, -2.32, "dispenser",
     "Dispenser — klik buat tuang air", []);
-  hitBox(.42, .3, .42, -.5, .12, -.82, "gorengan",
+  hitBox(.38, .26, .38, -.8, .1, -.98, "gorengan",
     "Gorengan anget — klik buat ambil satu", []);
   hitBox(.24, .3, .24, .54, .14, -.76, "teh", "Teh manis — klik buat seruput", []);
   hitBox(.4, .4, .4, 1.85, .16, -1.55, "ball", "Bola — klik buat tendang pelan", []);
-  hitBox(.55, .6, .4, -2.6, .28, -.15, "bag", "Tas sekolah — klik buat buka", []);
+  hitBox(.5, .55, .42, -2.94, .26, -.18, "bag", "Tas sekolah — klik buat buka", []);
   hitBox(.55, .35, .55, -.88, .14, -.62, "pillow", "Bantal — klik buat tepuk", []);
   hitBox(.55, .35, .55, .82, .15, -.38, "pillow", "Bantal — klik buat tepuk", []);
   /* rug corner */
@@ -2260,8 +2632,8 @@
     hitBox(.42, .18, .42, -1.2, .08, -2.0, "rug", "Ujung karpet — klik buat lipat", [flap]);
   })();
   /* outside: gate + motorbike */
-  hitBox(.4, 1.15, 1.1, -5.5, .55, -.95, "gate", "Pagar — klik buat buka/tutup", []);
-  hitBox(.7, 1.25, 1.5, -4.45, .6, -2.0, "motorbike", "Motor bebek — klik buat klakson", [], .42);
+  hitBox(.26, 1.02, 1.0, -5.5, .52, -.95, "gate", "Pagar — klik buat buka/tutup", []);
+  hitBox(.62, 1.18, 1.8, -3.78, .58, -2.02, "motorbike", "Motor bebek — klik buat klakson", []);
 
   /* ================= POV spots: tiduran / sofa / teras ================= */
   var SPOTS = {
@@ -2309,10 +2681,33 @@
     lean.target = 0; lean.id = null;
     if (!spotPos) spotPos = fromPos.clone();
     tone(220, .35, "sine", .02, 160);
-    tween(1.35, function (k) {
-      spotPos.lerpVectors(fromPos, toPos, k);
-      spotPos.y += Math.sin(k * Math.PI) * .1;
-      yaw = yawT = fromYaw + (SPOTS[name].yaw - fromYaw) * k;
+    /* pindah spot yang nyebrang dinding kiri wajib lewat bukaan
+       pintu (z 1.05–1.95): waypoint di dalam + di luar pintu,
+       pintu dibuka dulu. Dulu garis lurus teras->tiduran nembus
+       dinding, layar penuh tekstur kayu 2 detik. */
+    var crosses = (fromPos.x + 3.3) * (toPos.x + 3.3) < 0;
+    var pathPts = [fromPos];
+    if (crosses) {
+      var doorIn = new THREE.Vector3(-2.5, 1.32, 1.5);
+      var doorOut = new THREE.Vector3(-3.95, 1.4, 1.5);
+      if (fromPos.x < -3.3) pathPts.push(doorOut, doorIn);
+      else pathPts.push(doorIn, doorOut);
+      if (!objState.door && dynRefs.doorHinge) {
+        objState.door = true;
+        var hinge0 = dynRefs.doorHinge, hFrom0 = hinge0.rotation.y;
+        tween(.8, function (k2) { hinge0.rotation.y = hFrom0 + (-1.85 - hFrom0) * k2; });
+      }
+    }
+    pathPts.push(toPos);
+    var pathCurve = new THREE.CatmullRomCurve3(pathPts, false, "catmullrom", .12);
+    var yawDelta = SPOTS[name].yaw - fromYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    tween(crosses ? 2.3 : 1.35, function (k) {
+      var ke = k * k * (3 - 2 * k);
+      pathCurve.getPoint(ke, spotPos);
+      if (!crosses) spotPos.y += Math.sin(k * Math.PI) * .08;
+      yaw = yawT = fromYaw + yawDelta * ke;
       pitch = pitchT = fromPitch + (SPOTS[name].pitch - fromPitch) * k;
       if (name === "tiduran") {
         legApply(legL, { hip: legL.rest.hip, knee: legL.rest.knee, ankle: legL.rest.ankle,
@@ -2335,7 +2730,7 @@
       : name === "sofa" ? "Duduk di sofa. Remote-nya sekarang kejangkau."
       : "Berdiri di teras. Lihat jalanan dulu.");
     if (typeof applyRainAudio === "function") applyRainAudio();
-    ytCmd("setVolume", [Math.round(state.volume * (name === "teras" ? .35 : 1))]);
+    if (typeof sendSoundState === "function") sendSoundState();
   }
 
   /* terrace props: sandals, broom, clothesline — real models */
@@ -2357,6 +2752,12 @@
       y: opts.y || 0, z: opts.z || 0, ry: opts.ry || 0, lazy: true,
       tint: opts.tint }, function (hd, g) {
       var clip = null;
+      /* clip duduk harus menang dari idle: regex /sitting|idle/
+         dulu kena Idle duluan, pengendara jadi berdiri di jok */
+      if (/sitting/i.test(clipRe.source))
+        (g.animations || []).forEach(function (c) {
+          if (!clip && /sitting/i.test(c.name)) clip = c;
+        });
       (g.animations || []).forEach(function (c) {
         if (!clip && clipRe.test(c.name)) clip = c;
       });
@@ -2387,23 +2788,28 @@
       var h = model === "dress" || model === "womancasual" ? 1.58 : 1.68;
       personIn(g, model, h, /walk/i, { tint: pick(tints) });
       if (Math.random() < .45)
-        placeGLB("backpack", { h: .42, parent: g, x: -.3, y: .55, z: 0, lazy: true });
+        placeGLB("backpack", { h: .42, parent: g, x: 0, y: .78, z: -.24, lazy: true });
       if (opts.umbrella)
-        placeGLB("umbrella", { h: .95, parent: g, x: .22, y: 1.02, z: 0, lazy: true });
-      speed = opts.umbrella ? 1.9 : 1.05 + Math.random() * .35;
-      laneX = -9.85; label = "Tetangga lewat — klik buat sapa";
+        placeGLB("umbrella", { h: .95, parent: g, x: .16, y: 1.05, z: .05, lazy: true });
+      speed = opts.umbrella ? 1.7 : 1.05 + Math.random() * .3;
+      /* pejalan kaki di trotoar (dekat/seberang sesuai arah),
+         kaki napak di permukaan trotoar y=.07 */
+      laneX = dir > 0 ? -6.48 : -10.62;
+      label = "Tetangga lewat — klik buat sapa";
     } else if (kind === "cyclist") {
       placeGLB("bicycleV", { len: 1.78, parent: g, lazy: true }, function (hd) {
         g.userData.wheels = collectWheels(hd);
         g.userData.crank = findNode(hd, /^crank$/i);
       });
-      personIn(g, "charanim", 1.28, /idle/i, { y: .42, z: -.18, tint: 0xd8ffd8 });
-      speed = 2.6 + Math.random() * .8; laneX = -7.35;
+      /* pengendara duduk di sadel (clip sitting), bukan berdiri */
+      personIn(g, pick(["man", "womancasual"]), 1.45, /sitting/i,
+        { y: .36, z: -.24, tint: pick(tints) });
+      speed = 2.6 + Math.random() * .8; laneX = dir > 0 ? -7.2 : -9.9;
       label = "Anak naik sepeda — klik buat sapa";
     } else if (kind === "vendor") {
       placeGLB("cart", { len: 1.5, parent: g, z: .85, lazy: true });
       personIn(g, "farmer", 1.66, /walk/i, { z: -.35 });
-      speed = .85; laneX = -7.45; label = "Tukang sayur — klik buat panggil";
+      speed = .85; laneX = dir > 0 ? -7.3 : -9.8; label = "Tukang sayur — klik buat panggil";
       action = "agentVendor";
     } else if (kind === "motor") {
       var raincoat = opts.raincoat;
@@ -2424,52 +2830,87 @@
           var stand = findNode(hd, /side_stand/i);
           if (stand) stand.rotation.x = -1.15;
         });
-      personIn(g, raincoat ? "hoodie" : pick(["man", "casual", "womancasual"]),
-        1.62, /sitting|idle/i, { y: .40, z: -.10, tint: raincoat ? 0xffe98a : pick(tints) });
+      /* cuma model ber-clip sitting yang boleh naik motor;
+         jas hujan = tint kuning di model duduk yang sama */
+      personIn(g, pick(["man", "womancasual"]),
+        1.6, /sitting/i, { y: .3, z: -.12, tint: raincoat ? 0xffe98a : pick(tints) });
       if (!raincoat && Math.random() < .4)
-        personIn(g, "charanim", 1.15, /idle/i, { y: .44, z: -.52 });
+        personIn(g, "womancasual", 1.38, /sitting/i, { y: .36, z: -.56, tint: pick(tints) });
       speed = raincoat ? 5.2 : 7.5 + Math.random() * 2.2;
-      laneX = dir > 0 ? -7.75 : -8.95;
+      laneX = dir > 0 ? -7.6 : -9.5;
       label = raincoat ? "Motor pakai jas hujan — klik buat klakson" : "Motor lewat — klik buat klakson";
       action = "agentHonk";
     } else if (kind === "car" || kind === "angkot") {
+      /* kaca kendaraan dibuat solid gelap memantul, nggak bolong
+         tembus pandang kosong */
+      function carDone(hd) {
+        g.userData.wheels = collectWheels(hd);
+        hd.traverse(function (o) {
+          if (!o.isMesh || !o.material) return;
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+            if (/glass/i.test(m.name || "")) {
+              m.transparent = false; m.opacity = 1;
+              if (m.color) m.color.set(0x2e3d42);
+              m.roughness = .14; m.metalness = .25; m.envMapIntensity = 1.0;
+            }
+          });
+        });
+      }
       if (kind === "angkot") {
         /* angkot = minibus detail dicat hijau-krem khas angkot */
         placeGLB("angkot",
-          { len: 4.95, parent: g, lazy: true,
+          { len: 4.6, parent: g, lazy: true,
             paint: { Livery_Mini: 0x2e7d4f, Livery_MiniR: 0xe8e2cc, White_Gloss: 0xe8e2cc } },
-          function (hd) { g.userData.wheels = collectWheels(hd); });
+          carDone);
       } else if (Math.random() < .5) {
         placeGLB("carRetro",
-          { len: 3.85, parent: g, lazy: true,
+          { len: 3.8, parent: g, lazy: true,
             paint: { Paint_Mint: pick([0xb3201f, 0x1f4a8a, 0x2e6b4f, 0x3a3f45]),
                      Paint_Cream: 0xece2cc } },
-          function (hd) { g.userData.wheels = collectWheels(hd); });
+          carDone);
       } else {
         /* hatchback Calicut 3D Pack (Digiboy, CC BY 4.0) */
-        placeGLB("carHatch", { len: 3.9, parent: g, lazy: true },
-          function (hd) { g.userData.wheels = collectWheels(hd); });
+        placeGLB("carHatch", { len: 3.85, parent: g, lazy: true }, carDone);
       }
       speed = kind === "angkot" ? 5.6 : 6.4 + Math.random() * 1.4;
-      laneX = dir > 0 ? -7.85 : -8.85;
+      /* lajur aspal beneran: tengah lajur kiri/kanan jalan */
+      laneX = dir > 0 ? -7.75 : -9.35;
       label = kind === "angkot" ? "Angkot lewat" : "Mobil lewat — klik buat klakson";
       action = "agentHonk";
     } else if (kind === "cat") {
-      placeGLB("catA", { len: .46, parent: g, lazy: true, tint: 0xffd9b0 });
-      speed = 1.15; laneX = opts.yard ? -6.1 : -9.8;
+      /* kucing tetangga: lebih besar, oranye terang kebaca dari
+         teras, jalan di trotoar dekat depan pagar */
+      placeGLB("catA", { len: .62, parent: g, lazy: true }, function (hd) {
+        hd.traverse(function (o) {
+          if (o.isMesh && o.material && o.material.color) {
+            o.material = o.material.clone();
+            o.material.color.set(0xd98a4a);
+            if (o.material.emissive) {
+              o.material.emissive = new THREE.Color(0x5a2e0e);
+              o.material.emissiveIntensity = .35;
+            }
+          }
+        });
+      });
+      speed = .85; laneX = -6.48;
       label = "Kucing tetangga — klik buat panggil";
       action = "agentCat";
     }
-    g.position.set(laneX, 0, opts.z != null ? opts.z : -dir * 13.5);
+    g.position.set(laneX, (kind === "walker" || kind === "cat") ? .07 : 0,
+      opts.z != null ? opts.z : -dir * 13.5);
     g.rotation.y = dir > 0 ? 0 : Math.PI;
     scene.add(g);
-    var hit = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 1.4),
+    var hitSize = { walker: [.85, 1.85, .85], cyclist: [.8, 1.7, 1.9],
+      vendor: [1.1, 1.8, 2.2], motor: [.95, 1.65, 2.1], car: [1.9, 1.6, 4.0],
+      angkot: [2.0, 2.0, 4.7], cat: [1.25, 1.0, 1.25] }[kind] || [1.1, 1.9, 1.4];
+    var hit = new THREE.Mesh(new THREE.BoxGeometry(hitSize[0], hitSize[1], hitSize[2]),
       new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.y = .95; g.add(hit);
+    hit.position.y = hitSize[1] / 2; g.add(hit);
     registerHit(hit, action, label, []);
     var agent = { kind: kind, group: g, hit: hit, dir: dir, speed: speed,
       phase: Math.random() * 6, passed: false, bellAt: 3 + Math.random() * 6,
-      mixers: [] };
+      mixers: [], pauseT: 0,
+      rainOk: !!(opts.raincoat || opts.umbrella) };
     hit.userData.agent = agent;
     g.userData.agent = agent;
     agents.push(agent);
@@ -2499,10 +2940,25 @@
 
     for (var i = agents.length - 1; i >= 0; i--) {
       var a = agents[i], g = a.group;
-      g.position.z += a.dir * a.speed * dt;
-      a.phase += dt * a.speed * 2.2;
+      /* hujan turun: yang nggak pakai jas/payung buru-buru pergi,
+         jalanan kosong — bukan cuma spawner-nya yang berhenti */
+      var spd = a.speed * (raining && !a.rainOk ? 2.1 : 1);
+      if (a.pauseT > 0) {
+        a.pauseT -= dt; spd = 0;
+        if (a.kind === "cat") {
+          /* dipanggil: nengok + mendekat ke pagar pelan-pelan */
+          g.rotation.y += ((Math.PI / 2) - g.rotation.y) * Math.min(dt * 3, 1);
+          if (g.position.x < -5.95) g.position.x += dt * .35;
+        }
+      } else if (a.kind === "cat" && g.position.x > -6.48) {
+        g.position.x = Math.max(-6.48, g.position.x - dt * .5);
+        g.rotation.y += ((a.dir > 0 ? 0 : Math.PI) - g.rotation.y) * Math.min(dt * 3, 1);
+      }
+      g.position.z += a.dir * spd * dt;
+      a.phase += dt * spd * 2.2;
       (a.mixers || []).forEach(function (mx) {
-        mx.update(dt * (a.kind === "walker" || a.kind === "vendor" ? a.speed / 1.25 : 1));
+        mx.update(dt * (a.kind === "walker" || a.kind === "vendor" ? spd / 1.25 : 1) *
+          (a.pauseT > 0 ? .15 : 1));
       });
       /* roda berputar sesuai kecepatan jalan (radius per jenis) */
       var wheelR = { cyclist: .34, motor: .26, car: .31, angkot: .36, vendor: .32 }[a.kind];
@@ -2519,7 +2975,7 @@
           }
         }
       } else if (a.kind === "cat") {
-        g.position.y = Math.abs(Math.cos(a.phase * 2)) * .02;
+        g.position.y = .07 + Math.abs(Math.cos(a.phase * 2)) * .015;
         g.rotation.z = Math.sin(a.phase * 2) * .04;
       } else if (a.kind === "motor" || a.kind === "car" || a.kind === "angkot") {
         g.position.y = Math.sin(t * 22 + a.phase) * .004;
@@ -2556,44 +3012,27 @@
     nextMeow: 26, forced: null };
   houseCat.group.position.set(-1.7, 0, .9);
   scene.add(houseCat.group);
-  var catFurTex = canvasTex(512, 512, function (g, w, h) {
-    g.fillStyle = "#e8e2d8"; g.fillRect(0, 0, w, h);
-    for (var i = 0; i < 9000; i++) {         /* serat bulu */
-      var x = Math.random() * w, y = Math.random() * h;
-      g.strokeStyle = Math.random() < .5 ? "rgba(120,90,60,.16)" : "rgba(255,250,240,.2)";
-      g.lineWidth = 1;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 2, y + 5 + Math.random() * 5); g.stroke();
-    }
-    for (var b = 0; b < 15; b++) {           /* belang tabby lembut */
-      var bx = (b / 15) * w + Math.random() * 14;
-      var bg = g.createLinearGradient(bx - 13, 0, bx + 13, 0);
-      bg.addColorStop(0, "rgba(96,58,28,0)");
-      bg.addColorStop(.5, "rgba(96,58,28,.34)");
-      bg.addColorStop(1, "rgba(96,58,28,0)");
-      g.fillStyle = bg;
-      g.save(); g.translate(bx, 0); g.rotate(.06 * Math.sin(b * 2.1));
-      g.fillRect(-13, -30, 26, h + 60); g.restore();
-    }
-  });
-  catFurTex.wrapS = catFurTex.wrapT = THREE.RepeatWrapping;
-  catFurTex.repeat.set(2.5, 2.5);
+  /* Texture: the model's own palette atlas, recolored in the GLB
+     (grey -> orange tabby, light grey -> cream belly/paws,
+     purple -> pink nose/inner ear). The old canvas fur texture
+     replaced the atlas and erased the face markings entirely. */
   (function loadHouseCat() {
-    placeGLB("catC", { len: .36, parent: houseCat.group },
+    placeGLB("catC", { len: .47, parent: houseCat.group },
       function (holder, g) {
         holder.traverse(function (o) {
           if (o.isMesh && o.material && o.material.color) {
             o.material = o.material.clone();
-            o.material.color.set(0xe2a05e);   /* kucing kampung oren */
+            o.material.color.set(0xffffff);   /* atlas GLB sudah oren tabby */
             o.material.vertexColors = false;
-            o.material.map = catFurTex;       /* belang tabby + serat bulu */
-            o.material.roughness = .94;
+            o.material.roughness = .92;
+            o.material.metalness = 0;
             if ("sheen" in o.material) {
               o.material.sheen = .5; o.material.sheenRoughness = .7;
               o.material.sheenColor = new THREE.Color(0xffc98f);
             }
             o.material.needsUpdate = true;
           }
-          if (/^(tail|Head|Neck|chest|butt|L_Leg|R_Leg|L_BLeg|R_BLeg|L_Foot|R_Foot)/.test(o.name || "")) {
+          if (/^(tail|Head|Neck|chest|butt|L_Leg|R_Leg|L_BLeg|R_BLeg|L_Foot|R_Foot|L_BFoot|R_BFoot|belly)/.test(o.name || "")) {
             houseCat.bones[o.name] = o;
             houseCat.baseRot[o.name] = o.rotation.clone();
           }
@@ -2603,6 +3042,7 @@
           houseCat.mixer = new THREE.AnimationMixer(holder.userData.inner);
           houseCat.mixer.clipAction(clip).play();
         }
+        holder.scale.set(1.14, 1, 1.14);  /* badan lebih berisi, nggak kurus */
         houseCat.holder = holder;
         if (houseCat.hit) houseCat.hit.userData.glow = glowify([houseCat.group]);
       });
@@ -2619,7 +3059,9 @@
     sitTV: { p: [.56, 0, -1.52], yaw: Math.PI, dur: [9, 16], label: "Kucingnya ikut nonton kartun." },
     sleepRug: { p: [-.92, 0, -1.05], yaw: .7, dur: [14, 24], label: "Kucingnya tidur melingkar di karpet." },
     sofa: { p: [2.52, .6, -1.02], yaw: -1.9, dur: [12, 20], label: "Kucingnya naik sofa, tidur di sandaran." },
-    window: { p: [-3.02, .96, -.95], yaw: -Math.PI / 2, dur: [10, 18], label: "Kucingnya lihat keluar jendela." },
+    /* duduk di ambang jendela yang dilebarkan (atas sill y=.92),
+       badan di dalam ruangan, bukan nempel/memajang di kaca */
+    window: { p: [-3.08, .92, -.95], yaw: -Math.PI / 2, dur: [10, 18], label: "Kucingnya lihat keluar jendela." },
     ball: { p: [1.5, 0, -1.3], yaw: 2.4, dur: [5, 8], label: "Kucingnya mainin bola." },
     bowl: { p: [-2.42, 0, -1.78], yaw: -2.2, dur: [6, 10], label: "Kucingnya minum di dekat dispenser." },
     rub: { p: [1.08, 0, -1.78], yaw: Math.PI, dur: [4, 7], label: "Kucingnya gosok-gosok ke bufet." },
@@ -2630,8 +3072,8 @@
     if (houseCat.forced) return houseCat.forced;
     var raining = state.rain > 0;
     var pool = raining
-      ? ["window", "sleepRug", "sofa", "groom", "sitTV", "bowl"]
-      : ["wander", "sitTV", "sleepRug", "window", "ball", "bowl", "rub",
+      ? ["sleepRug", "sofa", "groom", "sitTV", "bowl", "window"]
+      : ["wander", "sitTV", "sleepRug", "ball", "bowl", "rub",
          "groom", "crossTV", "wander", "sofa"];
     if (spotName === "sofa") pool.push("beside", "beside");
     return pool[(Math.random() * pool.length) | 0];
@@ -2677,61 +3119,115 @@
     o.connect(g); g.connect(actx.destination);
     o.start(t0); lfo.start(t0); o.stop(t0 + 2.7); lfo.stop(t0 + 2.7);
   }
+  /* Bone axes on this rig (verified by offline skinned renders):
+     pitch (leg swing, head nod, tail raise) = local Z,
+     yaw (head turn, tail sway) = local Y. The old code drove
+     rotation.x for pitch, which splayed the legs sideways in a
+     V, twisted the sleep curl and stuck the tail out horizontal.
+     Poses below are euler offsets [x,y,z] added to base rotation,
+     lerped per state so transitions never snap. */
+  var CAT_POSES = {
+    stand: { pitch: 0, y: 0, sy: 1, bones: {} },
+    sit: { pitch: .34, y: -.055, sy: .96, bones: {
+      chest: [0, 0, .5], butt: [0, 0, -.4], Neck: [0, 0, -.25], Head: [0, 0, -.05],
+      L_BLeg_Upper: [0, 0, -1.25], R_BLeg_Upper: [0, 0, -1.25],
+      L_BLeg_Lower: [0, 0, 1.55], R_BLeg_Lower: [0, 0, 1.55],
+      tail1: [0, .55, 0], tail2: [0, .55, 0], tail3: [0, .45, 0], tail4: [0, .3, 0] } },
+    sleep: { pitch: .04, y: -.125, sy: .72, bones: {
+      chest: [0, .3, -.22], butt: [0, -.26, .16], Neck: [0, .45, -.42], Head: [0, .28, -.3],
+      L_Leg_Upper: [0, 0, 1.05], R_Leg_Upper: [0, 0, 1.05],
+      L_Leg_Lower: [0, 0, -1.45], R_Leg_Lower: [0, 0, -1.45],
+      L_BLeg_Upper: [0, 0, -.85], R_BLeg_Upper: [0, 0, -.85],
+      L_BLeg_Lower: [0, 0, 1.25], R_BLeg_Lower: [0, 0, 1.25],
+      tail1: [0, .75, 0], tail2: [0, .75, 0], tail3: [0, .65, 0], tail4: [0, .5, 0] } },
+    groom: { pitch: .16, y: -.04, sy: .97, bones: {
+      chest: [0, 0, .2], butt: [0, 0, -.15], Neck: [0, 0, -.35], Head: [0, 0, -.6],
+      L_BLeg_Upper: [0, 0, -.9], R_BLeg_Upper: [0, 0, -.9],
+      L_BLeg_Lower: [0, 0, 1.2], R_BLeg_Lower: [0, 0, 1.2],
+      R_Leg_Upper: [0, 0, -1.25], R_Leg_Lower: [0, 0, -.95],
+      tail1: [0, .4, 0], tail2: [0, .4, 0], tail3: [0, .3, 0] } },
+    eat: { pitch: -.04, y: 0, sy: 1, bones: {
+      Neck: [0, 0, -.38], Head: [0, 0, -.62], chest: [0, 0, -.12] } },
+    pet: { pitch: .05, y: -.012, sy: .94, bones: {
+      Head: [0, 0, .2], Neck: [0, 0, .08],
+      tail1: [0, 0, .16], tail2: [0, 0, .13], tail3: [0, 0, .1], tail4: [0, 0, .08] } }
+  };
+  function catPoseName(cat, petting) {
+    if (petting) return "pet";
+    if (cat.phase !== "dwell") return "stand";
+    if (cat.state === "sleepRug" || cat.state === "sofa") return "sleep";
+    if (cat.state === "sitTV" || cat.state === "window" || cat.state === "beside") return "sit";
+    if (cat.state === "groom") return "groom";
+    if (cat.state === "bowl") return "eat";
+    return "stand";
+  }
   function updateCat(dt, t) {
     var cat = houseCat, g = cat.group;
     if (cat.mixer) cat.mixer.update(dt * (cat.phase === "go" ? .55 : 1));
     cat.t += dt;
     var petting = performance.now() < cat.petUntil;
-    /* secondary motion: tail flicks, ear twitches, breathing */
-    var tailAmp = petting ? .5 : .22;
-    ["tail1", "tail2", "tail3", "tail4"].forEach(function (bn, i) {
-      var b = cat.bones[bn];
-      if (b && cat.baseRot[bn]) {
-        b.rotation.z = cat.baseRot[bn].z + Math.sin(t * (petting ? 3.4 : 1.7) - i * .7) * tailAmp * (.4 + i * .22);
-        if (petting) b.rotation.x = cat.baseRot[bn].x - .35;
+    /* --- pose blending (bones + holder pitch/height/squash) --- */
+    var pose = CAT_POSES[catPoseName(cat, petting)];
+    cat.poseCur = cat.poseCur || {};
+    cat.holderPitch = cat.holderPitch || 0;
+    cat.holderY = cat.holderY || 0;
+    cat.holderSY = cat.holderSY == null ? 1 : cat.holderSY;
+    var k = Math.min(dt * 3.2, 1);
+    cat.holderPitch += (pose.pitch - cat.holderPitch) * k;
+    cat.holderY += (pose.y - cat.holderY) * k;
+    var syT = pose.sy;
+    if (pose === CAT_POSES.sleep) syT += Math.sin(t * 1.6) * .012; /* napas tidur */
+    cat.holderSY += (syT - cat.holderSY) * k;
+    var walking = cat.phase === "go" && !petting;
+    var ph = t * 8.2;
+    Object.keys(cat.bones).forEach(function (bn) {
+      var b = cat.bones[bn], base = cat.baseRot[bn];
+      if (!b || !base) return;
+      var tgt = pose.bones[bn] || [0, 0, 0];
+      var cur = cat.poseCur[bn] || (cat.poseCur[bn] = [0, 0, 0]);
+      for (var i = 0; i < 3; i++) cur[i] += (tgt[i] - cur[i]) * k;
+      var ox = cur[0], oy = cur[1], oz = cur[2];
+      /* secondary motion on the correct axes */
+      if (bn.indexOf("tail") === 0) {
+        var ti = parseInt(bn.slice(4), 10) - 1;
+        oy += Math.sin(t * (petting ? 3.2 : 1.6) - ti * .7) *
+              (petting ? .3 : .13) * (.4 + ti * .25);
       }
+      if (bn === "Head") {
+        oy += (cat.phase === "dwell" && cat.state === "sitTV")
+          ? Math.sin(t * .9) * .16
+          : Math.sin(t * .6) * .1;
+        if (cat.phase === "dwell" && cat.state === "groom")
+          oz += Math.sin(t * 5) * .12;
+        if (petting) oy += Math.sin(t * 2.2) * .08;
+      }
+      if (walking) {
+        var swing = { L_Leg_Upper: 0, R_Leg_Upper: Math.PI,
+                      L_BLeg_Upper: Math.PI, R_BLeg_Upper: 0 }[bn];
+        if (swing != null) oz += Math.sin(ph + swing) * .42;
+        var bend = { L_Leg_Lower: 0, R_Leg_Lower: Math.PI,
+                     L_BLeg_Lower: Math.PI, R_BLeg_Lower: 0 }[bn];
+        if (bend != null) oz += Math.max(0, Math.sin(ph + bend - .7)) * .38 *
+                                 (bn.indexOf("BLeg") > 0 ? 1 : -1);
+      }
+      if (cat.phase === "dwell" && cat.state === "ball" && bn === "R_Leg_Upper")
+        oz -= Math.max(0, Math.sin(t * 3.2)) * .75;
+      b.rotation.set(base.x + ox, base.y + oy, base.z + oz);
     });
-    var head = cat.bones.Head;
-    if (head && cat.baseRot.Head) {
-      var hx = 0, hy = Math.sin(t * .6) * .12;
-      if (cat.phase === "dwell" && cat.state === "sitTV") hy = Math.sin(t * .9) * .2;
-      if (cat.phase === "dwell" && cat.state === "bowl") hx = .55;
-      if (cat.phase === "dwell" && cat.state === "groom") hx = .4 + Math.sin(t * 5) * .14;
-      if (cat.phase === "dwell" && (cat.state === "sleepRug" || cat.state === "sofa")) hx = .3;
-      if (petting) { hx = -.18; hy = Math.sin(t * 2.2) * .1; }
-      head.rotation.x = cat.baseRot.Head.x + hx;
-      head.rotation.y = cat.baseRot.Head.y + hy;
+    if (cat.holder) {
+      cat.holder.rotation.x = cat.holderPitch +
+        (petting ? Math.sin(t * 2.2) * .03 : 0);
+      cat.holder.position.y = cat.holderY;
+      cat.holder.scale.y = cat.holderSY;
     }
-    if (petting) {
-      /* lean into the hand: body sway + squash, tail up (above),
-         head bowed with eyes-shut head tilt (above) */
-      g.rotation.z = Math.sin(t * 2.2) * .07;
-      if (cat.holder) {
-        cat.holder.scale.y += (.9 - cat.holder.scale.y) * Math.min(dt * 6, 1);
-        cat.holder.rotation.z = Math.sin(t * 2.2) * .04;
-      }
-      return;
-    }
-    if (cat.holder) cat.holder.rotation.z *= .85;
-    g.rotation.z *= .9;
+    g.rotation.z = petting ? Math.sin(t * 2.2) * .05 : g.rotation.z * .9;
+    if (petting) return;
     cat.nextMeow -= dt;
     if (cat.nextMeow < 0) {
       cat.nextMeow = 30 + Math.random() * 50;
       if (Math.random() < .6) catMeow();
     }
     if (cat.phase === "go") {
-      if (cat.curl > 0) {   /* uncurl before walking off */
-        cat.curl = Math.max(0, cat.curl - dt * 2.2);
-        var uk = cat.curl;
-        [["chest", .38, .55], ["butt", -.3, -.5], ["Neck", .45, .7]].forEach(function (spec) {
-          var b = cat.bones[spec[0]];
-          if (b && cat.baseRot[spec[0]]) {
-            b.rotation.x = cat.baseRot[spec[0]].x + spec[1] * uk;
-            b.rotation.y = cat.baseRot[spec[0]].y + spec[2] * uk;
-          }
-        });
-        if (cat.holder) cat.holder.scale.y += (1 - cat.holder.scale.y) * Math.min(dt * 3, 1);
-      }
       var to = cat.target.clone().sub(g.position); to.y = 0;
       var dist = to.length();
       var targetYaw = Math.atan2(to.x, to.z);
@@ -2743,26 +3239,13 @@
       if (dist > .06) {
         var step = Math.min(cat.speed * dt, dist);
         g.position.addScaledVector(to.normalize(), step);
-        /* hop up/down when target height differs (sofa, sill) */
         var dyTotal = cat.target.y - g.position.y;
         if (Math.abs(dyTotal) > .02 && dist < .85)
           g.position.y += dyTotal * Math.min(dt * 4.5, 1) +
             Math.sin(Math.min(1, 1 - dist / .85) * Math.PI) * dt * .55;
-        /* leg swing */
-        var ph = t * 9;
-        [["L_Leg_Upper", 0], ["R_Leg_Upper", Math.PI],
-         ["L_BLeg_Upper", Math.PI], ["R_BLeg_Upper", 0]].forEach(function (spec) {
-          var b = cat.bones[spec[0]];
-          if (b && cat.baseRot[spec[0]])
-            b.rotation.x = cat.baseRot[spec[0]].x + Math.sin(ph + spec[1]) * .5;
-        });
-        g.position.y += Math.abs(Math.sin(ph)) * .004;
+        g.position.y += Math.abs(Math.sin(ph)) * .003;
       } else {
         g.position.y += (cat.target.y - g.position.y) * Math.min(dt * 6, 1);
-        ["L_Leg_Upper", "R_Leg_Upper", "L_BLeg_Upper", "R_BLeg_Upper"].forEach(function (bn) {
-          var b = cat.bones[bn];
-          if (b && cat.baseRot[bn]) b.rotation.x = cat.baseRot[bn].x;
-        });
         if (cat.state === "wander" || cat.state === "crossTV") {
           if (!cat.forced) catGo(catPickState());
         } else {
@@ -2775,38 +3258,12 @@
         }
       }
     } else if (cat.phase === "dwell") {
-      var sleeping = cat.state === "sleepRug" || cat.state === "sofa";
-      if (cat.holder) {
-        var targetSY = sleeping ? .72 : 1;
-        cat.holder.scale.y += (targetSY - cat.holder.scale.y) * Math.min(dt * 2, 1);
-        if (sleeping) cat.holder.scale.y += Math.sin(t * 1.6) * .006;
-      }
-      /* curled sleep: spine bends sideways, head tucks toward the
-         tail, legs fold in — a loaf/curl, not sitting bowed */
-      var curlK = sleeping ? 1 : 0;
-      cat.curl = (cat.curl || 0) + (curlK - (cat.curl || 0)) * Math.min(dt * 1.8, 1);
-      var ck = cat.curl;
-      [["chest", .38, .55], ["butt", -.3, -.5], ["Neck", .45, .7],
-       ["L_Leg_Upper", .9, 0], ["R_Leg_Upper", .9, 0],
-       ["L_BLeg_Upper", -.8, 0], ["R_BLeg_Upper", -.8, 0]].forEach(function (spec) {
-        var b = cat.bones[spec[0]];
-        if (b && cat.baseRot[spec[0]]) {
-          b.rotation.x = cat.baseRot[spec[0]].x + spec[1] * ck;
-          b.rotation.y = cat.baseRot[spec[0]].y + spec[2] * ck;
-        }
-      });
-      if (cat.state === "ball" && dynRefs.ball) {
-        var paw = cat.bones.R_Leg_Upper;
-        if (paw && cat.baseRot.R_Leg_Upper)
-          paw.rotation.x = cat.baseRot.R_Leg_Upper.x - Math.max(0, Math.sin(t * 3.2)) * .8;
-        if (Math.sin(t * 3.2) > .96 && Math.random() < .3)
-          dynRefs.ball.position.x = 1.85 + (Math.random() - .5) * .2;
-      }
+      if (cat.state === "ball" && dynRefs.ball &&
+          Math.sin(t * 3.2) > .96 && Math.random() < .3)
+        dynRefs.ball.position.x = 1.85 + (Math.random() - .5) * .2;
       if (cat.state === "rub") g.position.x = CAT_SPOTS.rub.p[0] + Math.sin(t * 1.8) * .07;
-      if (cat.t > (cat.dwell || 8) && !cat.forced) {
-        if (cat.holder) cat.holder.scale.y = 1;
+      if (cat.t > (cat.dwell || 8) && !cat.forced)
         catGo(Math.random() < .55 ? "wander" : catPickState());
-      }
     }
   }
 
@@ -2826,7 +3283,7 @@
      feet to camera; left foot flops outward, only the right works. */
   var pajamaMat = new THREE.MeshPhysicalMaterial({ map: pajamaTex, color: 0xd6e4ee,
     roughness: .92, normalMap: linenNormal, normalScale: new THREE.Vector2(.45, .45),
-    emissive: 0x16222e, emissiveIntensity: .2, envMapIntensity: .3,
+    emissive: 0x1d2c3a, emissiveIntensity: .42, envMapIntensity: .35,
     sheen: .65, sheenRoughness: .75, sheenColor: new THREE.Color(0x9fc4e0),
     side: THREE.DoubleSide });
   /* REAL skin texture: MakeHuman system assets CC0 pack,
@@ -2845,8 +3302,8 @@
   skinRoughTex.colorSpace = THREE.NoColorSpace;
   skinRoughTex.wrapS = skinRoughTex.wrapT = THREE.RepeatWrapping;
   skinRoughTex.repeat.set(3, 3);
-  var skinMat = new THREE.MeshPhysicalMaterial({ map: skinTex, color: 0xe9cdb2, roughness: .62,
-    roughnessMap: skinRoughTex, emissive: 0x45220f, emissiveIntensity: .34,
+  var skinMat = new THREE.MeshPhysicalMaterial({ map: skinTex, color: 0xdcc4ae, roughness: .62,
+    roughnessMap: skinRoughTex, emissive: 0x45220f, emissiveIntensity: .18,
     envMapIntensity: .38, specularIntensity: .55,
     sheen: .4, sheenRoughness: .55, sheenColor: new THREE.Color(0xffb38a) });
   var THIGH_LEN = .310, SHIN_LEN = .330;
@@ -2857,21 +3314,23 @@
       thighG: new THREE.Group(), shinG: new THREE.Group(), foot: new THREE.Group(),
       footPitch: rest.pitch, footYaw: rest.yaw, footRoll: rest.roll || 0
     };
-    leg.foot.scale.set(1.08, 1.38, 1.38); /* narrower foot: no dark rug wedge beside the ankle */
+    leg.foot.scale.set(1.34, 1.26, 1.18); /* chunky short kid foot, matched pair L/R */
     scene.add(leg.thighG); scene.add(leg.shinG); scene.add(leg.foot);
     return leg;
   }
+  /* rest: heels planted on the rug, toes pointing at the TV, tops of
+     the feet to camera — low pitch, never soles-as-boards */
   var legL = makeLeg(-1, {
-    hip: new THREE.Vector3(-.135, .09, -.88),
-    knee: new THREE.Vector3(-.165, .175, -1.12),
-    ankle: new THREE.Vector3(-.23, .08, -1.40),
-    pitch: .60, yaw: .38, roll: -.52
+    hip: new THREE.Vector3(-.135, .09, -.80),
+    knee: new THREE.Vector3(-.165, .185, -1.04),
+    ankle: new THREE.Vector3(-.23, .095, -1.31),
+    pitch: .34, yaw: .30, roll: -.30
   });
   var legR = makeLeg(1, {
-    hip: new THREE.Vector3(.135, .09, -.87),
-    knee: new THREE.Vector3(.165, .185, -1.11),
-    ankle: new THREE.Vector3(.225, .078, -1.39),
-    pitch: .52, yaw: -.08, roll: .05
+    hip: new THREE.Vector3(.135, .09, -.79),
+    knee: new THREE.Vector3(.165, .195, -1.03),
+    ankle: new THREE.Vector3(.225, .095, -1.30),
+    pitch: .28, yaw: -.08, roll: .05
   });
   legL.desk = { hip: legL.rest.hip.clone(), knee: legL.rest.knee.clone(), ankle: legL.rest.ankle.clone(),
                 pitch: legL.rest.pitch, yaw: legL.rest.yaw, roll: legL.rest.roll };
@@ -2880,14 +3339,14 @@
   legL.port = {
     hip: new THREE.Vector3(-.115, .09, -.96),
     knee: new THREE.Vector3(-.14, .175, -1.20),
-    ankle: new THREE.Vector3(-.18, .08, -1.48),
-    pitch: .60, yaw: .36, roll: -.52
+    ankle: new THREE.Vector3(-.18, .095, -1.48),
+    pitch: .34, yaw: .28, roll: -.30
   };
   legR.port = {
     hip: new THREE.Vector3(.115, .09, -.95),
     knee: new THREE.Vector3(.14, .185, -1.19),
-    ankle: new THREE.Vector3(.18, .078, -1.47),
-    pitch: .52, yaw: -.06, roll: .05
+    ankle: new THREE.Vector3(.18, .095, -1.47),
+    pitch: .28, yaw: -.06, roll: .05
   };
   loadGLB("kidlegs", function (g) {
     var parts = {};
@@ -2905,6 +3364,14 @@
            black patches; the foreground reads fine without them */
         mesh.castShadow = false; mesh.receiveShadow = false;
         mesh.scale.x = mirror;
+        if (spec[0] === "pajThigh") {
+          mesh.position.y = -.055; /* thigh cloth runs back under the blanket/frame edge */
+          mesh.scale.x = mirror * 1.08; mesh.scale.z = 1.08;
+        }
+        if (spec[0] === "pajShin") {
+          mesh.position.y = .030; mesh.scale.y = .80;
+          mesh.scale.x = mirror * .85; mesh.scale.z = .85;
+        }
         spec[1].add(mesh);
       });
     });
@@ -2935,7 +3402,7 @@
     var len = Math.max(_dir.length(), .001);
     group.position.copy(a);
     group.quaternion.setFromUnitVectors(_up, _dir.normalize());
-    group.scale.set(.78, len / restLen, .78);
+    group.scale.set(.98, Math.min(len / restLen, 1.05), .98);
   }
   function updateLeg(leg) {
     orientSegment(leg.thighG, leg.hip, leg.knee, THIGH_LEN);
@@ -2947,7 +3414,7 @@
   /* invisible click target over right foot/leg */
   var footHit = new THREE.Mesh(new THREE.BoxGeometry(.42, .5, .95),
     new THREE.MeshBasicMaterial({ visible: false }));
-  footHit.position.set(.17, .26, -1.34);
+  footHit.position.set(.17, .26, -1.26);
   footHit.userData = { action: "foot", label: "Ganti channel pakai kaki 👣" };
   scene.add(footHit); interactives.push(footHit);
   interactives.push(curtainL, curtainR);
@@ -2955,7 +3422,7 @@
   /* ONE foot does all the pressing: right foot stretches up, taps, and if
      you spam CH it stays up there poking the button; left foot never moves. */
   var pressAnim = null, pressK = 0;
-  var PRESS_PITCH = 1.12;
+  var PRESS_PITCH = .70;
   var PRESS_ROLL = .12;                 /* sole + toe pads face the TV */
   var PAD_LOCAL = new THREE.Vector3(-.022, -.04, -.155); /* big-toe pad, MakeHuman foot */
   var freezePose = false;                 /* ?pose=press verification aid */
@@ -2966,15 +3433,15 @@
     _ikA.normalize();
     var a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
     var h = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
-    _ikP.set(.38, 1, .3).addScaledVector(_ikA, -_ikPDot(_ikA)).normalize();
+    _ikP.set(.95, -.05, .10).addScaledVector(_ikA, -_ikPDot(_ikA)).normalize();
     out.copy(hip).addScaledVector(_ikA, a).addScaledVector(_ikP, h);
     return out;
   }
-  function _ikPDot(dir) { return .38 * dir.x + dir.y + .3 * dir.z; }
+  function _ikPDot(dir) { return .95 * dir.x - .05 * dir.y + .10 * dir.z; }
   function pressStaging() {
     return {
       hipFrom: legR.rest.hip.clone(),
-      hipTo: new THREE.Vector3(legR.rest.hip.x * .9, .16, -1.30),
+      hipTo: new THREE.Vector3(.09, .12, -1.42),
       l1: legR.rest.hip.distanceTo(legR.rest.knee),
       l2: legR.rest.knee.distanceTo(legR.rest.ankle)
     };
@@ -3118,7 +3585,7 @@
     o.frequency.exponentialRampToValueAtTime(base * 1.35, t + .09);
     o.frequency.exponentialRampToValueAtTime(base * .92, t + .2);
     g.gain.setValueAtTime(.0001, t);
-    g.gain.exponentialRampToValueAtTime(.032, t + .04);
+    g.gain.exponentialRampToValueAtTime(.10, t + .04);
     g.gain.exponentialRampToValueAtTime(.0001, t + .24);
     o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .3);
     ambient.timer = setTimeout(birdChirp, 900 + Math.random() * 3400);
@@ -3137,7 +3604,7 @@
       for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; last = (last + .02 * w) / 1.02; data[i] = last * 3.2; }
       var src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
       var f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420;
-      var g = actx.createGain(); g.gain.value = .045;
+      var g = actx.createGain(); g.gain.value = .15;
       src.connect(f).connect(g).connect(actx.destination); src.start();
       ambient = { src: src, gain: g, timer: null };
       birdChirp();
@@ -3146,13 +3613,14 @@
       clearTimeout(ambient.timer);
       try { ambient.src.stop(); } catch (e) {}
       ambient = null;
+      showToast("Suara pagi mati. Tinggal suara TV.");
     }
   });
   $("btnLight").addEventListener("click", function () {
     state.siang = !state.siang;
     this.setAttribute("aria-pressed", String(state.siang));
     setRowState(this, state.siang ? "siangan" : "pagi");
-    showToast(state.siang ? "Agak siangan, shaft cahayanya geser dikit…" : "Balik ke jam setengah 7, masih ngantuk.");
+    showToast(state.siang ? "Agak siangan — cahayanya lebih hangat, ruangan tetap redup." : "Balik ke jam setengah 7, masih ngantuk.");
   });
 
   /* ================= rain sound v2 =================
@@ -3337,7 +3805,7 @@
     ramp(rainAudio.airGain.gain, L ? L.air : 0);
     ramp(rainAudio.gutterGain.gain, L ? L.gutter : 0);
     if (ambient && ambient.gain)
-      ambient.gain.gain.setTargetAtTime(state.rain ? .012 : .045, t, .6);
+      ambient.gain.gain.setTargetAtTime(state.rain ? .04 : .15, t, .6);
     clearTimeout(thunderTimer);
     if (state.rain >= 3) thunderTimer = setTimeout(thunder, 9000 + Math.random() * 16000);
   }
@@ -3365,6 +3833,8 @@
       $(subId).classList.add("open");
       $(subId === "scheduleSub" ? "schedToggle" : "creditsToggle")
         .setAttribute("aria-expanded", "true");
+      var panel = $("menuPanel");
+      panel.scrollTop = Math.max(0, $(subId).offsetTop - 120);
     }
   }
   $("menuBtn").addEventListener("click", function () {
@@ -3442,7 +3912,10 @@
   /* ================= YouTube ================= */
   function embedSrc(target, autoplaySound) {
     var base = "https://www.youtube-nocookie.com/embed/";
-    var params = "autoplay=1&playsinline=1&rel=0&enablejsapi=1&mute=1";
+    var params = "autoplay=1&playsinline=1&rel=0&enablejsapi=1&controls=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0" +
+      (state.muted ? "&mute=1" : "") +
+      (/^https?:$/.test(location.protocol)
+        ? "&origin=" + encodeURIComponent(location.origin) : "");
     if (target.playlist && !target.id)
       return base + "videoseries?list=" + encodeURIComponent(target.playlist) + "&" + params;
     var src = base + encodeURIComponent(target.id) + "?" + params;
@@ -3480,11 +3953,8 @@
       try {
         f.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
       } catch (e) {}
-      setTimeout(function () {
-        ytCmd("setVolume", [state.volume]);
-        if (!state.muted) ytCmd("unMute");
-        ytCmd("playVideo");
-      }, 700);
+      setTimeout(sendSoundState, 500);
+      setTimeout(sendSoundState, 1500);
     });
   }
   window.addEventListener("message", function (ev) {
@@ -3495,6 +3965,7 @@
     try { data = typeof ev.data === "string" ? JSON.parse(ev.data) : ev.data; } catch (e) { return; }
     if (!data) return;
     if (data.event === "onReady" || data.event === "infoDelivery") {
+      if (!ytReady) sendSoundState();
       ytReady = true; clearTimeout(ytWatchdog);
       if ($("ytMsg").classList.contains("show")) ytMsg("");
     }
@@ -3517,6 +3988,50 @@
     }
   }
   function currentTarget() { return state.custom || { id: CHANNELS[state.idx].id }; }
+  /* Suara TV: embed mulai mute buat autoplay. Gesture pertama
+     (klik/seret/tombol/tempel) nyalain suara; perintah unMute
+     diulang beberapa kali + tiap onReady, karena satu perintah
+     yang dikirim sebelum player siap itu hilang begitu aja —
+     itu sebabnya suara nggak pernah keluar. */
+  function effectiveVolume() {
+    return Math.round(state.volume * (spotName === "teras" ? .35 : 1));
+  }
+  function updateMuteBadge() {
+    var b = $("muteBadge");
+    if (b) b.classList.toggle("show", !!(state.muted && state.power));
+  }
+  function sendSoundState() {
+    if (state.muted) { ytCmd("mute"); return; }
+    ytCmd("unMute");
+    ytCmd("setVolume", [effectiveVolume()]);
+    ytCmd("playVideo");
+  }
+  var soundRetries = [];
+  function unmuteTV(fromGesture) {
+    if (fromGesture) state.userGestured = true;
+    if (state.muted) {
+      state.muted = false;
+      if (!state.volume) state.volume = 70;
+    }
+    updateMuteBadge();
+    sendSoundState();
+    soundRetries.forEach(clearTimeout); soundRetries = [];
+    [350, 1000, 2200].forEach(function (ms) {
+      soundRetries.push(setTimeout(sendSoundState, ms));
+    });
+  }
+  ["pointerdown", "touchstart", "keydown"].forEach(function (evName) {
+    document.addEventListener(evName, function (ev) {
+      /* M itu toggle mute: jangan di-unmute duluan di sini, nanti
+         toggleMute() malah nge-mute lagi dan M nggak bisa nyalain */
+      if (ev && (ev.key === "m" || ev.key === "M")) return;
+      if (!state.userGestured || state.muted) unmuteTV(true);
+    }, true);
+  });
+  $("muteBadge").addEventListener("click", function () {
+    unmuteTV(true); showOSD(volOSD(), 1600);
+  });
+  updateMuteBadge();
 
   /* ================= schedule UI ================= */
   var rowsWrap = $("scheduleRows");
@@ -3542,6 +4057,7 @@
   function setPower(on) {
     if (state.power === on && state.iframe) return;
     state.power = on;
+    if (typeof updateMuteBadge === "function") updateMuteBadge();
     document.body.classList.toggle("tv-off", !on);
     ledMesh.material.color.set(on ? 0x57e389 : 0xff4b3a);
     var line = $("powerLine");
@@ -3551,7 +4067,10 @@
       setTimeout(function () { staticBurst(420); }, 180);
       setTimeout(function () {
         loadTarget(currentTarget(), true);
-        showOSD(channelOSD() + (state.muted ? "\nSUARA MATI: VOL +" : ""), 3400);
+        showOSD("SEMUT…", 850);
+        setTimeout(function () {
+          if (state.power) showOSD(channelOSD() + (state.muted ? "\nSUARA MATI: VOL +" : ""), 3000);
+        }, 950);
       }, 320);
     } else {
       blip(500, .09, .04);
@@ -3567,7 +4086,8 @@
     else {
       staticBurst(460);
       setTimeout(function () { loadTarget(currentTarget(), true); }, 200);
-      showOSD(channelOSD());
+      showOSD("CH " + CHANNELS[state.idx].ch + " • SEMUT", 850);
+      setTimeout(function () { if (!state.semut && state.power) showOSD(channelOSD()); }, 950);
     }
     markSchedule();
   }
@@ -3597,17 +4117,18 @@
   }
   function changeVolume(delta) {
     ensureAudio();
-    if (delta > 0 && state.muted) { state.muted = false; ytCmd("unMute"); }
+    state.userGestured = true;
+    if (delta > 0 && state.muted) state.muted = false;
     state.volume = Math.min(100, Math.max(0, state.volume + delta));
-    if (state.volume === 0) { state.muted = true; ytCmd("mute"); }
-    ytCmd("setVolume", [state.volume]);
+    if (state.volume === 0) state.muted = true;
+    sendSoundState(); updateMuteBadge();
     blip(delta > 0 ? 1700 : 1100, .04, .03);
     showOSD(volOSD(), 1600);
   }
   function toggleMute() {
+    state.userGestured = true;
     state.muted = !state.muted;
-    ytCmd(state.muted ? "mute" : "unMute");
-    if (!state.muted) ytCmd("setVolume", [state.volume]);
+    sendSoundState(); updateMuteBadge();
     showOSD(volOSD(), 1600);
   }
   function toggleSemut() {
@@ -3652,7 +4173,7 @@
       blip(420, .09, .035); return;
     }
     ytMsg(""); collapsePaste();
-    state.custom = parsed; state.semut = false; state.muted = false;
+    state.custom = parsed; state.semut = false; unmuteTV(true);
     staticCanvas.classList.remove("on");
     if (!state.power) setPower(true);
     else {
@@ -3707,6 +4228,7 @@
   stage.addEventListener("pointercancel", function () {
     dragging = false; stage.classList.remove("dragging");
   });
+  stage.addEventListener("pointerleave", hideTooltip);
 
   /* glow for the original interactives */
   interactives.forEach(function (o) {
@@ -3731,6 +4253,17 @@
       var o = hits[i].object;
       while (o && !o.userData.action) o = o.parent;
       if (!o) continue;
+      /* hitbox di seberang dinding kiri cuma sah kalau sinarnya
+         beneran lewat bukaan jendela/pintu — label "Tanaman/
+         Jendela" nggak lagi bocor di dinding luar yang kosong */
+      var hp = hits[i].point, cp = camera.position;
+      if ((cp.x + 3.3) * (hp.x + 3.3) < 0 && Math.abs(hp.x - cp.x) > .001) {
+        var tt = (-3.3 - cp.x) / (hp.x - cp.x);
+        var cy2 = cp.y + (hp.y - cp.y) * tt, cz2 = cp.z + (hp.z - cp.z) * tt;
+        var thruWin = cz2 > WIN.z0 && cz2 < WIN.z1 && cy2 > WIN.y0 && cy2 < WIN.y1;
+        var thruDoor = cz2 > 1.05 && cz2 < 1.95 && cy2 > 0 && cy2 < 2.05;
+        if (!thruWin && !thruDoor) continue;
+      }
       if (!first) { first = o; firstDist = hits[i].distance; }
       if (o.userData.action === "cat" && !cat) { cat = o; catDist = hits[i].distance; }
       if (first && cat) break;
@@ -3750,7 +4283,8 @@
     setHover(obj);
     if (obj && obj.userData.label) {
       tooltip.textContent = obj.userData.label;
-      tooltip.style.left = cx + "px"; tooltip.style.top = cy + "px";
+      tooltip.style.left = Math.min(Math.max(cx, 84), window.innerWidth - 84) + "px";
+      tooltip.style.top = Math.max(cy, 56) + "px";
       tooltip.classList.add("show");
       stage.style.cursor = "pointer";
     } else {
@@ -3776,9 +4310,10 @@
       showOSD(state.playing ? "▶ PLAY" : "❚❚ PAUSE", 1400);
     }
     else if (a === "curtain") {
-      state.curtainOpen = !state.curtainOpen;
+      state.curtainOpen = curtainTarget < .8;
+      curtainTarget = state.curtainOpen ? 1 : .06;
       blip(800, .06, .025);
-      showToast(state.curtainOpen ? "Tirai dibuka lebar, lihat keluar rumah" : "Tirai setengah ditutup, agak redup…");
+      showToast(state.curtainOpen ? "Tirai dibuka lebar, lihat keluar rumah" : "Tirai ditutup rapat, kamar makin redup…");
     }
     else if (a === "fan") {
       objState.fanLevel = (objState.fanLevel + 1) % 4;
@@ -3797,19 +4332,25 @@
     else if (a === "drawerL" || a === "drawerR") {
       var key = a, drawer = dynRefs[a];
       objState[key] = !objState[key];
-      var zFrom = drawer.position.z, zTo = objState[key] ? -1.62 : -1.99;
-      tween(.65, function (k) { drawer.position.z = zFrom + (zTo - zFrom) * k; });
+      var zFrom = drawer.position.z, zTo = objState[key] ? -1.84 : -2.03;
+      var dHit = drawer.userData.hit;
+      if (dHit) dHit.userData.label = objState[key]
+        ? "Laci bufet — klik buat tutup" : "Laci bufet — klik buat buka";
+      tween(.65, function (k) {
+        drawer.position.z = zFrom + (zTo - zFrom) * k;
+        if (dHit) dHit.position.z = drawer.position.z + .03;
+      });
       tone(180, .25, "triangle", .035, objState[key] ? 120 : 90);
-      if (objState[key]) leanTo(a, a === "drawerL" ? .18 : -.18, -.34,
-        new THREE.Vector3(a === "drawerL" ? -.25 : .25, .18, -.55));
+      if (objState[key]) leanTo(a, a === "drawerL" ? .14 : -.14, -.30,
+        new THREE.Vector3(a === "drawerL" ? -.16 : .16, .10, -.30));
       else if (lean.id === a) { lean.target = 0; lean.id = null; }
       showToast(objState[key]
-        ? (a === "drawerL" ? "Laci kaset VCD sama album foto." : "Laci baterai remote, kabel, sama buku.")
+        ? (a === "drawerL" ? "Laci kaset audio sama album foto." : "Laci baterai remote, kabel, sama buku.")
         : "Lacinya ditutup lagi.");
     }
     else if (a === "vcd") {
       objState.tray = !objState.tray;
-      var tray = dynRefs.tray, tzFrom = tray.position.z, tzTo = objState.tray ? -1.72 : -2.0;
+      var tray = dynRefs.tray, tzFrom = tray.position.z, tzTo = objState.tray ? -1.84 : -2.06;
       tween(.7, function (k) { tray.position.z = tzFrom + (tzTo - tzFrom) * k; });
       tone(900, .12, "sine", .025, 620);
       if (objState.tray) leanTo("vcd", -.3, -.3, new THREE.Vector3(.3, .22, -.5));
@@ -3851,16 +4392,20 @@
     }
     else if (a === "clock") {
       tone(1200, .05, "square", .02); setTimeout(function () { tone(900, .05, "square", .02); }, 220);
-      showToast("Jam 07:05. Acara anak baru mulai.");
+      showToast("Jam " + (window.__clockText ? window.__clockText() : "07:05") + ". Acara anak baru mulai.");
       leanTo("clock", -.62, .42, new THREE.Vector3(.7, .75, -.9));
     }
     else if (a === "photo") {
       showToast("Foto keluarga, 1998. Yang kecil itu kamu.");
-      leanTo("photo", .6, .3, new THREE.Vector3(-.7, .6, -.9));
+      leanTo("photo", .44, .16, new THREE.Vector3(-.42, .32, -.5));
     }
     else if (a === "sofa") {
       if (spotName !== "sofa") goSpot("sofa");
       else { showToast("Sudah duduk di sofa. Remote-nya di lengan sofa."); tone(160, .2, "sine", .04, 90); }
+    }
+    else if (a === "table") {
+      tone(320, .14, "triangle", .025, 200);
+      showToast("Meja kopi. Sofanya di sebelah sana, klik sofanya buat duduk.");
     }
     else if (a === "plant") {
       tone(600, .3, "sine", .02, 300);
@@ -3868,6 +4413,15 @@
     }
     else if (a === "chair") {
       tone(240, .18, "triangle", .03, 150);
+      var ch = dynRefs.chairModel;
+      if (ch) {
+        var cxFrom = ch.position.x, czFrom = ch.position.z;
+        var cxTo = cxFrom > -2.0 ? -2.10 : -1.92, czTo = czFrom > -1.6 ? -1.70 : -1.52;
+        tween(.5, function (k) {
+          ch.position.x = cxFrom + (cxTo - cxFrom) * k;
+          ch.position.z = czFrom + (czTo - czFrom) * k;
+        });
+      }
       showToast("Kursi plastiknya digeser, bunyi sreek.");
     }
     else if (a === "dispenser") {
@@ -3903,7 +4457,7 @@
           ball.position.z = bz + Math.sin(k * Math.PI * 2) * .12;
           ball.position.y = Math.abs(Math.sin(k * Math.PI * 3)) * .16 * (1 - k);
           ball.rotation.z = k * 6;
-        }, function () { ball.position.set(bx, 0, bz); ball.rotation.z = 0; });
+        }, function () { ball.position.set(bx, -.012, bz); ball.rotation.z = 0; });
       }
       tone(200, .15, "sine", .045, 90);
       showToast("Bolanya mantul-mantul di pojok.");
@@ -3912,7 +4466,7 @@
       objState.bag = !objState.bag;
       tone(650, .12, "triangle", .025, 420);
       showToast(objState.bag ? "Isi tas: buku PR, kotak pensil, bekal roti." : "Tasnya ditutup. PR-nya nanti saja.");
-      if (objState.bag) leanTo("bag", 1.05, -.25, new THREE.Vector3(-1.0, .3, .1));
+      if (objState.bag) leanTo("bag", 1.15, -.25, new THREE.Vector3(-1.15, .28, .05));
       else if (lean.id === "bag") { lean.target = 0; lean.id = null; }
     }
     else if (a === "pillow") {
@@ -3931,7 +4485,7 @@
       objState.gate = !objState.gate;
       var gate = outsideRefs.gate;
       if (gate) {
-        var gFrom = gate.rotation.y, gTo = objState.gate ? -.08 : -.85;
+        var gFrom = gate.rotation.y, gTo = objState.gate ? -1.25 : 0;
         tween(1.0, function (k) { gate.rotation.y = gFrom + (gTo - gFrom) * k; });
       }
       tone(160, .55, "sawtooth", .012, 110);
@@ -3979,8 +4533,11 @@
         tone(2100, .35, "sine", .035);
         showToast("Tukang sayurnya nengok: \"Sayur, Bu!\"");
       } else if (a === "agentCat") {
-        tone(900, .25, "sine", .03, 1300);
-        showToast("Kucingnya nengok, terus jalan lagi. Sombong.");
+        /* dipanggil: berhenti, nengok, mendekat ke pagar, ngeong */
+        if (agent) agent.pauseT = 4.5;
+        tone(760, .3, "sine", .04, 1080);
+        setTimeout(function () { tone(1080, .32, "sine", .035, 640); }, 280);
+        showToast("Meong! Kucing tetangga nengok, terus mendekat ke pagar.");
       } else {
         showToast("Tetangganya dadah-dadah balik.");
         if (agent) agent.group.traverse(function (o) {
@@ -4029,6 +4586,14 @@
   }
   var _corner = new THREE.Vector3();
   function updateScreenQuad() {
+    /* iframe TV itu overlay DOM, nggak ke-occlude dinding: dari
+       teras / pas kamera membelakangi TV dia nongol jadi "foto
+       kecil nempel dinding luar". Sembunyikan di luar rumah dan
+       saat TV di belakang kamera. */
+    if (camera.position.x < -3.38) { screenWrap.style.visibility = "hidden"; return; }
+    var toTV = _corner.set(0, .75, -2.18).sub(camera.position);
+    var camDir = new THREE.Vector3(); camera.getWorldDirection(camDir);
+    if (toTV.dot(camDir) < .15) { screenWrap.style.visibility = "hidden"; return; }
     var W = window.innerWidth, H = window.innerHeight;
     var local = [
       [SCREEN_LOCAL.x0, SCREEN_LOCAL.y1], [SCREEN_LOCAL.x1, SCREEN_LOCAL.y1],
@@ -4071,7 +4636,7 @@
     camera.fov = baseFov + (70 - baseFov) * k;
     if (!/pose=(pressclose|restclose)/.test(window.location.search)) {
       CAM_BASE.set(0, .50 + .02 * k, -.58 - .04 * k);
-      framePitch = .05 - .025 * k;
+      framePitch = -.06 - .02 * k;
       [legL, legR].forEach(function (leg) {
         ["hip", "knee", "ankle"].forEach(function (joint) {
           leg.rest[joint].lerpVectors(leg.desk[joint], leg.port[joint], k);
@@ -4080,7 +4645,7 @@
           leg.rest[a] = leg.desk[a] + (leg.port[a] - leg.desk[a]) * k;
         });
         leg.hip.copy(leg.rest.hip);
-        leg.foot.scale.set(1.08 + .02 * k, 1.38 + .03 * k, 1.38 + .03 * k);
+        leg.foot.scale.set(1.34 + .02 * k, 1.26 + .02 * k, 1.18 + .02 * k);
         if (!pressAnim) {
           leg.knee.copy(leg.rest.knee);
           leg.footYaw = leg.rest.yaw;
@@ -4312,7 +4877,7 @@
   var frameNo = 0;
   /* FPS-guard: ukur waktu render murni (bukan jeda throttle 40ms).
      Mode otomatis saja; manual nggak diganggu. */
-  var renderEMA = 8, guardFrames = 0, guardCooldown = 0, probeFrames = 0;
+  var renderEMA = 8, guardFrames = 0, guardCooldown = 0, probeFrames = 0, upFrames = 0;
   function fpsGuard(renderMs) {
     renderEMA += (renderMs - renderEMA) * .06;
     if (autoProbing) {
@@ -4339,6 +4904,17 @@
         console.info("FPS-guard: kualitas turun ke " + qualityTier);
       }
     } else guardFrames = Math.max(0, guardFrames - 2);
+    /* Naik lagi dari Hemat: probe awal bisa kena decode aset/compile
+       shader, dan safeGL mematikan probe sama sekali — tanpa ini
+       mode otomatis nyangkut di Hemat selamanya walau GPU sanggup.
+       Ambang 9ms jauh di bawah ambang turun 27ms, jadi nggak osilasi. */
+    if (qualityTier === "low" && renderEMA < 9) {
+      if (++upFrames > 240) {
+        upFrames = 0; guardCooldown = 600;
+        applyTier("balanced");
+        console.info("FPS-guard: kualitas naik ke balanced");
+      }
+    } else upFrames = 0;
   }
   function animate() {
     if ((frameNo++ % TIERS[qualityTier].shadowEvery) === 0)
@@ -4364,11 +4940,14 @@
       (reduced ? 0 : Math.sin(t * .9) * .004);
     camera.rotation.z = reduced ? 0 : Math.sin(t * .55) * .0035;
     /* sun: pagi vs siangan + curtain */
-    curtainAnim += ((state.curtainOpen ? 1 : .75) - curtainAnim) * Math.min(dt * 3.2, 1);
+    curtainAnim += (curtainTarget - curtainAnim) * Math.min(dt * 2.6, 1);
     var cz = (WIN.z0 + WIN.z1) / 2;
-    curtainL.position.z = cz - .17 - curtainAnim * .52;
-    curtainR.position.z = cz + .17 + curtainAnim * .52;
-    curtainL.scale.x = curtainR.scale.x = 1 - curtainAnim * .55;
+    curtainL.position.z = cz - .2 - curtainAnim * .58;
+    curtainR.position.z = cz + .2 + curtainAnim * .58;
+    /* lebar panel itu sumbu z (model diputar 90°): remas di z biar
+       tirai ngumpul di pinggir pas dibuka, bukan cuma geser dikit */
+    curtainL.scale.z = curtainR.scale.z = 1 - curtainAnim * .6;
+    curtainL.scale.x = curtainR.scale.x = 1 + curtainAnim * .35;
     updateRain(dt, t);
     /* angin pagi di daun; hujan = goyang lebih kencang */
     if (!reduced) foliageSway.forEach(function (hd) {
@@ -4376,12 +4955,14 @@
       hd.rotation.z = Math.sin(t * .9 + hd.userData.swayPhase) * amp;
       hd.rotation.x = Math.cos(t * .7 + hd.userData.swayPhase * 1.7) * amp * .7;
     });
-    var sunTarget = (state.siang ? 3.3 : 2.7) * (1 - .58 * rainK);
-    sun.intensity += ((sunTarget * (.34 + .66 * curtainAnim)) - sun.intensity) * dt * 3;
+    var sunTarget = (state.siang ? 4.1 : 2.7) * (1 - .58 * rainK);
+    /* di teras matahari penuh (tirai cuma ngatur redup di dalam);
+       luar rumah memang lebih pucat/terang dari interior */
+    sun.intensity += ((sunTarget * (spotName === "teras" ? 1 : .34 + .66 * curtainAnim)) - sun.intensity) * dt * 3;
     sun.color.set(state.siang ? 0xfff0d0 : 0xffd9ae);
     if (rainK > .02) sun.color.lerp(new THREE.Color(0xb9c4c9), rainK * .8);
     sun.position.y += (((state.siang ? 6.4 : 4.4)) - sun.position.y) * dt * 2;
-    var shaftK = (.16 - .055 * curtainAnim + (state.siang ? .035 : 0)) * (1 - rainK);
+    var shaftK = (.16 - .055 * curtainAnim + (state.siang ? .11 : 0)) * (1 - rainK);
     shaftPlanes.forEach(function (sp, i) {
       sp.material.opacity = shaftK * sp.userData.baseOpacity *
         (0.88 + 0.12 * Math.sin(t * .7 + i * 1.9) * Math.sin(t * .23 + i));
@@ -4389,14 +4970,14 @@
     dust.material.opacity = (.16 + .3 * curtainAnim) * (1 - .75 * rainK);
     /* hemisphere = cahaya langit: di teras lebih terasa (area
        bayangan atap nggak hitam pekat), di dalam tetap redup */
-    hemi.intensity = (.10 + .14 * curtainAnim + (state.siang ? .05 : 0) +
-      (spotName === "teras" ? .30 : 0)) * (1 - .15 * rainK);
+    hemi.intensity = (.10 + .14 * curtainAnim + (state.siang ? .10 : 0) +
+      (spotName === "teras" ? .42 : 0)) * (1 - .15 * rainK);
     scene.environmentIntensity = TIERS[qualityTier].env *
-      (0.82 + 0.3 * curtainAnim) * (1 - .28 * rainK) * (state.siang ? 1.12 : 1);
+      (0.82 + 0.3 * curtainAnim) * (1 - .28 * rainK) * (state.siang ? 1.28 : 1);
     /* adaptasi mata: di teras pemandangannya lebih terang, jadi
        exposure TURUN dikit (dulu malah naik +.13 = putih semua);
        transisinya pelan kayak mata menyesuaikan */
-    renderer.toneMappingExposure += (((state.siang ? .90 : .82) + curtainAnim * .04 - .05 * rainK + (spotName === "teras" ? -.02 : 0)) - renderer.toneMappingExposure) * Math.min(dt * 1.6, 1);
+    renderer.toneMappingExposure += (((state.siang ? .97 : .82) + curtainAnim * .04 - .05 * rainK + (spotName === "teras" ? -.02 : 0)) - renderer.toneMappingExposure) * Math.min(dt * 1.6, 1);
     scene.fog.near = 15 - 7 * rainK;
     scene.fog.far = 36 - 14 * rainK;
     /* fan */
@@ -4404,8 +4985,10 @@
     if (fanBlades) fanBlades.rotation.z -= fanSpeed * dt;
     if (fanBlur) fanBlur.material.opacity = Math.min(fanSpeed / 26, 1) * .17;
     if (fanHead && !reduced) fanHead.rotation.y = Math.sin(t * .55) * (objState.fanLevel ? .5 : .12);
-    /* clock second hand */
+    /* wall clock advances from 07:05 with real elapsed time */
     if (clockHands.second) clockHands.second.rotation.z = -((t % 60) / 60) * Math.PI * 2;
+    if (clockHands.minute) clockHands.minute.rotation.z = -(((5 + t / 60) % 60) / 60) * Math.PI * 2;
+    if (clockHands.hour) clockHands.hour.rotation.z = -(((7 + (5 + t / 60) / 60) % 12) / 12) * Math.PI * 2;
     /* dust drift */
     dust.rotation.y = Math.sin(t * .05) * .02;
     dust.position.y = Math.sin(t * .3) * .02;
@@ -4539,6 +5122,7 @@
       spawnAgent("motor", { dir: 1, z: .8 });
       spawnAgent("car", { dir: -1, z: -4.6 });
       spawnAgent("cyclist", { dir: 1, z: -5.4 });
+      spawnAgent("cat", { dir: 1, z: -5.2 });
     }
   } else {
     setTimeout(function () { if (!state.rain) spawnAgent("motor", { dir: 1 }); }, 2500);
@@ -4604,9 +5188,13 @@
   try { openParam = new URLSearchParams(window.location.search).get("open") || ""; } catch (e) {}
   if (openParam === "drawerL" || openParam === "drawerR") {
     objState[openParam] = true;
-    dynRefs[openParam].position.z = -1.62;
-    leanTo(openParam, openParam === "drawerL" ? .18 : -.18, -.34,
-      new THREE.Vector3(openParam === "drawerL" ? -.25 : .25, .18, -.55));
+    dynRefs[openParam].position.z = -1.84;
+    if (dynRefs[openParam].userData.hit) {
+      dynRefs[openParam].userData.hit.position.z = -1.81;
+      dynRefs[openParam].userData.hit.userData.label = "Laci bufet — klik buat tutup";
+    }
+    leanTo(openParam, openParam === "drawerL" ? .14 : -.14, -.30,
+      new THREE.Vector3(openParam === "drawerL" ? -.16 : .16, .10, -.30));
     lean.k = 1; $("hint").classList.add("gone");
   } else if (openParam === "door") {
     objState.door = true; dynRefs.doorHinge.rotation.y = -1.85;
@@ -4616,9 +5204,10 @@
   }
   markSchedule();
   setTimeout(function () { loadTarget(currentTarget(), false); }, 1200);
+  setTimeout(function () { showOSD("SEMUT…", 1100); }, 900);
   setTimeout(function () {
-    showOSD(channelOSD() + "\nSUARA MATI: VOL +", 4200);
-  }, 900);
+    showOSD(channelOSD() + "\nSUARA MATI: VOL +", 3400);
+  }, 2150);
   setTimeout(function () { $("hint").classList.add("gone"); }, 8000);
   setInterval(function () {
     if (!state.busy && Math.random() < .5) toeWiggle();
