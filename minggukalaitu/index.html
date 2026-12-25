@@ -647,15 +647,15 @@
   tvSpot.target.position.set(0, .05, -.55);
   scene.add(tvSpot); scene.add(tvSpot.target);
   /* soft CRT rim so the kid feet pop from the dim rug */
-  var footGlow = new THREE.PointLight(0xffd9b0, 0.75, 1.9, 1.7);
+  var footGlow = new THREE.PointLight(0xffe2c8, 0.32, 1.9, 1.7);
   footGlow.position.set(0, 0.42, -2.0); scene.add(footGlow);
   /* warm fill from the kid's own viewpoint: without it the medial
      ankle/foot surfaces receive almost no light and read as black
      patches between cuff and foot */
   var sofaFill = new THREE.PointLight(0xffd9b0, 0.55, 3.2, 1.8);
   sofaFill.position.set(1.9, 1.7, -0.5); scene.add(sofaFill);
-  var legFill = new THREE.PointLight(0xffd2a8, 1.65, 2.3, 1.55);
-  legFill.position.set(0, 0.44, -0.70); scene.add(legFill);
+  var legFill = new THREE.PointLight(0xffe9d6, 1.10, 2.3, 1.55);
+  legFill.position.set(0, 0.46, -0.92); scene.add(legFill);
 
   /* ================= loading ================= */
   var manager = new THREE.LoadingManager();
@@ -3296,7 +3296,7 @@
      feet to camera; left foot flops outward, only the right works. */
   var pajamaMat = new THREE.MeshPhysicalMaterial({ map: pajamaTex, color: 0xd6e4ee,
     roughness: .92, normalMap: linenNormal, normalScale: new THREE.Vector2(.45, .45),
-    emissive: 0x1d2c3a, emissiveIntensity: .42, envMapIntensity: .35,
+    emissive: 0x1d2c3a, emissiveIntensity: .38, envMapIntensity: .35,
     sheen: .65, sheenRoughness: .75, sheenColor: new THREE.Color(0x9fc4e0),
     side: THREE.DoubleSide });
   /* REAL skin texture: MakeHuman system assets CC0 pack,
@@ -3315,10 +3315,10 @@
   skinRoughTex.colorSpace = THREE.NoColorSpace;
   skinRoughTex.wrapS = skinRoughTex.wrapT = THREE.RepeatWrapping;
   skinRoughTex.repeat.set(3, 3);
-  var skinMat = new THREE.MeshPhysicalMaterial({ map: skinTex, color: 0xdcc4ae, roughness: .62,
-    roughnessMap: skinRoughTex, emissive: 0x45220f, emissiveIntensity: .18,
-    envMapIntensity: .38, specularIntensity: .55,
-    sheen: .4, sheenRoughness: .55, sheenColor: new THREE.Color(0xffb38a) });
+  var skinMat = new THREE.MeshPhysicalMaterial({ map: skinTex, color: 0xcdb69e, roughness: .80,
+    roughnessMap: skinRoughTex, emissive: 0x2a160b, emissiveIntensity: .13,
+    envMapIntensity: .3, specularIntensity: .28,
+    sheen: .15, sheenRoughness: .7, sheenColor: new THREE.Color(0xd9a37e), side: THREE.DoubleSide });
   var THIGH_LEN = .310, SHIN_LEN = .330;
   function makeLeg(side, rest) {
     var leg = {
@@ -3327,39 +3327,41 @@
       thighG: new THREE.Group(), shinG: new THREE.Group(), foot: new THREE.Group(),
       footPitch: rest.pitch, footYaw: rest.yaw, footRoll: rest.roll || 0
     };
-    leg.foot.scale.set(1.34, 1.26, 1.18); /* chunky short kid foot, matched pair L/R */
+    leg.foot.scale.set(1.34, 1.22, 1.34);
+    leg.hipCap = new THREE.Mesh(new THREE.SphereGeometry(.088, 20, 14), pajamaMat);
+    leg.hipCap.scale.set(1, .82, 1.25); scene.add(leg.hipCap); /* chunky short kid foot, matched pair L/R */
     scene.add(leg.thighG); scene.add(leg.shinG); scene.add(leg.foot);
     return leg;
   }
   /* rest: heels planted on the rug, toes pointing at the TV, tops of
      the feet to camera — low pitch, never soles-as-boards */
   var legL = makeLeg(-1, {
-    hip: new THREE.Vector3(-.135, .09, -.80),
-    knee: new THREE.Vector3(-.165, .185, -1.04),
-    ankle: new THREE.Vector3(-.23, .095, -1.31),
-    pitch: .34, yaw: .30, roll: -.30
+    hip: new THREE.Vector3(-.13, .09, -1.06),
+    knee: new THREE.Vector3(-.175, .16, -1.34),
+    ankle: new THREE.Vector3(-.215, .09, -1.63),
+    pitch: .58, yaw: .10, roll: -.10
   });
   var legR = makeLeg(1, {
-    hip: new THREE.Vector3(.135, .09, -.79),
-    knee: new THREE.Vector3(.165, .195, -1.03),
-    ankle: new THREE.Vector3(.225, .095, -1.30),
-    pitch: .28, yaw: -.08, roll: .05
+    hip: new THREE.Vector3(.13, .09, -1.05),
+    knee: new THREE.Vector3(.175, .17, -1.33),
+    ankle: new THREE.Vector3(.215, .09, -1.62),
+    pitch: .52, yaw: -.04, roll: .03
   });
   legL.desk = { hip: legL.rest.hip.clone(), knee: legL.rest.knee.clone(), ankle: legL.rest.ankle.clone(),
                 pitch: legL.rest.pitch, yaw: legL.rest.yaw, roll: legL.rest.roll };
   legR.desk = { hip: legR.rest.hip.clone(), knee: legR.rest.knee.clone(), ankle: legR.rest.ankle.clone(),
                 pitch: legR.rest.pitch, yaw: legR.rest.yaw, roll: legR.rest.roll };
   legL.port = {
-    hip: new THREE.Vector3(-.115, .09, -.96),
-    knee: new THREE.Vector3(-.14, .175, -1.20),
-    ankle: new THREE.Vector3(-.18, .095, -1.48),
-    pitch: .34, yaw: .28, roll: -.30
+    hip: new THREE.Vector3(-.11, .09, -1.12),
+    knee: new THREE.Vector3(-.145, .16, -1.40),
+    ankle: new THREE.Vector3(-.175, .075, -1.68),
+    pitch: .58, yaw: .10, roll: -.10
   };
   legR.port = {
-    hip: new THREE.Vector3(.115, .09, -.95),
-    knee: new THREE.Vector3(.14, .185, -1.19),
-    ankle: new THREE.Vector3(.18, .095, -1.47),
-    pitch: .28, yaw: -.06, roll: .05
+    hip: new THREE.Vector3(.11, .09, -1.11),
+    knee: new THREE.Vector3(.145, .17, -1.39),
+    ankle: new THREE.Vector3(.175, .075, -1.67),
+    pitch: .52, yaw: -.04, roll: .03
   };
   loadGLB("kidlegs", function (g) {
     var parts = {};
@@ -3378,12 +3380,17 @@
         mesh.castShadow = false; mesh.receiveShadow = false;
         mesh.scale.x = mirror;
         if (spec[0] === "pajThigh") {
-          mesh.position.y = -.055; /* thigh cloth runs back under the blanket/frame edge */
-          mesh.scale.x = mirror * 1.08; mesh.scale.z = 1.08;
+          mesh.position.y = -.11; /* thigh cloth runs back under the blanket/frame edge */
+          mesh.scale.x = mirror * .68; mesh.scale.z = .68;
         }
+        if (spec[0] === "skinShin") { mesh.scale.x = mirror * .62; mesh.scale.z = .62; }
+        if (spec[0] === "skinThigh") { mesh.scale.x = mirror * .66; mesh.scale.z = .66; }
         if (spec[0] === "pajShin") {
-          mesh.position.y = .030; mesh.scale.y = .80;
-          mesh.scale.x = mirror * .85; mesh.scale.z = .85;
+          /* mesh y spans -.105..215: stretch so cuff top lands just
+             past the ankle joint and covers the shin/foot junction
+             (was ending 15cm short = brown ankle band + floating foot) */
+          mesh.position.y = .015; mesh.scale.y = 1.52;
+          mesh.scale.x = mirror * .58; mesh.scale.z = .58;
         }
         spec[1].add(mesh);
       });
@@ -3405,7 +3412,7 @@
       }
     });
     a.scale.set(2.6, .75, 1.5);
-    a.position.set(0, .02, -.74);
+    a.position.set(0, .03, -.92);
     a.rotation.set(-.35, 0, .04);
     scene.add(a);
   });
@@ -3418,6 +3425,7 @@
     group.scale.set(.98, Math.min(len / restLen, 1.05), .98);
   }
   function updateLeg(leg) {
+    if (leg.hipCap) leg.hipCap.position.copy(leg.hip).add(new THREE.Vector3(0, .01, .03));
     orientSegment(leg.thighG, leg.hip, leg.knee, THIGH_LEN);
     orientSegment(leg.shinG, leg.knee, leg.ankle, SHIN_LEN);
     leg.foot.position.copy(leg.ankle);
@@ -3427,7 +3435,7 @@
   /* invisible click target over right foot/leg */
   var footHit = new THREE.Mesh(new THREE.BoxGeometry(.42, .5, .95),
     new THREE.MeshBasicMaterial({ visible: false }));
-  footHit.position.set(.17, .26, -1.26);
+  footHit.position.set(.18, .24, -1.45);
   footHit.userData = { action: "foot", label: "Ganti channel pakai kaki 👣" };
   scene.add(footHit); interactives.push(footHit);
   interactives.push(curtainL, curtainR);
@@ -3435,9 +3443,9 @@
   /* ONE foot does all the pressing: right foot stretches up, taps, and if
      you spam CH it stays up there poking the button; left foot never moves. */
   var pressAnim = null, pressK = 0;
-  var PRESS_PITCH = .70;
-  var PRESS_ROLL = .12;                 /* sole + toe pads face the TV */
-  var PAD_LOCAL = new THREE.Vector3(-.022, -.04, -.155); /* big-toe pad, MakeHuman foot */
+  var PRESS_PITCH = .86;
+  var PRESS_ROLL = .20;                 /* sole + toe pads face the TV */
+  var PAD_LOCAL = new THREE.Vector3(-.030, -.052, -.126); /* big-toe pad, MakeHuman foot */
   var freezePose = false;                 /* ?pose=press verification aid */
   var _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikP = new THREE.Vector3();
   function solveKnee(hip, ankle, l1, l2, out) {
@@ -3446,17 +3454,16 @@
     _ikA.normalize();
     var a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
     var h = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
-    _ikP.set(.95, -.05, .10).addScaledVector(_ikA, -_ikPDot(_ikA)).normalize();
+    _ikP.set(.62, .78, -.05).addScaledVector(_ikA, -_ikPDot(_ikA)).normalize();
     out.copy(hip).addScaledVector(_ikA, a).addScaledVector(_ikP, h);
     return out;
   }
-  function _ikPDot(dir) { return .95 * dir.x - .05 * dir.y + .10 * dir.z; }
+  function _ikPDot(dir) { return .62 * dir.x + .78 * dir.y - .05 * dir.z; }
   function pressStaging() {
     return {
       hipFrom: legR.rest.hip.clone(),
-      hipTo: new THREE.Vector3(.09, .12, -1.42),
-      l1: legR.rest.hip.distanceTo(legR.rest.knee),
-      l2: legR.rest.knee.distanceTo(legR.rest.ankle)
+      hipTo: new THREE.Vector3(.14, .06, -1.20),
+      l1: .34, l2: .36
     };
   }
   function footPress(targetMesh, onTap) {
@@ -3466,7 +3473,7 @@
     /* ankle target solved from the pad: pad centre touches button face */
     var contact = btnWorld.clone().add(new THREE.Vector3(0, .004, .017));
     var offset = PAD_LOCAL.clone().multiply(legR.foot.scale)
-      .applyEuler(new THREE.Euler(PRESS_PITCH, -.10, PRESS_ROLL));
+      .applyEuler(new THREE.Euler(PRESS_PITCH, -.45, PRESS_ROLL));
     var to = contact.sub(offset);
     if (pressAnim && pressAnim.phase !== "return") {
       /* already up: stay up, just poke again */
@@ -3535,7 +3542,7 @@
     }
     pressK = k;
     var ankle = a.from.clone().lerp(a.to, k);
-    ankle.y += Math.sin(k * Math.PI) * .13;
+    ankle.y += Math.sin(k * Math.PI) * .07;
     if (a.phase === "hold" && a.bounce > 0)
       ankle.z -= Math.sin(a.bounce * Math.PI) * .02;   /* toe poke dip into the button */
     if (a.phase === "return" && a.t > .72)
@@ -3544,9 +3551,13 @@
     /* body scoots toward the TV, knee solved by IK: segment lengths
        stay kid-sized, no long diagonal beam across the frame */
     legR.hip.lerpVectors(a.hipFrom, a.hipTo, k);
+    /* whole body scoots: left leg drags forward on the rug too */
+    legL.hip.set(legL.rest.hip.x, legL.rest.hip.y, legL.rest.hip.z - .10 * k);
+    legL.knee.set(legL.rest.knee.x, legL.rest.knee.y, legL.rest.knee.z - .10 * k);
+    legL.ankle.set(legL.rest.ankle.x, legL.rest.ankle.y, legL.rest.ankle.z - .10 * k);
     solveKnee(legR.hip, legR.ankle, a.l1, a.l2, legR.knee);
     legR.footPitch = legR.rest.pitch + k * (PRESS_PITCH - legR.rest.pitch);
-    legR.footYaw = legR.rest.yaw * (1 - k) + k * -.10;
+    legR.footYaw = legR.rest.yaw * (1 - k) + k * -.45;
     legR.footRoll = (legR.rest.roll || 0) * (1 - k) + k * PRESS_ROLL;
   }
   var wiggleT = 0;
@@ -4648,8 +4659,8 @@
     var baseFov = camera.aspect < 1.2 ? 62 : 55;
     camera.fov = baseFov + (70 - baseFov) * k;
     if (!/pose=(pressclose|restclose)/.test(window.location.search)) {
-      CAM_BASE.set(0, .50 + .02 * k, -.58 - .04 * k);
-      framePitch = -.06 - .02 * k;
+      CAM_BASE.set(0, .44 + .02 * k, -.80 - .06 * k);
+      framePitch = -.035 - .02 * k;
       [legL, legR].forEach(function (leg) {
         ["hip", "knee", "ankle"].forEach(function (joint) {
           leg.rest[joint].lerpVectors(leg.desk[joint], leg.port[joint], k);
@@ -4658,14 +4669,14 @@
           leg.rest[a] = leg.desk[a] + (leg.port[a] - leg.desk[a]) * k;
         });
         leg.hip.copy(leg.rest.hip);
-        leg.foot.scale.set(1.34 + .02 * k, 1.26 + .02 * k, 1.18 + .02 * k);
+        leg.foot.scale.set(1.34 + .04 * k, 1.22 + .03 * k, 1.34 + .04 * k);
         if (!pressAnim) {
           leg.knee.copy(leg.rest.knee);
           leg.footYaw = leg.rest.yaw;
           if (leg === legR) leg.footRoll = leg.rest.roll;
         }
       });
-      footHit.position.set(.17 - .05 * k, .26, -1.36 - .06 * k);
+      footHit.position.set(.18 - .04 * k, .24, -1.45 - .05 * k);
     }
     camera.updateProjectionMatrix();
     if (typeof resizePost === "function") resizePost(w, h);
@@ -4945,11 +4956,11 @@
     var bob = reduced ? 0 : Math.sin(t * 1.15) * .008;
     var camBase = spotPos || CAM_BASE;
     camera.position.set(camBase.x + lean.off.x * lean.k,
-      camBase.y + bob + lean.off.y * lean.k,
-      camBase.z - pressK * .07 + lean.off.z * lean.k);
+      camBase.y + bob + pressK * .055 + lean.off.y * lean.k,
+      camBase.z - pressK * .13 + lean.off.z * lean.k);
     camera.rotation.order = "YXZ";
     camera.rotation.y = yaw + (lean.yaw - yaw) * lean.k;
-    camera.rotation.x = pitch + framePitch + (lean.pitch - pitch) * lean.k +
+    camera.rotation.x = pitch + framePitch + pressK * .07 + (lean.pitch - pitch) * lean.k +
       (reduced ? 0 : Math.sin(t * .9) * .004);
     camera.rotation.z = reduced ? 0 : Math.sin(t * .55) * .0035;
     /* sun: pagi vs siangan + curtain */
@@ -5104,7 +5115,7 @@
     btnMeshes.chUp.getWorldPosition(btnW);
     var contactP = btnW.clone().add(new THREE.Vector3(0, .004, .017));
     var offsetP = PAD_LOCAL.clone().multiply(legR.foot.scale)
-      .applyEuler(new THREE.Euler(PRESS_PITCH, -.10, PRESS_ROLL));
+      .applyEuler(new THREE.Euler(PRESS_PITCH, -.45, PRESS_ROLL));
     state.busy = true;
     var stagingP = pressStaging();
     pressAnim = { phase: "hold", t: 1, dur: .62, bounce: 0, onTap: null,
