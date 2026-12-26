@@ -4,8 +4,8 @@
 
 # Bywan
 
-**Sumber [bywan.my.id](https://bywan.my.id)** — portfolio, halaman intro
-app, dan ruang-ruang kecil yang tinggal di domain yang sama.
+**Rumah [bywan.my.id](https://bywan.my.id) punya gw** — portfolio gw,
+halaman intro app gw, dan ruang-ruang kecil yang tinggal di domain yang sama.
 
 [![bywan.my.id](https://img.shields.io/badge/bywan.my.id-live-e50914?style=flat-square)](https://bywan.my.id)
 ![GitHub Pages](https://img.shields.io/badge/deploy-GitHub%20Pages-1a1a1a?style=flat-square)
@@ -17,16 +17,20 @@ app, dan ruang-ruang kecil yang tinggal di domain yang sama.
 
 ---
 
-Repo ini adalah rumahnya **bywan.my.id**: satu repo, satu domain, beberapa
-ruang. Root-nya portfolio, folder-foldernya halaman dan app lain yang
-di-deploy dari tempat yang sama.
+Ini repo di balik **bywan.my.id** punya gw: satu repo, satu domain,
+beberapa ruang. Root-nya portfolio gw, folder-foldernya halaman dan app
+lain yang gw deploy dari tempat yang sama.
+
+Portfolio-nya lagi gw redesign bareng Muse — preview-nya di fork dulu
+sebelum live, jadi yang lu lihat di bywan.my.id sekarang belum final.
+Jangan anggap itu versi jadinya.
 
 ## Yang tinggal di sini
 
 | Alamat | Isinya |
 |---|---|
-| [bywan.my.id](https://bywan.my.id) | Portfolio Bywan — brand & motion designer |
-| [bywan.my.id/oasis](https://bywan.my.id/oasis/) | Halaman intro **Oasis**, music player ringan (Windows + Android), sekalian tempat download-nya |
+| [bywan.my.id](https://bywan.my.id) | Portfolio gw — gw brand & motion designer. Lagi gw redesign bareng Muse, preview di fork dulu |
+| [bywan.my.id/oasis](https://bywan.my.id/oasis/) | Halaman intro **Oasis**, music player yang gw bikin biar ringan |
 | [bywan.my.id/minggukalaitu](https://bywan.my.id/minggukalaitu) | **Minggu Kala Itu** — ruang Minggu pagi masa kecil, TV tabung yang bisa muter video YouTube |
 
 ## Isi repo
@@ -45,7 +49,7 @@ di-deploy dari tempat yang sama.
 
 ## Deploy
 
-GitHub Pages dari branch `main`, domain custom lewat file
+Gw deploy pakai GitHub Pages dari branch `main`, domain custom lewat file
 [`CNAME`](CNAME). Push ke `main` = live di bywan.my.id. Folder baru di repo
 ini otomatis jadi alamat baru di bawah domain yang sama.
 
