@@ -11,7 +11,7 @@ pengantar aplikasi gw, dan ruang-ruang kecil dalam domain yang sama.
 ![GitHub Pages](https://img.shields.io/badge/deploy-GitHub%20Pages-1a1a1a?style=flat-square)
 
 [Yang gw host di sini](#yang-gw-host-di-sini) · [Isi repo](#isi-repo) ·
-[Deploy](#deploy)
+[Deploy](#deploy) · [English](README.en.md)
 
 </div>
 
@@ -30,7 +30,7 @@ fork sebelum live. Versi yang saat ini tampil di bywan.my.id belum final.
 |---|---|
 | [bywan.my.id](https://bywan.my.id) | Portfolio gw sebagai brand & motion designer; sedang gw redesign bersama Muse, preview di fork terlebih dahulu |
 | [bywan.my.id/oasis](https://bywan.my.id/oasis/) | Halaman pengantar **Oasis**, pemutar musik ringan yang gw mengembangkan |
-| [bywan.my.id/minggukalaitu](https://bywan.my.id/minggukalaitu) | **Minggu Kala Itu** — ruang Minggu pagi masa kecil, TV tabung yang bisa muter video YouTube |
+| [bywan.my.id/minggukalaitu](https://bywan.my.id/minggukalaitu) | **Minggu Kala Itu** — ruang Minggu pagi masa kecil dengan TV tabung yang dapat memutar video YouTube |
 
 ## Isi repo
 
