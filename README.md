@@ -4,13 +4,13 @@
 
 # Bywan
 
-**Sumber [bywan.my.id](https://bywan.my.id)** — portfolio gw, halaman
-pengantar aplikasi gw, dan ruang-ruang kecil dalam domain yang sama.
+**Sumber [bywan.my.id](https://bywan.my.id)** — portfolio Bywan, halaman
+pengantar aplikasi, dan ruang-ruang kecil dalam domain yang sama.
 
 [![bywan.my.id](https://img.shields.io/badge/bywan.my.id-live-e50914?style=flat-square)](https://bywan.my.id)
 ![GitHub Pages](https://img.shields.io/badge/deploy-GitHub%20Pages-1a1a1a?style=flat-square)
 
-[Yang gw host di sini](#yang-gw-host-di-sini) · [Isi repo](#isi-repo) ·
+[Yang di-host di sini](#yang-di-host-di-sini) · [Isi repo](#isi-repo) ·
 [Deploy](#deploy) · [English](README.en.md)
 
 </div>
@@ -18,18 +18,18 @@ pengantar aplikasi gw, dan ruang-ruang kecil dalam domain yang sama.
 ---
 
 Repo ini adalah sumber **bywan.my.id**: satu repo, satu domain, beberapa
-ruang. Root-nya adalah portfolio gw; folder-foldernya berisi halaman dan
-aplikasi lain yang gw deploy dari tempat yang sama.
+ruang. Root-nya adalah portfolio Bywan; folder-foldernya berisi halaman dan
+aplikasi lain yang di-deploy dari tempat yang sama.
 
-Portfolio tersebut sedang gw redesign bersama Muse, dengan preview di
+Portfolio tersebut sedang di-redesign bersama Muse, dengan preview di
 fork sebelum live. Versi yang saat ini tampil di bywan.my.id belum final.
 
-## Yang gw host di sini
+## Yang di-host di sini
 
 | Alamat | Isinya |
 |---|---|
-| [bywan.my.id](https://bywan.my.id) | Portfolio gw sebagai brand & motion designer; sedang gw redesign bersama Muse, preview di fork terlebih dahulu |
-| [bywan.my.id/oasis](https://bywan.my.id/oasis/) | Halaman pengantar **Oasis**, pemutar musik ringan yang gw mengembangkan |
+| [bywan.my.id](https://bywan.my.id) | Portfolio Bywan sebagai brand & motion designer; sedang di-redesign bersama Muse, preview di fork terlebih dahulu |
+| [bywan.my.id/oasis](https://bywan.my.id/oasis/) | Halaman pengantar **Oasis**, pemutar musik ringan dari Bywan |
 | [bywan.my.id/minggukalaitu](https://bywan.my.id/minggukalaitu) | **Minggu Kala Itu** — ruang Minggu pagi masa kecil dengan TV tabung yang dapat memutar video YouTube |
 
 ## Isi repo
@@ -44,14 +44,14 @@ fork sebelum live. Versi yang saat ini tampil di bywan.my.id belum final.
 | [`bywan-agent-qt/`](bywan-agent-qt/) | Bywan Agent (Qt) — lihat README di dalamnya |
 | [`talk-mcp/`](talk-mcp/) | Talk MCP |
 | [`CNAME`](CNAME) | Domain custom GitHub Pages: `bywan.my.id` |
-| [`og-image.png`](og-image.png) | Gambar pratinjau pas link-nya dibagikan |
+| [`og-image.png`](og-image.png) | Gambar pratinjau saat link-nya dibagikan |
 
 ## Deploy
 
-Gw men-deploy melalui GitHub Pages dari branch `main`, dengan domain
+Deploy berjalan melalui GitHub Pages dari branch `main`, dengan domain
 custom melalui file
 [`CNAME`](CNAME). Push ke `main` = live di bywan.my.id. Folder baru di repo
-ini otomatis jadi alamat baru di bawah domain yang sama.
+ini otomatis menjadi alamat baru di bawah domain yang sama.
 
 <div align="center">
 
