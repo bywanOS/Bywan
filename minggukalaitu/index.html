@@ -108,6 +108,22 @@
     font-weight: 600; font-size: 13px; padding: 9px 16px; border-radius: 999px;
     opacity: 0; pointer-events: none; transition: .35s; max-width: 92vw; text-align: center; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* kontrol sepeda: kecil di kanan bawah, cuma muncul pas keliling */
+  .ride-bar { right: 14px; z-index: 19; display: none; align-items: center; gap: 6px;
+    bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    border-radius: 999px; padding: 5px; }
+  .ride-bar.show { display: flex; }
+  .ride-bar button { min-width: 42px; min-height: 42px; padding: 7px 12px; border: 0;
+    border-radius: 999px; background: rgba(255,240,210,.09); color: #f3e7cf;
+    font-weight: 800; font-size: 13px; white-space: nowrap; }
+  .ride-bar button:hover { background: rgba(255,240,210,.18); }
+  .ride-bar button:active { background: rgba(255,196,96,.28); }
+  .ride-bar .ride-speed { min-width: 58px; text-align: center; font-size: 11.5px;
+    font-weight: 800; color: #ffd98f; font-variant-numeric: tabular-nums; }
+  #fadeVeil { position: fixed; inset: 0; z-index: 35; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at 50% 42%, #2c2013, #171009 78%);
+    transition: opacity .45s ease; }
+  #fadeVeil.on { opacity: 1; }
   .paste-bar { left: 14px; z-index: 19;
     bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
     border-radius: 999px; }
@@ -205,6 +221,10 @@
     .menu-panel { right: 10px; top: 58px; }
     .hint { bottom: 70px; max-width: 92vw; white-space: normal; text-align: center; font-size: 11.5px; }
     .toast { bottom: 70px; }
+    .ride-bar { right: 10px; bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+    .ride-bar button { min-width: 40px; min-height: 40px; padding: 6px 9px; font-size: 12.5px; }
+    .ride-bar .ride-speed { min-width: 50px; }
+    .paste-bar { bottom: calc(64px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
   }
 </style>
 </head>
@@ -237,6 +257,7 @@
     <button class="mrow" id="spot-tiduran" type="button" aria-pressed="true"><span>Tiduran depan TV</span><span class="state">di sini</span></button>
     <button class="mrow" id="spot-sofa" type="button" aria-pressed="false"><span>Duduk di sofa</span><span class="state"></span></button>
     <button class="mrow" id="spot-teras" type="button" aria-pressed="false"><span>Berdiri di teras</span><span class="state"></span></button>
+    <button class="mrow" id="spot-sepeda" type="button" aria-pressed="false"><span>Keliling kampung naik sepeda</span><span class="state"></span></button>
     <div class="sep"></div>
     <button class="mrow" id="schedToggle" type="button" aria-expanded="false"><span>Jadwal Minggu pagi</span><span class="state">›</span></button>
     <div class="sub" id="scheduleSub"><div id="scheduleRows"></div></div>
@@ -265,14 +286,21 @@
           <li>Cahaya lingkungan (IBL) — HDRI interior “Anniversary Lounge”, Poly Haven (CC0), diturunkan intensitasnya biar tetap redup jam setengah 7</li>
           <li>Suara hujan — lapisan wash dari rekaman hujan asli “Rain.ogg” oleh ジダネ via Wikimedia Commons (public domain), di-loop mulus; patter genteng, tetes talang, cipratan, dan guntur jauh disintesis di WebAudio per level gerimis/hujan/lebat</li>
         </ul>
-        <p>Semua objek di ruangan ini model 3D asli dari sumber di atas, dioptimasi buat web. Yang dibentuk di kode cuma arsitektur (tembok/lantai/atap/plafon teras/pagar chain-link/gerbang besi/jalan aspal + marka bertekstur PBR), kertas jadwal/kalender, strip tombol TV, kabel, dan efek hujan/debu.</p>
+        <p>Semua objek di ruangan ini model 3D asli dari sumber di atas, dioptimasi buat web. Yang dibentuk di kode cuma arsitektur (tembok/lantai/atap/plafon teras/pagar chain-link/gerbang besi/jalan aspal + marka bertekstur PBR), warung seberang jalan + papan namanya, setang/keranjang sepeda pas POV keliling kampung, kertas jadwal/kalender, strip tombol TV, kabel, dan efek hujan/debu.</p>
       </div>
     </div>
     <div class="sep"></div>
-    <div class="keys">Seret buat lihat sekeliling — jendela di kiri bisa lihat keluar rumah. Klik kaki kanan buat ganti channel. ↑↓ channel · ←→ volume · M mute · P power.<br><br>Yang bisa diklik: kaki, tombol TV, antena, VCD, laci bufet, jadwal, kalender, jam, foto, tirai, jendela, pintu, kipas, dispenser, sofa, gorengan, teh, tanaman, bola, tas, bantal, karpet, pagar, motor.</div>
+    <div class="keys">Seret buat lihat sekeliling — jendela di kiri bisa lihat keluar rumah. Klik kaki kanan buat ganti channel. ↑↓ channel · ←→ volume · M mute · P power · 1–4 pindah tempat. Naik sepeda: W/S atau +/− kecepatan, seret buat lihat, B atau klik bel buat krincing.<br><br>Yang bisa diklik: kaki, tombol TV, antena, VCD, laci bufet, jadwal, kalender, jam, foto, tirai, jendela, pintu, kipas, dispenser, sofa, gorengan, teh, tanaman, bola, tas, bantal, karpet, pagar, motor, sepeda di teras.</div>
   </div>
   <div class="ui glass hint" id="hint">klik kaki kanan buat ganti channel · seret buat lihat sekeliling</div>
   <div class="ui glass toast" id="toast" role="status"></div>
+  <div class="ui glass ride-bar" id="rideBar" aria-label="Kontrol sepeda">
+    <button id="rideMinus" type="button" aria-label="Pelankan sepeda">−</button>
+    <span class="ride-speed" id="rideSpeed">0 km/jam</span>
+    <button id="ridePlus" type="button" aria-label="Kencangkan sepeda">+</button>
+    <button id="rideBell" type="button" aria-label="Bunyikan bel sepeda">Bel</button>
+    <button id="rideReturn" type="button" aria-label="Balik ke teras">Balik teras</button>
+  </div>
 
   <div class="ui glass paste-bar" id="pasteBar">
     <div class="glass paste-msg" id="ytMsg" role="status"></div>
@@ -284,6 +312,7 @@
     </form>
   </div>
 </main>
+<div id="fadeVeil" aria-hidden="true"></div>
 
 <div id="loader" role="status" aria-label="Memuat ruang tamu">
   <div class="big">Minggu Kala Itu</div>
@@ -1463,9 +1492,9 @@
     /* pohon dekat di pojok pekarangan (bukan di jalur kendaraan/
        trotoar), pohon seberang di belakang trotoar jauh; barisan
        jauh nutup horizon di ujung jalan dua arah */
-    [["treeIsland", -6.0, -3.7, 2.7], ["treeSmall", -6.05, 3.1, 2.9],
+    [["treeIsland", -6.0, -3.7, 2.7], ["treeSmall", -5.88, 3.35, 2.9],
      ["treeIsland", -11.15, -3.4, 3.4], ["treeSmall", -11.2, 1.9, 3.5],
-     ["treeSmallFar", -6.1, -7.4, 3.3], ["treeIslandFar", -6.15, 6.4, 3.1],
+     ["treeSmallFar", -6.1, -7.4, 3.3], ["treeIslandFar", -5.82, 6.95, 3.1],
      ["treeIslandFar", -11.3, -8.0, 3.6], ["treeSmallFar", -11.1, 7.0, 3.4],
      ["treeIslandFar", 3.9, -5.6, 3.4], ["treeSmallFar", 4.3, 5.3, 3.4],
      ["treeIslandFar", -8.6, -15.5, 4.0], ["treeSmallFar", -10.8, -14.2, 3.8],
@@ -1480,7 +1509,7 @@
      [-4.1, 2.38], [-5.0, 2.38], [-11.0, -2.4], [-11.0, .9]].forEach(function (pp, i) {
       foliage(i % 2 ? "pachira" : "calathea", pp[0], pp[1], i % 2 ? .68 : .44);
     });
-    [[-3.75, -2.5], [-3.75, .55], [-4.9, .62]].forEach(function (pp, i) {
+    [[-3.75, -2.5], [-3.75, .55], [-3.72, 2.05]].forEach(function (pp, i) {
       placeGLB(i % 2 ? "flowerpot" : "houseplant",
         { h: .62, parent: g, x: pp[0], y: .06, z: pp[1], lazy: true });
     });
@@ -1513,13 +1542,15 @@
     outsideRefs.bikeLamp = placeGLB("scooterV",
       { len: 1.74, parent: g, x: -3.78, y: .06, z: -2.02, ry: .05, lazy: true,
         paint: { Paint_Mint: 0x8e2323, Paint_Cream: 0xe8dcc4 } });
-    /* sepeda kota bersandar pagar samping, jauh dari gerbang keluar */
-    placeGLB("bicycleV",
+    /* sepeda kota bersandar pagar samping, jauh dari gerbang keluar;
+       holder-nya disimpan: pas keliling kampung sepeda ini yang
+       dinaiki (POV setang), jadi model parkirnya disembunyikan */
+    outsideRefs.parkedBike = placeGLB("bicycleV",
       { len: 1.72, parent: g, x: -4.55, y: .06, z: 2.32, ry: Math.PI / 2, rz: .04, lazy: true });
     /* ---------- rain fx (outside only: x < -3.45) ---------- */
-    var RAIN_N = 1700, rainPos = new Float32Array(RAIN_N * 6), rainVel = new Float32Array(RAIN_N);
+    var RAIN_N = 2600, rainPos = new Float32Array(RAIN_N * 6), rainVel = new Float32Array(RAIN_N);
     for (var ri = 0; ri < RAIN_N; ri++) {
-      var rx = -11.2 + Math.random() * 7.6, ry = Math.random() * 6.5, rz = -6 + Math.random() * 10;
+      var rx = -11.4 + Math.random() * 8.0, ry = Math.random() * 6.5, rz = -13 + Math.random() * 26;
       rainPos.set([rx, ry, rz, rx + .05, ry + .36, rz], ri * 6);
       rainVel[ri] = 6.5 + Math.random() * 3.5;
     }
@@ -1532,12 +1563,12 @@
     var splashes = [];
     var splashMat = new THREE.MeshBasicMaterial({ color: 0xdcecf2, transparent: true,
       opacity: 0, side: THREE.DoubleSide, depthWrite: false });
-    for (var si2 = 0; si2 < 110; si2++) {
+    for (var si2 = 0; si2 < 170; si2++) {
       var onTerrace = si2 < 44;
       var ring = new THREE.Mesh(new THREE.RingGeometry(.62, 1, 14), splashMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(onTerrace ? -5.3 + Math.random() * 1.9 : -10.1 + Math.random() * 3.3,
-        onTerrace ? .068 : .016, -3.6 + Math.random() * 6.2);
+        onTerrace ? .068 : .016, onTerrace ? -3.6 + Math.random() * 6.2 : -12 + Math.random() * 24);
       ring.userData.phase = Math.random();
       ring.visible = false; g.add(ring); splashes.push(ring);
     }
@@ -1593,7 +1624,7 @@
     rainFx.puddleMat.opacity = .62 * rainK;
     rainFx.skyMat.color.setRGB(1 - .42 * rainK, 1 - .38 * rainK, 1 - .3 * rainK);
     if (on) {
-      var count = Math.floor(650 + 1050 * rainK);
+      var count = Math.floor(900 + 1700 * rainK);
       rainFx.geo.setDrawRange(0, count * 2);
       var pos = rainFx.pos;
       for (var i = 0; i < count; i++) {
@@ -1603,8 +1634,8 @@
         if (pos[i * 6 + 1] < 0) {
           var ny = 5.6 + Math.random() * 1.2;
           pos[i * 6 + 1] = ny; pos[i * 6 + 4] = ny + .36;
-          pos[i * 6] = -11.2 + Math.random() * 7.6; pos[i * 6 + 3] = pos[i * 6] + .05;
-          pos[i * 6 + 2] = pos[i * 6 + 5] = -6 + Math.random() * 10;
+          pos[i * 6] = -11.4 + Math.random() * 8.0; pos[i * 6 + 3] = pos[i * 6] + .05;
+          pos[i * 6 + 2] = pos[i * 6 + 5] = -13 + Math.random() * 26;
         }
       }
       rainFx.geo.attributes.position.needsUpdate = true;
@@ -1616,7 +1647,7 @@
       rainFx.dripGeo.attributes.position.needsUpdate = true;
       rainFx.splashMat.opacity = .3 + .55 * rainK;
       rainFx.splashes.forEach(function (ring, idx) {
-        ring.visible = idx < 40 + 70 * rainK;
+        ring.visible = idx < 50 + 120 * rainK;
         if (!ring.visible) return;
         var ph = (t * 1.7 + ring.userData.phase) % 1;
         var sc = .03 + ph * .115;
@@ -2637,13 +2668,17 @@
   /* outside: gate + motorbike */
   hitBox(.26, 1.02, 1.0, -5.5, .52, -.95, "gate", "Pagar — klik buat buka/tutup", []);
   hitBox(.62, 1.18, 1.8, -3.78, .58, -2.02, "motorbike", "Motor bebek — klik buat klakson", []);
+  hitBox(1.85, 1.05, .6, -4.55, .55, 2.32, "sepeda",
+    "Sepeda — klik buat keliling kampung", []);
 
-  /* ================= POV spots: tiduran / sofa / teras ================= */
+  /* ================= POV spots: tiduran / sofa / teras / sepeda ================= */
   var SPOTS = {
     tiduran: { pos: null, yaw: 0, pitch: -.02, label: "Tiduran depan TV" },
     sofa: { pos: new THREE.Vector3(2.12, 1.14, -.55), yaw: .96, pitch: -.12, label: "Duduk di sofa" },
-    teras: { pos: new THREE.Vector3(-3.92, 1.48, .3), yaw: 1.42, pitch: -.09, label: "Berdiri di teras" }
+    teras: { pos: new THREE.Vector3(-3.92, 1.48, .3), yaw: 1.42, pitch: -.09, label: "Berdiri di teras" },
+    sepeda: { pos: new THREE.Vector3(-4.73, 1.44, 1.62), yaw: .27, pitch: -.31, label: "Keliling kampung naik sepeda" }
   };
+  function outsideSpot() { return spotName === "teras" || spotName === "sepeda"; }
   var spotName = "tiduran", spotPos = null, spotMoving = false;
   var SPOT_LEGS = {
     sofa: {
@@ -2670,11 +2705,13 @@
     leg.footRoll = from ? from.roll + (pose.roll - from.roll) * k : pose.roll;
   }
   function applySpotLegs() {
-    if (spotName === "tiduran" || spotMoving || pressAnim) return;
+    if (spotName === "tiduran" || spotName === "sepeda" || spotMoving || pressAnim) return;
     legApply(legL, SPOT_LEGS[spotName].L, 1, null);
     legApply(legR, SPOT_LEGS[spotName].R, 1, null);
   }
   function goSpot(name) {
+    if (name === "sepeda") { startRide(); return; }
+    if (spotName === "sepeda") { endRide(name); return; }
     if (name === spotName || spotMoving) return;
     var fromPos = spotPos ? spotPos.clone() : CAM_BASE.clone();
     var toPos = SPOTS[name].pos ? SPOTS[name].pos.clone() : CAM_BASE.clone();
@@ -2725,16 +2762,716 @@
       spotMoving = false;
       if (name === "tiduran") spotPos = null;
     });
-    ["tiduran", "sofa", "teras"].forEach(function (n) {
-      var btn = $("spot-" + n);
-      if (btn) { btn.setAttribute("aria-pressed", String(n === name)); setRowState(btn, n === name ? "di sini" : ""); }
-    });
+    setSpotButtons(name);
     showToast(name === "tiduran" ? "Balik tiduran di karpet, kaki siap neken tombol."
       : name === "sofa" ? "Duduk di sofa. Remote-nya sekarang kejangkau."
       : "Berdiri di teras. Lihat jalanan dulu.");
     if (typeof applyRainAudio === "function") applyRainAudio();
     if (typeof sendSoundState === "function") sendSoundState();
   }
+
+  /* ================= keliling kampung naik sepeda =================
+     Mode ke-4: POV setang dari sepeda yang parkir di teras.
+     Rute loop tertutup: teras -> gerbang -> jalan ke ujung kampung
+     lewat warung seberang -> putar balik -> balik di lajur seberang
+     (lewat depan warung/rumah tetangga) -> putar balik di ujung
+     satunya -> masuk gerbang lagi -> teras. Lajur mepet trotoar
+     (kiri jalan) biar kendaraan yang lewat nggak nabrak kamera.
+     Geometri POV: jok/badan di atas, crank+pedal TEPAT di bawah
+     jok (bukan recumbent ke depan), kaki+shin piyama mengayuh
+     bergantian fase berlawanan, lutut naik-turun, setang di
+     jangkauan tangan, keranjang + roda depan lebih jauh. */
+  function setSpotButtons(name) {
+    ["tiduran", "sofa", "teras", "sepeda"].forEach(function (n) {
+      var btn = $("spot-" + n);
+      if (btn) {
+        btn.setAttribute("aria-pressed", String(n === name));
+        setRowState(btn, n === name ? (n === "sepeda" ? "jalan" : "di sini") : "");
+      }
+    });
+  }
+  function setLegsVisible(v) {
+    if (typeof legL === "undefined" || !legL) return;
+    [legL, legR].forEach(function (leg) {
+      leg.thighG.visible = leg.shinG.visible = leg.foot.visible = v;
+      if (leg.kneeCap) leg.kneeCap.visible = v;
+      if (leg.hipCap) leg.hipCap.visible = false;
+    });
+    if (dynContact.footL) dynContact.footL.visible = v;
+    if (dynContact.footR) dynContact.footR.visible = v;
+  }
+  var RIDE_PTS = [
+    [-4.80, 1.35], [-4.95, 0.35], [-5.05, -0.45], [-5.50, -0.95],
+    [-6.45, -0.98], [-7.05, -0.45], [-7.08, 1.80], [-7.08, 5.20],
+    [-7.20, 8.60], [-7.95, 10.45], [-9.20, 10.75], [-9.95, 9.45],
+    [-10.05, 5.80], [-10.05, 0.50], [-10.05, -5.50], [-9.90, -9.20],
+    [-8.90, -10.65], [-7.60, -10.45], [-7.10, -8.50], [-7.08, -3.40],
+    [-6.95, -1.80], [-6.35, -1.08], [-5.50, -0.95], [-4.95, -0.35],
+    [-4.70, 0.55], [-4.62, 1.55]
+  ];
+  var rideCurve = new THREE.CatmullRomCurve3(
+    RIDE_PTS.map(function (p) { return new THREE.Vector3(p[0], 0, p[1]); }),
+    true, "centripetal");
+  var rideLen = rideCurve.getLength();
+  var ride = { mode: "off", u: 0, speed: 0, speedT: 2.6, phase: .9,
+    lookYaw: 0, lookPitch: 0, lookYawS: 0, lookPitchS: 0,
+    heading: .2, prevHeading: .2, yawRate: 0, steer: 0, roll: 0,
+    bobY: 0, frozen: false, token: 0, keys: {}, returnTarget: "teras",
+    pos: new THREE.Vector3(-4.80, 0, 1.35) };
+  var RIDE_PITCH = -.31, RIDE_EYE = 1.38, RIDE_CAM_BACK = .28;
+
+  /* ---------- sepeda POV: setang/keranjang/roda/kaki kayuh ---------- */
+  var rideGroup = new THREE.Group(); rideGroup.visible = false; scene.add(rideGroup);
+  var steerG = new THREE.Group(); steerG.position.set(0, .94, -.60); rideGroup.add(steerG);
+  var rideWheelF = null, rideWheelR = null, rideCrank = null, bellMesh = null;
+  var pedalL = null, pedalR = null, footL = null, footR = null;
+  var thighL = null, thighR = null, shinL = null, shinR = null;
+  var kneeCapL = null, kneeCapR = null, ankleL = null, ankleR = null, modelFeetDone = false;
+  (function buildRideBike() {
+    var frameMat = new THREE.MeshStandardMaterial({ color: 0x26584d,
+      roughness: .38, metalness: .35, envMapIntensity: .7 });
+    var chrome = new THREE.MeshStandardMaterial({ color: 0xc9ced4,
+      roughness: .24, metalness: .9, envMapIntensity: 1.0 });
+    var rubber = new THREE.MeshStandardMaterial({ color: 0x22242a, roughness: .92 });
+    var gripMat = new THREE.MeshStandardMaterial({ color: 0x3a2e26, roughness: .85 });
+    var basketMat = new THREE.MeshStandardMaterial({ color: 0x5a4a38,
+      roughness: .55, metalness: .45 });
+    var pajamaRideMat = new THREE.MeshStandardMaterial({ map: pajamaTex,
+      color: 0x9fc0d4, roughness: .94, side: THREE.DoubleSide });
+    function tube(parent, ax, ay, az, bx, by, bz, r, mat) {
+      var a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
+      var dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat);
+      m.position.copy(a).addScaledVector(dir, .5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      m.castShadow = true; parent.add(m); return m;
+    }
+    function ball(parent, x, y, z, r, mat) {
+      var m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat);
+      m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+    }
+    function wheel(z) {
+      var g = new THREE.Group(); g.position.set(0, .34, z); rideGroup.add(g);
+      var tire = new THREE.Mesh(new THREE.TorusGeometry(.325, .03, 12, 40), rubber);
+      tire.rotation.y = Math.PI / 2; tire.castShadow = true; g.add(tire);
+      var rim = new THREE.Mesh(new THREE.TorusGeometry(.29, .011, 8, 36), chrome);
+      rim.rotation.y = Math.PI / 2; g.add(rim);
+      for (var i = 0; i < 14; i++) {
+        var a = i / 14 * Math.PI * 2;
+        tube(g, 0, 0, 0, 0, Math.sin(a) * .285, Math.cos(a) * .285, .0035, chrome);
+      }
+      var hub = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .09, 10), chrome);
+      hub.rotation.z = Math.PI / 2; g.add(hub);
+      return g;
+    }
+    rideWheelF = wheel(-.98); rideWheelR = wheel(.62);
+    /* rangka diamond: head tube di depan, jok di belakang-atas,
+       bottom bracket TEPAT di bawah jok */
+    tube(rideGroup, 0, .86, -.63, 0, 1.0, -.57, .026, frameMat);       /* head tube */
+    tube(rideGroup, 0, .96, -.58, 0, .82, .04, .016, frameMat);        /* top tube */
+    tube(rideGroup, 0, .88, -.62, 0, .36, -.02, .019, frameMat);       /* down tube */
+    tube(rideGroup, 0, .36, -.02, 0, .82, .08, .02, frameMat);         /* seat tube */
+    [-1, 1].forEach(function (sd) {
+      tube(rideGroup, sd * .035, .36, -.02, sd * .04, .34, .62, .011, frameMat);
+      tube(rideGroup, sd * .03, .80, .07, sd * .04, .34, .62, .01, frameMat);
+    });
+    var saddle = ball(rideGroup, 0, .855, .10, .11, gripMat);
+    saddle.scale.set(.72, .28, 1.25);
+    tube(rideGroup, 0, .78, .075, 0, .85, .09, .016, chrome);          /* seat post */
+    /* crank di bawah jok: chainring + lengan berlawanan fase */
+    rideCrank = new THREE.Group(); rideCrank.position.set(0, .36, -.02);
+    rideGroup.add(rideCrank);
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(.085, .012, 8, 28), chrome);
+    ring.rotation.y = Math.PI / 2; ring.position.x = .055; rideCrank.add(ring);
+    var bbAxle = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .34, 10), chrome);
+    bbAxle.rotation.z = Math.PI / 2; rideCrank.add(bbAxle);
+    /* lengan crank: kiri ke atas, kanan ke bawah (fase berlawanan) */
+    tube(rideCrank, -.17, 0, 0, -.17, .15, 0, .014, chrome);
+    tube(rideCrank, .17, 0, 0, .17, -.15, 0, .014, chrome);
+    function pedal(side) {
+      var g = new THREE.Group(); rideGroup.add(g);
+      var plat = new THREE.Mesh(new THREE.BoxGeometry(.12, .02, .16),
+        new THREE.MeshStandardMaterial({ color: 0x34383f, roughness: .8 }));
+      plat.castShadow = true; g.add(plat);
+      var spindle = new THREE.Mesh(new THREE.CylinderGeometry(.011, .011, .07, 8), chrome);
+      spindle.rotation.z = Math.PI / 2; spindle.position.x = -side * .05; g.add(spindle);
+      return g;
+    }
+    pedalL = pedal(-1); pedalR = pedal(1);
+    /* kaki: fallback bentuk bersih, diganti clone kaki model anak
+       (kidlegs-model) begitu modelnya termuat */
+    function fallbackFoot(side) {
+      var g = new THREE.Group();
+      var skin = new THREE.MeshStandardMaterial({ color: 0xa87c5c, roughness: .82 });
+      var sole = ball(g, 0, .028, -.035, .05, skin);
+      sole.scale.set(.78, .5, 1.9);
+      for (var i = 0; i < 4; i++) {
+        var toe = ball(g, (i - 1.5) * .021, .02, -.128, .0135 - Math.abs(i - 1.5) * .0018, skin);
+        toe.scale.set(1, .75, 1.25);
+      }
+      var heel = ball(g, 0, .05, .045, .042, skin); heel.scale.set(.85, .9, 1);
+      g.userData.fallback = true;
+      rideGroup.add(g); return g;
+    }
+    footL = fallbackFoot(-1); footR = fallbackFoot(1);
+    /* paha + shin piyama: tabung kain yang sama dengan kaki tiduran,
+       pangkal paha keluar frame bawah (nyambung ke badan di jok),
+       bukan potongan melayang */
+    function limb(r0, r1, cuff, seed) {
+      var g = new THREE.Group(); rideGroup.add(g);
+      var m = clothTube(cuff ? .38 : .36, r0, r1, cuff, seed);
+      m.material = pajamaRideMat; g.add(m); return g;
+    }
+    thighL = limb(.058, .047, false, 1.7); thighR = limb(.058, .047, false, 4.2);
+    shinL = limb(.046, .035, true, 2.9); shinR = limb(.046, .035, true, 5.6);
+    kneeCapL = ball(rideGroup, 0, 0, 0, .05, pajamaRideMat);
+    kneeCapL.scale.set(1.05, .8, 1.15);
+    kneeCapR = ball(rideGroup, 0, 0, 0, .05, pajamaRideMat);
+    kneeCapR.scale.set(1.05, .8, 1.15);
+    var ankleMat = new THREE.MeshStandardMaterial({ color: 0xa87c5c, roughness: .82 });
+    ankleL = ball(rideGroup, 0, 0, 0, .037, ankleMat); ankleL.scale.set(1, 1.25, 1);
+    ankleR = ball(rideGroup, 0, 0, 0, .037, ankleMat); ankleR.scale.set(1, 1.25, 1);
+    /* ---- kemudi: stem, setang swept-back, grip, rem, kabel, bel ---- */
+    tube(steerG, 0, -.04, -.01, 0, .09, .05, .02, chrome);             /* stem */
+    ball(steerG, 0, .095, .055, .03, chrome);                          /* clamp */
+    [-1, 1].forEach(function (sd) {
+      tube(steerG, 0, .095, .055, sd * .17, .11, .075, .013, chrome);
+      tube(steerG, sd * .17, .11, .075, sd * .285, .10, .155, .013, chrome);
+      ball(steerG, sd * .17, .11, .075, .016, chrome);
+      /* grip karet mengikuti arah sapuan setang */
+      tube(steerG, sd * .225, .104, .118, sd * .315, .098, .175, .021, gripMat);
+      ball(steerG, sd * .318, .098, .177, .022, gripMat);
+      /* tuas rem di bawah grip */
+      var lever = new THREE.Mesh(new THREE.BoxGeometry(.014, .02, .13), chrome);
+      lever.position.set(sd * .245, .055, .10); lever.rotation.x = .5;
+      lever.rotation.z = sd * .18; steerG.add(lever);
+      /* kabel rem melengkung turun ke fork */
+      var cableCurve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(sd * .23, .07, .09),
+        new THREE.Vector3(sd * .16, -.12, -.06),
+        new THREE.Vector3(sd * .05, -.42, -.30));
+      var cable = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 14, .005, 5), rubber);
+      steerG.add(cable);
+      /* fork ke as roda depan */
+      tube(steerG, sd * .04, -.03, -.03, sd * .045, -.60, -.38, .014, frameMat);
+    });
+    /* spakbor depan mengikuti lengkung roda */
+    var fender = new THREE.Mesh(new THREE.TorusGeometry(.372, .02, 8, 26, 1.85), frameMat);
+    fender.position.set(0, -.60, -.38); fender.rotation.y = Math.PI / 2;
+    fender.rotation.x = 0; fender.scale.set(1, 1, 1.6);
+    steerG.add(fender);
+    /* bel kuningan di setang kanan, bisa diklik */
+    var bellMat = new THREE.MeshStandardMaterial({ color: 0xd8a84e,
+      roughness: .28, metalness: .85, envMapIntensity: 1.0,
+      emissive: 0x000000, emissiveIntensity: 0 });
+    bellMesh = ball(steerG, .155, .135, .085, .032, bellMat);
+    bellMesh.scale.set(1, .62, 1);
+    tube(steerG, .155, .10, .085, .155, .122, .085, .01, chrome);
+    var bellHit = new THREE.Mesh(new THREE.BoxGeometry(.17, .15, .17),
+      new THREE.MeshBasicMaterial({ visible: false }));
+    bellHit.position.set(.155, .13, .085); steerG.add(bellHit);
+    registerHit(bellHit, "bell", "Bel sepeda — klik buat krincing", [bellMesh]);
+    /* ---- keranjang kawat depan + isi (kantong kertas + botol) ---- */
+    var basket = new THREE.Group(); basket.position.set(0, -.13, -.26); steerG.add(basket);
+    function rectFrame(y, w, d, r) {
+      tube(basket, -w / 2, y, -d / 2, w / 2, y, -d / 2, r, basketMat);
+      tube(basket, -w / 2, y, d / 2, w / 2, y, d / 2, r, basketMat);
+      tube(basket, -w / 2, y, -d / 2, -w / 2, y, d / 2, r, basketMat);
+      tube(basket, w / 2, y, -d / 2, w / 2, y, d / 2, r, basketMat);
+    }
+    rectFrame(.02, .46, .32, .011); rectFrame(-.12, .42, .29, .006);
+    rectFrame(-.25, .37, .25, .009);
+    for (var bi = 0; bi <= 6; bi++) {
+      var bx = -.21 + bi * .07;
+      tube(basket, bx, .02, -.16, bx * .88, -.25, -.125, .0045, basketMat);
+      tube(basket, bx, .02, .16, bx * .88, -.25, .125, .0045, basketMat);
+    }
+    for (var bj = 0; bj <= 4; bj++) {
+      var bz = -.14 + bj * .07;
+      tube(basket, -.23, .02, bz, -.185, -.25, bz * .88, .0045, basketMat);
+      tube(basket, .23, .02, bz, .185, -.25, bz * .88, .0045, basketMat);
+    }
+    for (var bk = 0; bk <= 5; bk++)
+      tube(basket, -.185 + bk * .074, -.25, -.125, -.185 + bk * .074, -.25, .125, .004, basketMat);
+    [-1, 1].forEach(function (sd) {
+      tube(steerG, sd * .13, -.36, -.20, sd * .045, -.58, -.37, .008, basketMat);
+      tube(steerG, sd * .16, -.10, -.13, sd * .05, .02, -.02, .008, basketMat);
+    });
+    var bagMat = new THREE.MeshStandardMaterial({ color: 0xc9a876, roughness: .95 });
+    var bag = new THREE.Mesh(new THREE.BoxGeometry(.23, .30, .16), bagMat);
+    bag.position.set(-.07, -.08, .01); bag.rotation.z = .07; bag.rotation.y = -.1;
+    bag.castShadow = true; basket.add(bag);
+    var bagFold = new THREE.Mesh(new THREE.BoxGeometry(.235, .055, .165),
+      new THREE.MeshStandardMaterial({ color: 0xb89468, roughness: .95 }));
+    bagFold.position.set(-.07, .085, .01); bagFold.rotation.z = .07;
+    bagFold.rotation.y = -.1; basket.add(bagFold);
+    var bottle = new THREE.Mesh(new THREE.CylinderGeometry(.037, .04, .24, 14),
+      new THREE.MeshStandardMaterial({ color: 0x3f7a4e, roughness: .18,
+        metalness: .05, envMapIntensity: 1.0 }));
+    bottle.position.set(.13, -.10, -.03); bottle.castShadow = true; basket.add(bottle);
+    var bottleNeck = new THREE.Mesh(new THREE.CylinderGeometry(.016, .032, .07, 12),
+      bottle.material);
+    bottleNeck.position.set(.13, .055, -.03); basket.add(bottleNeck);
+    var bottleCap = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .025, 12),
+      new THREE.MeshStandardMaterial({ color: 0xb3201f, roughness: .5 }));
+    bottleCap.position.set(.13, .10, -.03); basket.add(bottleCap);
+  })();
+  function tryModelFeet() {
+    if (modelFeetDone || typeof legL === "undefined" || !legL) return;
+    if (!legL.foot.children.length || !legR.foot.children.length) return;
+    [[footL, legL], [footR, legR]].forEach(function (pair) {
+      var src = pair[1].foot.children[0];
+      if (!src) return;
+      var clone = new THREE.Mesh(src.geometry, src.material);
+      clone.scale.set(1.28, 1.02, 1.12);
+      clone.position.set(0, .045, .01);
+      pair[0].add(clone);
+      pair[0].children.slice().forEach(function (c) {
+        if (c !== clone) pair[0].remove(c);
+      });
+    });
+    modelFeetDone = true;
+  }
+  /* pose kayuh: crank di bawah jok, kaki mengikuti pedal,
+     lutut IK dua tulang, fase kiri/kanan berlawanan */
+  var _hip = new THREE.Vector3(), _ankle = new THREE.Vector3(),
+      _knee = new THREE.Vector3(), _dir2 = new THREE.Vector3();
+  function orientLimb(group, a, b, restLen) {
+    _dir2.subVectors(b, a);
+    var len = Math.max(_dir2.length(), .001);
+    group.position.copy(a);
+    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), _dir2.normalize());
+    group.scale.set(1, len / restLen, 1);
+  }
+  function poseLeg(side, phase, pedal, foot, thigh, shin, kneeCap, ankleBall) {
+    var a = phase + (side < 0 ? 0 : Math.PI);
+    var py = .36 + Math.cos(a) * .15, pz = -.02 - Math.sin(a) * .15;
+    pedal.position.set(side * .20, py, pz);
+    pedal.rotation.set(0, 0, 0); /* platform pedal tetap rata */
+    _ankle.set(side * .20, py + .055, pz + .035);
+    foot.position.copy(_ankle);
+    /* telapak mengikuti pedal; tumit naik dikit pas mendorong turun */
+    foot.rotation.set(-.04 + Math.sin(a) * .16, side * .05, 0);
+    _hip.set(side * .13, .84, .10);
+    /* IK lutut di bidang sagital, pole ke depan */
+    var l1 = .36, l2 = .38;
+    var dy = _ankle.y - _hip.y, dz = _ankle.z - _hip.z;
+    var d = Math.min(Math.sqrt(dy * dy + dz * dz), (l1 + l2) * .995);
+    var ux = dz / Math.max(Math.sqrt(dy * dy + dz * dz), .001);
+    var uy = dy / Math.max(Math.sqrt(dy * dy + dz * dz), .001);
+    var along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    var hgt = Math.sqrt(Math.max(l1 * l1 - along * along, 0));
+    /* tegak lurus arah hip->ankle, dipilih yang ke depan (-z) */
+    var px = uy, py2 = -ux;
+    if (px > 0) { px = -px; py2 = -py2; }
+    _knee.set(side * .165, _hip.y + uy * along + py2 * hgt,
+      _hip.z + ux * along + px * hgt);
+    orientLimb(thigh, _hip, _knee, l1);
+    orientLimb(shin, _knee, _ankle, l2);
+    kneeCap.position.copy(_knee);
+    if (ankleBall) ankleBall.position.set(_ankle.x, _ankle.y + .015, _ankle.z);
+  }
+  function posePedals() {
+    rideCrank.rotation.x = ride.phase;
+    poseLeg(-1, ride.phase, pedalL, footL, thighL, shinL, kneeCapL, ankleL);
+    poseLeg(1, ride.phase, pedalR, footR, thighR, shinR, kneeCapR, ankleR);
+  }
+  posePedals();
+
+  /* ---------- warung seberang jalan ---------- */
+  (function buildWarung() {
+    var g = new THREE.Group();
+    g.position.set(-11.34, 0, 5.55); g.rotation.y = Math.PI / 2; scene.add(g);
+    var woodMat = new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/wood_planks_Diffuse_1k.jpg", true, 2, 1),
+      normalMap: tex("assets/tex/wood_planks_nor_gl_1k.jpg", false, 2, 1),
+      roughness: .85, color: 0xc09a72 });
+    var paveMat = wetMat(new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/rectangular_paving_Diffuse_1k.jpg", true, 2, 1.4),
+      roughness: .88, color: 0xa99a80 }), 0x57534a, .18);
+    function wbox(w, h, d, mat, x, y, z, rx, ry, rz) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (rx) m.rotation.x = rx; if (ry) m.rotation.y = ry; if (rz) m.rotation.z = rz;
+      m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+    }
+    wbox(2.7, .07, 1.75, paveMat, 0, .035, .12);
+    wbox(2.25, .82, .62, woodMat, 0, .48, .18);                    /* meja counter */
+    wbox(2.4, .055, .78, woodMat, 0, .92, .20);                    /* papan atas */
+    wbox(2.25, .5, .34, woodMat, 0, .62, -.42);                    /* rak belakang */
+    wbox(2.25, .045, .4, woodMat, 0, 1.28, -.42);                  /* ambalan */
+    [-1.08, 1.08].forEach(function (px) {
+      wbox(.07, 2.32, .07, woodMat, px, 1.16, .58);
+      wbox(.07, 2.12, .07, woodMat, px, 1.06, -.52);
+    });
+    var awningTex = canvasTex(512, 256, function (c, w, h) {
+      for (var i = 0; i < 10; i++) {
+        c.fillStyle = i % 2 ? "#e8dcc0" : "#3f7a72";
+        c.fillRect(i * w / 10, 0, w / 10, h);
+      }
+      c.fillStyle = "rgba(90,70,40,.18)";
+      for (var n = 0; n < 900; n++) c.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    });
+    var awning = wbox(2.55, .04, 1.42,
+      new THREE.MeshStandardMaterial({ map: awningTex, roughness: .92, side: THREE.DoubleSide }),
+      0, 2.3, .04, .17);
+    awning.castShadow = true;
+    var signTex = canvasTex(1024, 224, function (c, w, h) {
+      c.fillStyle = "#f3e7cf"; c.fillRect(0, 0, w, h);
+      c.strokeStyle = "#b3201f"; c.lineWidth = 12; c.strokeRect(12, 12, w - 24, h - 24);
+      c.fillStyle = "#b3201f"; c.textAlign = "center";
+      c.font = "800 92px 'Plus Jakarta Sans', sans-serif";
+      c.fillText("WARUNG BU RT", w / 2, 108);
+      c.fillStyle = "#2e6b5e"; c.font = "700 46px 'Plus Jakarta Sans', sans-serif";
+      c.fillText("gorengan  •  teh manis  •  kopi", w / 2, 178);
+    });
+    var sign = new THREE.Mesh(new THREE.BoxGeometry(2.3, .5, .045),
+      [woodMat, woodMat, woodMat, woodMat,
+       new THREE.MeshStandardMaterial({ map: signTex, roughness: .8,
+         emissive: 0x8a7648, emissiveMap: signTex, emissiveIntensity: .38 }), woodMat]);
+    sign.position.set(0, 1.94, .60); sign.castShadow = true; g.add(sign);
+    /* toples kaca di counter + nampan gorengan */
+    var jarCols = [0xd8a84e, 0xb3201f, 0x3f7a4e, 0xe8dcc0];
+    jarCols.forEach(function (col, i) {
+      var jar = new THREE.Mesh(new THREE.CylinderGeometry(.085, .09, .24, 14),
+        new THREE.MeshStandardMaterial({ color: col, roughness: .35, envMapIntensity: .7 }));
+      jar.position.set(-.78 + i * .24, 1.07, .34); jar.castShadow = true; g.add(jar);
+      var lid = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .03, 14),
+        new THREE.MeshStandardMaterial({ color: 0xb3201f, roughness: .5 }));
+      lid.position.set(-.78 + i * .24, 1.205, .34); g.add(lid);
+    });
+    wbox(.62, .035, .4, new THREE.MeshStandardMaterial({ color: 0x9aa0a4,
+      roughness: .4, metalness: .6 }), .72, .965, .22);
+    var gorMat = new THREE.MeshStandardMaterial({ color: 0xc98a3e, roughness: .8 });
+    for (var gi = 0; gi < 9; gi++) {
+      var piece = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 8), gorMat);
+      piece.scale.set(1.25, .55, .9);
+      piece.position.set(.52 + (gi % 3) * .19, 1.0, .12 + Math.floor(gi / 3) * .13);
+      piece.rotation.y = gi * 1.3; piece.castShadow = true; g.add(piece);
+    }
+    /* rentengan sachet kopi di bawah papan nama */
+    var sachetCols = [0xb3201f, 0x2e6b5e, 0xd8a84e, 0x1f4a8a];
+    for (var si = 0; si < 8; si++) {
+      var sach = wbox(.085, .13, .008,
+        new THREE.MeshStandardMaterial({ color: sachetCols[si % 4], roughness: .6,
+          side: THREE.DoubleSide }),
+        -.92 + si * .115, 1.58, .56, 0, 0, Math.sin(si * 2.4) * .05);
+      sach.castShadow = false;
+    }
+    wbox(.5, .34, .38, woodMat, -1.28, .24, .48, 0, .3);           /* krat kayu */
+    placeGLB("bucketBlue", { h: .3, parent: g, x: 1.3, y: .07, z: .5, lazy: true });
+    placeGLB("houseplant", { h: .58, parent: g, x: 1.34, y: .07, z: -.3, lazy: true });
+    placeGLB("flipflop", { len: .27, parent: g, x: .55, y: .07, z: .78, ry: .4, lazy: true });
+  })();
+
+  /* ---------- kontrol + bunyi bel ---------- */
+  function rideSpeedLabel() {
+    var el = $("rideSpeed");
+    if (el) el.textContent = Math.round(ride.speed * 3.6) + " km/jam";
+  }
+  function setRideSpeed(delta) {
+    ride.speedT = THREE.MathUtils.clamp(ride.speedT + delta, 0, 5.4);
+    rideSpeedLabel();
+  }
+  function ringBell() {
+    ensureAudio();
+    tone(2093, .55, "sine", .05);
+    tone(3136, .3, "sine", .018);
+    setTimeout(function () { tone(2093, .45, "sine", .032); }, 170);
+    if (bellMesh) {
+      var bs = bellMesh.scale.clone();
+      tween(.35, function (k) {
+        var s = 1 + Math.sin(k * Math.PI) * .22;
+        bellMesh.scale.set(bs.x * s, bs.y * (2 - s), bs.z * s);
+      }, function () { bellMesh.scale.copy(bs); });
+    }
+  }
+  function holdButton(id, delta) {
+    var btn = $(id), timer = null, delay = null;
+    function stop() { clearTimeout(delay); clearInterval(timer); timer = delay = null; }
+    btn.addEventListener("pointerdown", function (ev) {
+      ev.preventDefault(); setRideSpeed(delta);
+      delay = setTimeout(function () {
+        timer = setInterval(function () { setRideSpeed(delta); }, 130);
+      }, 380);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (evName) {
+      btn.addEventListener(evName, stop);
+    });
+  }
+  holdButton("ridePlus", .65); holdButton("rideMinus", -.65);
+  $("rideBell").addEventListener("click", ringBell);
+  $("rideReturn").addEventListener("click", function () { endRide("teras"); });
+  document.addEventListener("keydown", function (ev) {
+    var tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    var k = (ev.key || "").toLowerCase();
+    if (k === "w" || k === "s") ride.keys[k] = true;
+    if (spotName !== "sepeda") return;
+    if (k === "b") ringBell();
+    else if (k === "+" || k === "=") setRideSpeed(.65);
+    else if (k === "-" || k === "_") setRideSpeed(-.65);
+  });
+  document.addEventListener("keyup", function (ev) {
+    var k = (ev.key || "").toLowerCase();
+    if (k === "w" || k === "s") ride.keys[k] = false;
+  });
+
+  /* ---------- mulai / selesai ---------- */
+  function rideGroundY(x) {
+    if (x > -5.5) return .06;
+    if (x > -6.3) return .05;
+    if (x > -6.85) return .035;
+    return 0;
+  }
+  function ridePoseAt(u) {
+    var pos = rideCurve.getPointAt(((u % 1) + 1) % 1);
+    var tan = rideCurve.getTangentAt(((u % 1) + 1) % 1);
+    return { pos: pos, heading: Math.atan2(-tan.x, -tan.z), tan: tan };
+  }
+  function applyRidePose(dt) {
+    var p = ridePoseAt(ride.u);
+    ride.pos.copy(p.pos);
+    var dh = p.heading - ride.prevHeading;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    if (dt > 0) ride.yawRate += ((dh / dt) - ride.yawRate) * Math.min(dt * 5, 1);
+    ride.prevHeading = p.heading; ride.heading = p.heading;
+    var gy = rideGroundY(p.pos.x);
+    rideGroup.position.set(p.pos.x, gy, p.pos.z);
+    var leanT = THREE.MathUtils.clamp(-ride.yawRate * ride.speed * .042, -.17, .17);
+    ride.roll += (leanT - ride.roll) * Math.min((dt || .016) * 4, 1);
+    rideGroup.rotation.set(0, p.heading, ride.roll +
+      (reduced ? 0 : Math.sin(ride.phase) * .009 * Math.min(ride.speed / 2.6, 1)));
+    /* kemudi mengikuti lengkung rute + arah lihat dikit */
+    var ahead = ridePoseAt(ride.u + .006);
+    var dAhead = ahead.heading - p.heading;
+    while (dAhead > Math.PI) dAhead -= Math.PI * 2;
+    while (dAhead < -Math.PI) dAhead += Math.PI * 2;
+    var steerT = THREE.MathUtils.clamp(-dAhead * 2.4 + ride.lookYawS * .14, -.42, .42);
+    ride.steer += (steerT - ride.steer) * Math.min((dt || .016) * 6, 1);
+    steerG.rotation.y = ride.steer;
+    if (rideWheelF) rideWheelF.rotation.x = rideWheelR.rotation.x =
+      -(ride.u * rideLen) / .34;
+    if (!spotPos) spotPos = new THREE.Vector3();
+    var fwdX = -Math.sin(p.heading), fwdZ = -Math.cos(p.heading);
+    spotPos.set(p.pos.x - fwdX * RIDE_CAM_BACK,
+      gy + RIDE_EYE + ride.bobY, p.pos.z - fwdZ * RIDE_CAM_BACK);
+    yaw = yawT = p.heading + ride.lookYawS;
+    pitch = pitchT = RIDE_PITCH + ride.lookPitchS;
+    /* matahari ngikutin biar bayangan tetap ada di ujung kampung */
+    sun.position.set(p.pos.x - 2.4, 4.4, p.pos.z + .2);
+    sun.target.position.set(p.pos.x + 4.6, .1, p.pos.z - .5);
+  }
+  function restoreSun() {
+    sun.position.set(-6.5, state.siang ? 6.4 : 4.4, -.4);
+    sun.target.position.set(.6, .1, -1.1);
+  }
+  function showRideUI(on) {
+    $("rideBar").classList.toggle("show", !!on);
+    if (on) rideSpeedLabel();
+  }
+  function setGateOpen(open) {
+    var gate = outsideRefs.gate;
+    if (!gate || objState.gate === open) return;
+    objState.gate = open;
+    var gFrom = gate.rotation.y, gTo = open ? -1.25 : 0;
+    tween(1.0, function (k) { gate.rotation.y = gFrom + (gTo - gFrom) * k; });
+  }
+  function beginRiding(instantU) {
+    ride.mode = "riding"; spotMoving = false;
+    ride.u = instantU == null ? 0 : instantU;
+    ride.speed = 0; ride.speedT = 2.6;
+    ride.lookYaw = ride.lookPitch = ride.lookYawS = ride.lookPitchS = 0;
+    ride.prevHeading = ridePoseAt(ride.u).heading;
+    rideGroup.visible = true;
+    setGateOpen(true);
+    if (outsideRefs.parkedBike) outsideRefs.parkedBike.visible = false;
+    setLegsVisible(false);
+    showRideUI(true);
+    tryModelFeet(); posePedals(); applyRidePose(0);
+    if (typeof applyRainAudio === "function") applyRainAudio();
+    if (typeof sendSoundState === "function") sendSoundState();
+  }
+  function startRide() {
+    if (spotName === "sepeda" && ride.mode !== "off") return;
+    ensureAudio();
+    var fromPos = spotPos ? spotPos.clone() : CAM_BASE.clone();
+    var fromYaw = yaw, fromPitch = pitch;
+    spotName = "sepeda"; ride.mode = "mounting"; spotMoving = true;
+    lean.target = 0; lean.id = null;
+    setSpotButtons("sepeda");
+    var token = ++ride.token;
+    var pts = [fromPos];
+    if (fromPos.x > -3.3) {
+      pts.push(new THREE.Vector3(-2.5, 1.32, 1.5),
+               new THREE.Vector3(-3.95, 1.4, 1.5));
+      if (!objState.door && dynRefs.doorHinge) {
+        objState.door = true;
+        var hinge0 = dynRefs.doorHinge, hFrom0 = hinge0.rotation.y;
+        tween(.8, function (k2) { hinge0.rotation.y = hFrom0 + (-1.85 - hFrom0) * k2; });
+      }
+    }
+    var startPose = ridePoseAt(0);
+    var eye = new THREE.Vector3(startPose.pos.x - (-Math.sin(startPose.heading)) * RIDE_CAM_BACK,
+      rideGroundY(startPose.pos.x) + RIDE_EYE,
+      startPose.pos.z - (-Math.cos(startPose.heading)) * RIDE_CAM_BACK);
+    pts.push(new THREE.Vector3(-4.35, 1.42, 1.45), eye);
+    var curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", .12);
+    var yawDelta = startPose.heading - fromYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    if (!spotPos) spotPos = fromPos.clone();
+    tone(220, .35, "sine", .02, 160);
+    showToast("Ambil sepeda di teras… keliling kampung bentar.");
+    tween(fromPos.x > -3.3 ? 2.5 : 1.7, function (k) {
+      if (token !== ride.token) return;
+      curve.getPoint(k, spotPos);
+      yaw = yawT = fromYaw + yawDelta * k;
+      pitch = pitchT = fromPitch + ((RIDE_PITCH) - fromPitch) * k;
+      if (k > .55) setLegsVisible(false);
+    }, function () {
+      if (token !== ride.token) return;
+      beginRiding(0);
+      showToast("Keliling kampung — W/S atau +/− kecepatan, seret buat lihat, B buat bel.");
+      var hint = $("hint");
+      hint.textContent = "seret buat lihat sekeliling · W/S kecepatan · B bel · tombol Balik teras buat pulang";
+      hint.classList.remove("gone");
+      setTimeout(function () { hint.classList.add("gone"); }, 6500);
+    });
+    if (typeof applyRainAudio === "function") applyRainAudio();
+    if (typeof sendSoundState === "function") sendSoundState();
+  }
+  function finishReturn(target) {
+    ride.mode = "off"; spotMoving = false; ride.frozen = false;
+    rideGroup.visible = false; showRideUI(false); restoreSun();
+    setGateOpen(false);
+    if (outsideRefs.parkedBike) outsideRefs.parkedBike.visible = true;
+    spotName = "teras";
+    spotPos = SPOTS.teras.pos.clone();
+    yaw = yawT = SPOTS.teras.yaw; pitch = pitchT = SPOTS.teras.pitch;
+    setLegsVisible(true); applySpotLegs(); setSpotButtons("teras");
+    resize();
+    if (typeof applyRainAudio === "function") applyRainAudio();
+    if (typeof sendSoundState === "function") sendSoundState();
+    if (target && target !== "teras") { goSpot(target); return; }
+    showToast("Sampai teras lagi. Sepedanya disandarkan.");
+  }
+  function dismount(target) {
+    ride.mode = "returning"; spotMoving = true; showRideUI(false);
+    rideGroup.visible = false;
+    if (outsideRefs.parkedBike) outsideRefs.parkedBike.visible = true;
+    var fromPos = spotPos ? spotPos.clone() : SPOTS.sepeda.pos.clone();
+    var fromYaw = yaw, fromPitch = pitch;
+    var token = ++ride.token;
+    var curve = new THREE.CatmullRomCurve3([fromPos,
+      new THREE.Vector3(-4.35, 1.44, 1.2), SPOTS.teras.pos.clone()],
+      false, "catmullrom", .12);
+    var yawDelta = SPOTS.teras.yaw - fromYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    spotName = "teras"; setSpotButtons("teras");
+    tween(1.5, function (k) {
+      if (token !== ride.token) return;
+      curve.getPoint(k, spotPos);
+      yaw = yawT = fromYaw + yawDelta * k;
+      pitch = pitchT = fromPitch + (SPOTS.teras.pitch - fromPitch) * k;
+    }, function () { if (token === ride.token) finishReturn(target); });
+  }
+  function endRide(target) {
+    if (ride.mode === "off" || ride.mode === "returning") return;
+    target = target || "teras";
+    ensureAudio();
+    /* sudah dekat rumah: kayuh masuk gerbang beneran, baru turun */
+    if (ride.mode === "riding" && ride.u > .80 && target === "teras") {
+      ride.mode = "returning"; ride.returnTarget = target;
+      ride.speedT = Math.max(ride.speedT, 3.2);
+      showRideUI(false);
+      showToast("Sudah dekat rumah, masuk gerbang dulu…");
+      return;
+    }
+    /* jauh dari rumah: potong adegan pakai fade hangat, jangan
+       kamera nembus rumah/pagar garis lurus */
+    ride.token++;
+    var veil = $("fadeVeil"); veil.classList.add("on");
+    tone(196, .4, "sine", .02, 147);
+    setTimeout(function () {
+      finishReturn(target);
+      veil.classList.remove("on");
+    }, 480);
+  }
+  function updateRide(dt, t) {
+    if (spotName !== "sepeda" || ride.mode === "off" || ride.mode === "mounting") return;
+    if (ride.mode === "returning" && ride.u <= .80 && !ride.frozen) {
+      /* mode returning cuma buat kayuh masuk; selain itu diam */
+      if (spotName === "teras") return;
+    }
+    tryModelFeet();
+    if (ride.keys.w) ride.speedT = Math.min(5.4, ride.speedT + dt * 2.2);
+    if (ride.keys.s) ride.speedT = Math.max(0, ride.speedT - dt * 2.6);
+    var accel = ride.speedT > ride.speed ? .85 : 1.5;
+    ride.speed += THREE.MathUtils.clamp(ride.speedT - ride.speed,
+      -accel * dt, accel * dt);
+    if (!ride.frozen) {
+      var prevU = ride.u;
+      ride.u = (ride.u + ride.speed * dt / rideLen) % 1;
+      ride.phase += dt * ride.speed * 1.9;
+      if (ride.mode === "returning" && prevU > .8 && ride.u < .2) {
+        ride.u = 0; ride.speed = 0;
+        applyRidePose(dt); posePedals();
+        dismount(ride.returnTarget);
+        return;
+      }
+    }
+    /* bob + goyang badan sinkron cadence kayuhan */
+    var spdK = Math.min(ride.speed / 2.6, 1);
+    ride.bobY = reduced ? 0 : Math.sin(ride.phase * 2) * .011 * spdK;
+    ride.lookYawS += (ride.lookYaw - ride.lookYawS) * Math.min(dt * 8, 1);
+    ride.lookPitchS += (ride.lookPitch - ride.lookPitchS) * Math.min(dt * 8, 1);
+    var wantFov = camera.aspect < .8 ? 84 : 74;
+    if (Math.abs(camera.fov - wantFov) > .1) {
+      camera.fov = wantFov; camera.updateProjectionMatrix();
+    }
+    rideGroup.scale.x = camera.aspect < .8 ? .86 : 1;
+    posePedals();
+    applyRidePose(dt);
+    rideSpeedLabel();
+  }
+  /* hook debug/capture: ?spot=sepeda&ride=0.35&pedal=0.9 */
+  window.__sepeda = {
+    start: function () { startRide(); },
+    end: function () { endRide("teras"); },
+    bell: ringBell,
+    setU: function (u, pedal) {
+      if (spotName !== "sepeda") { spotName = "sepeda"; setSpotButtons("sepeda"); }
+      ride.frozen = true;
+      if (pedal != null) ride.phase = pedal;
+      beginRiding(u); ride.frozen = true; ride.speed = 2.6;
+      posePedals(); applyRidePose(0);
+    },
+    setPedal: function (a) { ride.phase = a; posePedals(); },
+    setLook: function (y, p) {
+      ride.lookYaw = ride.lookYawS = y || 0;
+      ride.lookPitch = ride.lookPitchS = p || 0;
+      applyRidePose(0);
+    },
+    unfreeze: function () { ride.frozen = false; },
+    state: function () {
+      return { mode: ride.mode, spot: spotName, u: ride.u, len: rideLen,
+        speed: ride.speed, speedT: ride.speedT, phase: ride.phase,
+        pos: ride.pos.toArray(), heading: ride.heading,
+        cam: camera.position.toArray(), lookYaw: ride.lookYaw,
+        lookPitch: ride.lookPitch };
+    },
+    samples: function (n) {
+      var out = [];
+      for (var i = 0; i < (n || 100); i++) {
+        var p = rideCurve.getPointAt(i / (n || 100));
+        out.push([+p.x.toFixed(2), +p.z.toFixed(2)]);
+      }
+      return out;
+    }
+  };
 
   /* terrace props: sandals, broom, clothesline — real models */
   (function terraceProps() {
@@ -2910,7 +3647,7 @@
       new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.y = hitSize[1] / 2; g.add(hit);
     registerHit(hit, action, label, []);
-    var agent = { kind: kind, group: g, hit: hit, dir: dir, speed: speed,
+    var agent = { kind: kind, group: g, hit: hit, dir: dir, speed: speed, laneX: laneX,
       phase: Math.random() * 6, passed: false, bellAt: 3 + Math.random() * 6,
       mixers: [], pauseT: 0,
       rainOk: !!(opts.raincoat || opts.umbrella) };
@@ -2957,6 +3694,23 @@
         g.position.x = Math.max(-6.48, g.position.x - dt * .5);
         g.rotation.y += ((a.dir > 0 ? 0 : Math.PI) - g.rotation.y) * Math.min(dt * 3, 1);
       }
+      /* pas pemain naik sepeda: kendaraan searah jangan menyalip
+         nembus kamera — geser menjauh + tahan kecepatan di belakang */
+      if (spotName === "sepeda" && ride.mode === "riding" &&
+          a.kind !== "walker" && a.kind !== "cat") {
+        var fwdX = -Math.sin(ride.heading), fwdZ = -Math.cos(ride.heading);
+        var relX = g.position.x - ride.pos.x, relZ = g.position.z - ride.pos.z;
+        var along = relX * fwdX + relZ * fwdZ;
+        var side = relX * -fwdZ + relZ * fwdX;
+        var sameDir = (a.dir > 0) === (fwdZ > 0) && Math.abs(fwdZ) > .5;
+        if (sameDir && Math.abs(side) < 1.2 && along > -5.5 && along < 2.5) {
+          var wantX = ride.pos.x + (side >= 0 ? 1.3 : -1.3) * -fwdZ;
+          g.position.x += (wantX - g.position.x) * Math.min(dt * 1.6, 1);
+          if (along < .5) spd = Math.min(spd, Math.max(ride.speed, .6));
+        } else if (Math.abs(g.position.x - a.laneX) > .01) {
+          g.position.x += (a.laneX - g.position.x) * Math.min(dt * .8, 1);
+        }
+      }
       g.position.z += a.dir * spd * dt;
       a.phase += dt * spd * 2.2;
       (a.mixers || []).forEach(function (mx) {
@@ -2973,7 +3727,7 @@
         if (a.bellAt < 0) {
           a.bellAt = 5 + Math.random() * 7;
           if (actx && Math.abs(g.position.z) < 7) {
-            tone(2100, .3, "sine", spotName === "teras" ? .03 : .012);
+            tone(2100, .3, "sine", outsideSpot() ? .03 : .012);
             setTimeout(function () { tone(2100, .3, "sine", .02); }, 180);
           }
         }
@@ -2985,7 +3739,7 @@
         if (!a.passed && Math.sign(g.position.z + .55) !== Math.sign(g.position.z + .55 - a.dir * a.speed * dt)) {
           a.passed = true;
           if (actx) {
-            var vol = spotName === "teras" ? .05 : .018;
+            var vol = outsideSpot() ? .05 : .018;
             tone(a.kind === "motor" ? 140 : 90, 1.1, "sawtooth", vol,
               a.kind === "motor" ? 90 : 65);
           }
@@ -3894,7 +4648,7 @@
     }
     var src = actx.createBufferSource(); src.buffer = buf;
     var f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 85;
-    var g = actx.createGain(); g.gain.value = spotName === "teras" ? .07 : .045;
+    var g = actx.createGain(); g.gain.value = outsideSpot() ? .07 : .045;
     src.connect(f); f.connect(g); g.connect(actx.destination); src.start();
     thunderTimer = setTimeout(thunder, 22000 + Math.random() * 34000);
   }
@@ -3902,9 +4656,9 @@
     if (state.rain > 0) ensureRainAudio();
     if (!rainAudio || !actx) return;
     var t = actx.currentTime, L = RAIN_LEVELS[state.rain];
-    var spot = spotName === "teras" ? { gain: 1.3, lp: 15000 }
+    var spot = outsideSpot() ? { gain: spotName === "sepeda" ? 1.4 : 1.3, lp: 15000 }
       : spotName === "sofa" ? { gain: .74, lp: 1050 } : { gain: .62, lp: 820 };
-    if (spotName !== "teras" && typeof objState !== "undefined" && objState.windowOpen) spot.lp *= 1.9;
+    if (!outsideSpot() && typeof objState !== "undefined" && objState.windowOpen) spot.lp *= 1.9;
     function ramp(param, v) {
       param.cancelScheduledValues(t);
       param.setTargetAtTime(v, t, .55);
@@ -3915,7 +4669,7 @@
     ramp(rainAudio.airGain.gain, L ? L.air : 0);
     ramp(rainAudio.gutterGain.gain, L ? L.gutter : 0);
     if (ambient && ambient.gain)
-      ambient.gain.gain.setTargetAtTime(state.rain ? .04 : .15, t, .6);
+      ambient.gain.gain.setTargetAtTime(state.rain ? .04 : (spotName === "sepeda" ? .2 : .15), t, .6);
     clearTimeout(thunderTimer);
     if (state.rain >= 3) thunderTimer = setTimeout(thunder, 9000 + Math.random() * 16000);
   }
@@ -3963,7 +4717,7 @@
       $("menuBtn").setAttribute("aria-expanded", "false");
     }
   });
-  ["tiduran", "sofa", "teras"].forEach(function (n) {
+  ["tiduran", "sofa", "teras", "sepeda"].forEach(function (n) {
     $("spot-" + n).addEventListener("click", function () {
       $("menuPanel").classList.remove("open");
       goSpot(n);
@@ -4104,7 +4858,7 @@
      yang dikirim sebelum player siap itu hilang begitu aja —
      itu sebabnya suara nggak pernah keluar. */
   function effectiveVolume() {
-    return Math.round(state.volume * (spotName === "teras" ? .35 : 1));
+    return Math.round(state.volume * (spotName === "sepeda" ? .2 : spotName === "teras" ? .35 : 1));
   }
   function updateMuteBadge() {
     var b = $("muteBadge");
@@ -4213,8 +4967,10 @@
       showOSD("REMOTE • CH " + (dir > 0 ? "+" : "−"), 1200);
       switchTo(next); return;
     }
-    if (spotName === "teras") {
-      showToast("Channel-nya di dalam rumah, cuy. Masuk dulu atau pakai menu jadwal.");
+    if (outsideSpot()) {
+      showToast(spotName === "sepeda"
+        ? "Lagi keliling kampung, channel-nya nanti pas balik teras."
+        : "Channel-nya di dalam rumah, cuy. Masuk dulu atau pakai menu jadwal.");
       return;
     }
     goToChannel(next, dir);
@@ -4321,9 +5077,14 @@
       var dx = ev.clientX - lastPX, dy = ev.clientY - lastPY;
       lastPX = ev.clientX; lastPY = ev.clientY;
       dragMoved += Math.abs(dx) + Math.abs(dy);
-      var yawLim = spotName === "sofa" ? [-.1, 2.1] : spotName === "teras" ? [-1.95, 2.25] : [-.78, 2.05];
-      yawT = THREE.MathUtils.clamp(yawT - dx * .0026, yawLim[0], yawLim[1]);
-      pitchT = THREE.MathUtils.clamp(pitchT - dy * .0022, -.36, .44);
+      if (spotName === "sepeda") {
+        ride.lookYaw = THREE.MathUtils.clamp(ride.lookYaw - dx * .0026, -1.15, 1.15);
+        ride.lookPitch = THREE.MathUtils.clamp(ride.lookPitch - dy * .0022, -.42, .52);
+      } else {
+        var yawLim = spotName === "sofa" ? [-.1, 2.1] : spotName === "teras" ? [-1.95, 2.25] : [-.78, 2.05];
+        yawT = THREE.MathUtils.clamp(yawT - dx * .0026, yawLim[0], yawLim[1]);
+        pitchT = THREE.MathUtils.clamp(pitchT - dy * .0022, -.36, .44);
+      }
       hideTooltip();
     } else {
       hoverCheck(ev.clientX, ev.clientY);
@@ -4363,6 +5124,9 @@
       var o = hits[i].object;
       while (o && !o.userData.action) o = o.parent;
       if (!o) continue;
+      if (o.userData.action === "sepeda" && spotName === "sepeda") continue;
+      if (o.userData.action === "bell" && spotName !== "sepeda") continue;
+      if (o.userData.action === "foot" && spotName === "sepeda") continue;
       /* hitbox di seberang dinding kiri cuma sah kalau sinarnya
          beneran lewat bukaan jendela/pintu — label "Tanaman/
          Jendela" nggak lagi bocor di dinding luar yang kosong */
@@ -4472,6 +5236,7 @@
       showToast(objState.tray ? "Tray VCD kebuka, ada kasetnya." : "Tray masuk, filmnya jalan.");
     }
     else if (a === "door") {
+      if (spotName === "sepeda") { showToast("Lagi di jalan, pintunya nanti pas balik."); return; }
       if (spotName !== "teras" && objState.door) { goSpot("teras"); return; }
       if (spotName === "teras") { goSpot("tiduran"); return; }
       objState.door = !objState.door;
@@ -4600,6 +5365,13 @@
       }
       tone(160, .55, "sawtooth", .012, 110);
       showToast(objState.gate ? "Pagarnya dibuka, bunyi kriet." : "Pagarnya ditutup lagi.");
+    }
+    else if (a === "sepeda") {
+      if (spotName !== "sepeda") startRide();
+    }
+    else if (a === "bell") {
+      ringBell();
+      showToast("Krincing! Permisi, sepeda lewat.");
     }
     else if (a === "motorbike") {
       tone(620, .16, "square", .035); setTimeout(function () { tone(620, .22, "square", .035); }, 200);
@@ -5039,6 +5811,7 @@
     pitch += (pitchT - pitch) * .07;
     processTweens(dt);
     lean.k += (lean.target - lean.k) * Math.min(dt * 2.6, 1);
+    updateRide(dt, t);
     var bob = reduced ? 0 : Math.sin(t * 1.15) * .008;
     var camBase = spotPos || CAM_BASE;
     camera.position.set(camBase.x + lean.off.x * lean.k,
@@ -5048,7 +5821,9 @@
     camera.rotation.y = yaw + (lean.yaw - yaw) * lean.k;
     camera.rotation.x = pitch + framePitch + pressK * .02 + (lean.pitch - pitch) * lean.k +
       (reduced ? 0 : Math.sin(t * .9) * .004);
-    camera.rotation.z = reduced ? 0 : Math.sin(t * .55) * .0035;
+    camera.rotation.z = (reduced ? 0 : Math.sin(t * .55) * .0035) +
+      (spotName === "sepeda" && ride.mode === "riding" || spotName === "sepeda" && ride.mode === "returning"
+        ? ride.roll + (reduced ? 0 : Math.sin(ride.phase) * .008 * Math.min(ride.speed / 2.6, 1)) : 0);
     /* sun: pagi vs siangan + curtain */
     curtainAnim += (curtainTarget - curtainAnim) * Math.min(dt * 2.6, 1);
     var cz = (WIN.z0 + WIN.z1) / 2;
@@ -5068,10 +5843,11 @@
     var sunTarget = (state.siang ? 4.1 : 2.7) * (1 - .58 * rainK);
     /* di teras matahari penuh (tirai cuma ngatur redup di dalam);
        luar rumah memang lebih pucat/terang dari interior */
-    sun.intensity += ((sunTarget * (spotName === "teras" ? 1 : .34 + .66 * curtainAnim)) - sun.intensity) * dt * 3;
+    sun.intensity += ((sunTarget * (outsideSpot() ? 1 : .34 + .66 * curtainAnim)) - sun.intensity) * dt * 3;
     sun.color.set(state.siang ? 0xfff0d0 : 0xffd9ae);
     if (rainK > .02) sun.color.lerp(new THREE.Color(0xb9c4c9), rainK * .8);
-    sun.position.y += (((state.siang ? 6.4 : 4.4)) - sun.position.y) * dt * 2;
+    if (spotName !== "sepeda")
+      sun.position.y += (((state.siang ? 6.4 : 4.4)) - sun.position.y) * dt * 2;
     var shaftK = (.16 - .055 * curtainAnim + (state.siang ? .11 : 0)) * (1 - rainK);
     shaftPlanes.forEach(function (sp, i) {
       sp.material.opacity = shaftK * sp.userData.baseOpacity *
@@ -5081,13 +5857,13 @@
     /* hemisphere = cahaya langit: di teras lebih terasa (area
        bayangan atap nggak hitam pekat), di dalam tetap redup */
     hemi.intensity = (.10 + .14 * curtainAnim + (state.siang ? .10 : 0) +
-      (spotName === "teras" ? .42 : 0)) * (1 - .15 * rainK);
+      (spotName === "sepeda" ? .58 : outsideSpot() ? .42 : 0)) * (1 - .15 * rainK);
     scene.environmentIntensity = TIERS[qualityTier].env *
       (0.82 + 0.3 * curtainAnim) * (1 - .28 * rainK) * (state.siang ? 1.28 : 1);
     /* adaptasi mata: di teras pemandangannya lebih terang, jadi
        exposure TURUN dikit (dulu malah naik +.13 = putih semua);
        transisinya pelan kayak mata menyesuaikan */
-    renderer.toneMappingExposure += (((state.siang ? .97 : .82) + curtainAnim * .04 - .05 * rainK + (spotName === "teras" ? -.02 : 0)) - renderer.toneMappingExposure) * Math.min(dt * 1.6, 1);
+    renderer.toneMappingExposure += (((state.siang ? .97 : .82) + curtainAnim * .04 - .05 * rainK + (spotName === "sepeda" ? .03 : outsideSpot() ? -.02 : 0)) - renderer.toneMappingExposure) * Math.min(dt * 1.6, 1);
     scene.fog.near = 15 - 7 * rainK;
     scene.fog.far = 36 - 14 * rainK;
     /* fan */
@@ -5112,7 +5888,7 @@
       sp.scale.set(s, s * 1.7, 1);
     });
     /* legs idle + press */
-    if (!pressAnim) {
+    if (!pressAnim && spotName !== "sepeda") {
       legR.hip.copy(legR.rest.hip); legL.hip.copy(legL.rest.hip);
       var sway = reduced ? 0 : Math.sin(t * 1.3) * .012;
       legL.ankle.set(legL.rest.ankle.x, legL.rest.ankle.y + sway, legL.rest.ankle.z);
@@ -5175,9 +5951,11 @@
             gradePass.uniforms.uTime.value = t;
             /* fokus ngikutin spot: di teras fokus ke jalanan,
                bukan ke TV di belakang punggung */
-            gradePass.uniforms.uFocus.value = spotName === "teras"
-              ? 6.5 : camera.position.distanceTo(tvGroup.position) + .1;
-            gradePass.uniforms.uDOF.value = spotName === "teras" ? .35 : .5;
+            gradePass.uniforms.uFocus.value = spotName === "sepeda" ? 3.4
+              : spotName === "teras" ? 6.5
+              : camera.position.distanceTo(tvGroup.position) + .1;
+            gradePass.uniforms.uDOF.value = spotName === "sepeda" ? .2
+              : spotName === "teras" ? .35 : .5;
           }
           renderDepthPass();
           composer.render();
@@ -5221,9 +5999,30 @@
     spotName = poseParam;
     spotPos = SPOTS[poseParam].pos.clone();
     yaw = yawT = SPOTS[poseParam].yaw; pitch = pitchT = SPOTS[poseParam].pitch;
+    setSpotButtons(poseParam);
     $("hint").classList.add("gone");
   }
-  if (/[?&]life=1/.test(window.location.search) || poseParam === "teras") {
+  var rideParam = null, spotParam = "";
+  try {
+    var _rq = new URLSearchParams(window.location.search);
+    spotParam = _rq.get("spot") || "";
+    if (_rq.get("ride") != null) rideParam = parseFloat(_rq.get("ride"));
+    var pedalParam = _rq.get("pedal");
+    if (pedalParam != null) ride.phase = parseFloat(pedalParam);
+    var lookParam = _rq.get("look");
+    if (lookParam != null) ride.lookPitch = ride.lookPitchS = parseFloat(lookParam);
+  } catch (e) {}
+  if (spotParam === "sepeda" || poseParam === "sepeda" || rideParam != null) {
+    spotName = "sepeda"; setSpotButtons("sepeda");
+    ride.frozen = rideParam != null;
+    beginRiding(rideParam == null ? 0 : THREE.MathUtils.clamp(rideParam, 0, 1));
+    ride.frozen = rideParam != null;
+    if (typeof lookParam !== "undefined" && lookParam != null)
+      ride.lookPitch = ride.lookPitchS = parseFloat(lookParam);
+    if (ride.frozen) { ride.speed = 2.6; posePedals(); applyRidePose(0); }
+    $("hint").classList.add("gone");
+  }
+  if (/[?&]life=1/.test(window.location.search) || poseParam === "teras" || spotName === "sepeda") {
     if (state.rain > 0) {
       spawnAgent("motor", { dir: 1, z: -1.6, raincoat: true });
       spawnAgent("walker", { dir: -1, z: 2.4, umbrella: true });
@@ -5273,6 +6072,7 @@
     if (e.key === "1") goSpot("tiduran");
     else if (e.key === "2") goSpot("sofa");
     else if (e.key === "3") goSpot("teras");
+    else if (e.key === "4") goSpot("sepeda");
     else if (e.key === "q" || e.key === "Q") yawT += Math.PI / 4;
     else if (e.key === "e" || e.key === "E") yawT -= Math.PI / 4;
     else if (e.key === "v" || e.key === "V") {
