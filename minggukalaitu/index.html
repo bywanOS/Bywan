@@ -1656,6 +1656,8 @@
     } else {
       rainFx.splashes.forEach(function (ring) { ring.visible = false; });
     }
+    if (typeof wetStreakMats !== "undefined")
+      wetStreakMats.forEach(function (m) { m.opacity = .16 * rainK; });
     wetMats.forEach(function (wm) {
       wm.mat.color.copy(wm.dry).lerp(wm.wet, rainK);
       wm.mat.roughness = wm.dryR + (wm.wetR - wm.dryR) * rainK;
@@ -2828,14 +2830,37 @@
   var thighL = null, thighR = null, shinL = null, shinR = null;
   var kneeCapL = null, kneeCapR = null, ankleL = null, ankleR = null, modelFeetDone = false;
   (function buildRideBike() {
-    var frameMat = new THREE.MeshStandardMaterial({ color: 0x26584d,
-      roughness: .38, metalness: .35, envMapIntensity: .7 });
+    /* realism pass (pov-walk-city, dawn): noise prosedural jadi
+       roughness+bump biar cat/karet/keranjang nggak rata plastik */
+    var noiseTex = canvasTex(256, 256, function (c, w, h) {
+      c.fillStyle = "#8a8a8a"; c.fillRect(0, 0, w, h);
+      for (var i = 0; i < 16000; i++) {
+        var v = 95 + Math.random() * 90;
+        c.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+        c.fillRect(Math.random() * w, Math.random() * h, 1.6, 1.6);
+      }
+      for (var j = 0; j < 260; j++) {
+        c.fillStyle = "rgba(60,60,60,.16)";
+        c.beginPath(); c.arc(Math.random() * w, Math.random() * h,
+          2 + Math.random() * 7, 0, 7); c.fill();
+      }
+    });
+    noiseTex.wrapS = noiseTex.wrapT = THREE.RepeatWrapping;
+    noiseTex.colorSpace = THREE.NoColorSpace;
+    var frameMat = wetMat(new THREE.MeshPhysicalMaterial({ color: 0x26584d,
+      roughness: .38, metalness: .3, envMapIntensity: .75,
+      clearcoat: .65, clearcoatRoughness: .28,
+      roughnessMap: noiseTex, bumpMap: noiseTex, bumpScale: .6 }), 0x173b33, .12);
     var chrome = new THREE.MeshStandardMaterial({ color: 0xc9ced4,
-      roughness: .24, metalness: .9, envMapIntensity: 1.0 });
-    var rubber = new THREE.MeshStandardMaterial({ color: 0x22242a, roughness: .92 });
-    var gripMat = new THREE.MeshStandardMaterial({ color: 0x3a2e26, roughness: .85 });
-    var basketMat = new THREE.MeshStandardMaterial({ color: 0x5a4a38,
-      roughness: .55, metalness: .45 });
+      roughness: .22, metalness: .92, envMapIntensity: 1.05,
+      roughnessMap: noiseTex });
+    var rubber = new THREE.MeshStandardMaterial({ color: 0x22242a, roughness: .94,
+      bumpMap: noiseTex, bumpScale: 1.4, roughnessMap: noiseTex });
+    var gripMat = wetMat(new THREE.MeshStandardMaterial({ color: 0x3a2e26, roughness: .85,
+      bumpMap: noiseTex, bumpScale: 1.1, roughnessMap: noiseTex }), 0x241a14, .45);
+    var basketMat = wetMat(new THREE.MeshStandardMaterial({ color: 0x5a4a38,
+      roughness: .55, metalness: .45, roughnessMap: noiseTex,
+      bumpMap: noiseTex, bumpScale: .8 }), 0x3c3024, .3);
     var pajamaRideMat = new THREE.MeshStandardMaterial({ map: pajamaTex,
       color: 0x9fc0d4, roughness: .94, side: THREE.DoubleSide });
     function tube(parent, ax, ay, az, bx, by, bz, r, mat) {
@@ -2997,7 +3022,16 @@
       tube(steerG, sd * .13, -.36, -.20, sd * .045, -.58, -.37, .008, basketMat);
       tube(steerG, sd * .16, -.10, -.13, sd * .05, .02, -.02, .008, basketMat);
     });
-    var bagMat = new THREE.MeshStandardMaterial({ color: 0xc9a876, roughness: .95 });
+    var kraftTex = canvasTex(256, 256, function (c, w, h) {
+      c.fillStyle = "#c9a876"; c.fillRect(0, 0, w, h);
+      for (var i = 0; i < 5200; i++) {
+        c.fillStyle = Math.random() < .5 ? "rgba(120,90,50,.20)" : "rgba(240,220,180,.18)";
+        c.fillRect(Math.random() * w, Math.random() * h, 3.2, 1);
+      }
+      c.fillStyle = "rgba(105,78,42,.35)"; c.fillRect(0, h * .62, w, 3);
+    });
+    var bagMat = new THREE.MeshStandardMaterial({ map: kraftTex, roughness: .96,
+      bumpMap: kraftTex, bumpScale: .5 });
     var bag = new THREE.Mesh(new THREE.BoxGeometry(.23, .30, .16), bagMat);
     bag.position.set(-.07, -.08, .01); bag.rotation.z = .07; bag.rotation.y = -.1;
     bag.castShadow = true; basket.add(bag);
@@ -3015,6 +3049,12 @@
     var bottleCap = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .025, 12),
       new THREE.MeshStandardMaterial({ color: 0xb3201f, roughness: .5 }));
     bottleCap.position.set(.13, .10, -.03); basket.add(bottleCap);
+    var rideContact = new THREE.Mesh(new THREE.PlaneGeometry(.85, 2.0),
+      new THREE.MeshBasicMaterial({ map: contactTex, transparent: true,
+        opacity: .34, depthWrite: false }));
+    rideContact.rotation.x = -Math.PI / 2;
+    rideContact.position.set(0, .014, -.18); rideContact.renderOrder = 2;
+    rideGroup.add(rideContact);
   })();
   function tryModelFeet() {
     if (modelFeetDone || typeof legL === "undefined" || !legL) return;
@@ -3113,8 +3153,29 @@
       for (var n = 0; n < 900; n++) c.fillRect(Math.random() * w, Math.random() * h, 2, 2);
     });
     var awning = wbox(2.55, .04, 1.42,
-      new THREE.MeshStandardMaterial({ map: awningTex, roughness: .92, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ map: awningTex, roughness: .92,
+        bumpMap: awningTex, bumpScale: .7, side: THREE.DoubleSide }),
       0, 2.3, .04, .17);
+    wbox(2.55, .06, .06, woodMat, 0, 2.42, -.62);                  /* bubungan */
+    wbox(2.42, .05, .05, woodMat, 0, .955, .60);                   /* lis counter */
+    wbox(2.3, .07, .07, woodMat, 0, .10, .52);                     /* plint bawah */
+    var bulb = new THREE.Mesh(new THREE.SphereGeometry(.035, 14, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffb85e,
+        emissiveIntensity: 2.4, roughness: .4 }));
+    bulb.position.set(-.72, 1.66, .42); g.add(bulb);
+    var bulbCord = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .5, 6),
+      new THREE.MeshStandardMaterial({ color: 0x222222, roughness: .9 }));
+    bulbCord.position.set(-.72, 1.93, .42); g.add(bulbCord);
+    var bulbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustSprite,
+      color: 0xffc98f, transparent: true, opacity: .5, depthWrite: false,
+      blending: THREE.AdditiveBlending }));
+    bulbGlow.scale.set(.55, .55, 1); bulbGlow.position.copy(bulb.position); g.add(bulbGlow);
+    var warungContact = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 2.1),
+      new THREE.MeshBasicMaterial({ map: contactTex, transparent: true,
+        opacity: .4, depthWrite: false }));
+    warungContact.rotation.x = -Math.PI / 2;
+    warungContact.position.set(0, .078, .15); warungContact.renderOrder = 2;
+    g.add(warungContact);
     awning.castShadow = true;
     var signTex = canvasTex(1024, 224, function (c, w, h) {
       c.fillStyle = "#f3e7cf"; c.fillRect(0, 0, w, h);
@@ -3162,6 +3223,69 @@
     placeGLB("bucketBlue", { h: .3, parent: g, x: 1.3, y: .07, z: .5, lazy: true });
     placeGLB("houseplant", { h: .58, parent: g, x: 1.34, y: .07, z: -.3, lazy: true });
     placeGLB("flipflop", { len: .27, parent: g, x: .55, y: .07, z: .78, ry: .4, lazy: true });
+  })();
+
+  /* realism: detail geometri jalan (manhole, polisi tidur, lis
+     trotoar hitam-putih), pantulan basah palsu murah (streak
+     aditif, pengganti planar reflection), debu pagi melayang */
+  var wetStreakMats = [], rideDust = null;
+  (function streetDetails() {
+    var g = new THREE.Group(); scene.add(g);
+    var ironDark = new THREE.MeshStandardMaterial({ color: 0x3c4046,
+      roughness: .55, metalness: .65 });
+    [[-8.2, -3.4], [-8.9, 7.8]].forEach(function (mp) {
+      var lid = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .025, 24), ironDark);
+      lid.position.set(mp[0], .014, mp[1]); lid.receiveShadow = true; g.add(lid);
+      var rim = new THREE.Mesh(new THREE.TorusGeometry(.34, .018, 8, 28), ironDark);
+      rim.rotation.x = Math.PI / 2; rim.position.set(mp[0], .02, mp[1]); g.add(rim);
+    });
+    var bumpTex = canvasTex(256, 64, function (c, w, h) {
+      for (var i = 0; i < 8; i++) {
+        c.fillStyle = i % 2 ? "#22242a" : "#d8a84e";
+        c.fillRect(i * w / 8, 0, w / 8, h);
+      }
+    });
+    bumpTex.wrapS = THREE.RepeatWrapping; bumpTex.repeat.set(3, 1);
+    [-6.5, 8.8].forEach(function (bz) {
+      var bump = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, 3.5, 14, 1, false, 0, Math.PI),
+        new THREE.MeshStandardMaterial({ map: bumpTex, roughness: .85 }));
+      bump.rotation.z = Math.PI / 2; bump.rotation.y = Math.PI / 2;
+      bump.scale.set(1, 1, .32); bump.position.set(-8.55, .005, bz);
+      bump.castShadow = true; bump.receiveShadow = true; g.add(bump);
+    });
+    var curbBlack = new THREE.MeshStandardMaterial({ color: 0x2c2e33, roughness: .85 });
+    var curbWhite = new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: .85 });
+    for (var cz = -12; cz < 12; cz += 1) {
+      [-6.72, -10.38].forEach(function (cx, ci) {
+        var block = new THREE.Mesh(new THREE.BoxGeometry(.09, .09, .96),
+          ((cz + ci) % 2 === 0) ? curbWhite : curbBlack);
+        block.position.set(cx, .045, cz + .5);
+        block.receiveShadow = true; g.add(block);
+      });
+    }
+    function streak(x, z, w, len, color) {
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(w, len),
+        new THREE.MeshBasicMaterial({ map: contactTex, color: color,
+          transparent: true, opacity: 0, depthWrite: false,
+          blending: THREE.AdditiveBlending }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, .018, z);
+      m.renderOrder = 3; g.add(m); wetStreakMats.push(m.material);
+    }
+    streak(-6.9, -4.6, .8, 2.6, 0xffd9a0);      /* lampu jalan */
+    streak(-10.15, 5.55, 1.1, 2.2, 0xffc98f);   /* lampu warung */
+    streak(-10.3, 5.55, 2.4, 1.4, 0xfff0d0);    /* papan nama */
+    var N = 240, arr = new Float32Array(N * 3);
+    for (var i = 0; i < N; i++) {
+      arr[i * 3] = -11 + Math.random() * 7;
+      arr[i * 3 + 1] = .25 + Math.random() * 2.4;
+      arr[i * 3 + 2] = -12 + Math.random() * 24;
+    }
+    var dustGeo2 = new THREE.BufferGeometry();
+    dustGeo2.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+    rideDust = new THREE.Points(dustGeo2, new THREE.PointsMaterial({
+      size: .02, map: dustSprite, transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffe9bb }));
+    rideDust.frustumCulled = false; g.add(rideDust);
   })();
 
   /* ---------- kontrol + bunyi bel ---------- */
@@ -3218,10 +3342,15 @@
   });
 
   /* ---------- mulai / selesai ---------- */
-  function rideGroundY(x) {
+  function rideGroundY(x, z) {
     if (x > -5.5) return .06;
     if (x > -6.3) return .05;
     if (x > -6.85) return .035;
+    if (z != null) {
+      var dz1 = Math.abs(z + 6.5), dz2 = Math.abs(z - 8.8);
+      var dz = Math.min(dz1, dz2);
+      if (dz < .3) return .045 * Math.cos(dz / .3 * Math.PI / 2);
+    }
     return 0;
   }
   function ridePoseAt(u) {
@@ -3237,7 +3366,7 @@
     while (dh < -Math.PI) dh += Math.PI * 2;
     if (dt > 0) ride.yawRate += ((dh / dt) - ride.yawRate) * Math.min(dt * 5, 1);
     ride.prevHeading = p.heading; ride.heading = p.heading;
-    var gy = rideGroundY(p.pos.x);
+    var gy = rideGroundY(p.pos.x, p.pos.z);
     rideGroup.position.set(p.pos.x, gy, p.pos.z);
     var leanT = THREE.MathUtils.clamp(-ride.yawRate * ride.speed * .042, -.17, .17);
     ride.roll += (leanT - ride.roll) * Math.min((dt || .016) * 4, 1);
@@ -3259,13 +3388,23 @@
       gy + RIDE_EYE + ride.bobY, p.pos.z - fwdZ * RIDE_CAM_BACK);
     yaw = yawT = p.heading + ride.lookYawS;
     pitch = pitchT = RIDE_PITCH + ride.lookPitchS;
-    /* matahari ngikutin biar bayangan tetap ada di ujung kampung */
+    /* matahari ngikutin biar bayangan tetap ada di ujung kampung;
+       kotak bayangan dipersempit pas naik sepeda biar soft shadow
+       lebih rapat/rapi di sekitar rute */
     sun.position.set(p.pos.x - 2.4, 4.4, p.pos.z + .2);
     sun.target.position.set(p.pos.x + 4.6, .1, p.pos.z - .5);
+    if (sun.shadow.camera.right !== 7) {
+      sun.shadow.camera.left = -7; sun.shadow.camera.right = 7;
+      sun.shadow.camera.top = 7; sun.shadow.camera.bottom = -6;
+      sun.shadow.camera.updateProjectionMatrix();
+    }
   }
   function restoreSun() {
     sun.position.set(-6.5, state.siang ? 6.4 : 4.4, -.4);
     sun.target.position.set(.6, .1, -1.1);
+    sun.shadow.camera.left = -9; sun.shadow.camera.right = 9;
+    sun.shadow.camera.top = 9; sun.shadow.camera.bottom = -7;
+    sun.shadow.camera.updateProjectionMatrix();
   }
   function showRideUI(on) {
     $("rideBar").classList.toggle("show", !!on);
@@ -3314,7 +3453,7 @@
     }
     var startPose = ridePoseAt(0);
     var eye = new THREE.Vector3(startPose.pos.x - (-Math.sin(startPose.heading)) * RIDE_CAM_BACK,
-      rideGroundY(startPose.pos.x) + RIDE_EYE,
+      rideGroundY(startPose.pos.x, startPose.pos.z) + RIDE_EYE,
       startPose.pos.z - (-Math.cos(startPose.heading)) * RIDE_CAM_BACK);
     pts.push(new THREE.Vector3(-4.35, 1.42, 1.45), eye);
     var curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", .12);
@@ -3428,7 +3567,7 @@
     ride.bobY = reduced ? 0 : Math.sin(ride.phase * 2) * .011 * spdK;
     ride.lookYawS += (ride.lookYaw - ride.lookYawS) * Math.min(dt * 8, 1);
     ride.lookPitchS += (ride.lookPitch - ride.lookPitchS) * Math.min(dt * 8, 1);
-    var wantFov = camera.aspect < .8 ? 84 : 74;
+    var wantFov = (camera.aspect < .8 ? 84 : 74) + Math.max(0, ride.speed - 3) * 1.3;
     if (Math.abs(camera.fov - wantFov) > .1) {
       camera.fov = wantFov; camera.updateProjectionMatrix();
     }
@@ -5859,13 +5998,23 @@
     hemi.intensity = (.10 + .14 * curtainAnim + (state.siang ? .10 : 0) +
       (spotName === "sepeda" ? .58 : outsideSpot() ? .42 : 0)) * (1 - .15 * rainK);
     scene.environmentIntensity = TIERS[qualityTier].env *
-      (0.82 + 0.3 * curtainAnim) * (1 - .28 * rainK) * (state.siang ? 1.28 : 1);
+      (0.82 + 0.3 * curtainAnim) * (1 - .28 * rainK) * (state.siang ? 1.28 : 1) *
+      (spotName === "sepeda" ? 1.3 : 1);
     /* adaptasi mata: di teras pemandangannya lebih terang, jadi
        exposure TURUN dikit (dulu malah naik +.13 = putih semua);
        transisinya pelan kayak mata menyesuaikan */
     renderer.toneMappingExposure += (((state.siang ? .97 : .82) + curtainAnim * .04 - .05 * rainK + (spotName === "sepeda" ? .03 : outsideSpot() ? -.02 : 0)) - renderer.toneMappingExposure) * Math.min(dt * 1.6, 1);
     scene.fog.near = 15 - 7 * rainK;
     scene.fog.far = 36 - 14 * rainK;
+    /* kabut fajar hangat pas di luar; hujan narik ke biru-abu */
+    scene.fog.color.setHex(spotName === "sepeda" ? 0xa9b09c : 0x8fa5ad);
+    if (rainK > .02) scene.fog.color.lerp(new THREE.Color(0x8496a0), rainK);
+    if (typeof rideDust !== "undefined" && rideDust) {
+      rideDust.material.opacity = spotName === "sepeda" && !reduced
+        ? .34 * (1 - rainK) : 0;
+      rideDust.position.y = Math.sin(t * .22) * .06;
+      rideDust.position.x = Math.sin(t * .13) * .12;
+    }
     /* fan */
     fanSpeed += (([0, 13, 26, 40][objState.fanLevel] || 0) - fanSpeed) * Math.min(dt * 1.4, 1);
     if (fanBlades) fanBlades.rotation.z -= fanSpeed * dt;
@@ -6011,6 +6160,8 @@
     if (pedalParam != null) ride.phase = parseFloat(pedalParam);
     var lookParam = _rq.get("look");
     if (lookParam != null) ride.lookPitch = ride.lookPitchS = parseFloat(lookParam);
+    var lookYawParam = _rq.get("lookyaw");
+    if (lookYawParam != null) ride.lookYaw = ride.lookYawS = parseFloat(lookYawParam);
   } catch (e) {}
   if (spotParam === "sepeda" || poseParam === "sepeda" || rideParam != null) {
     spotName = "sepeda"; setSpotButtons("sepeda");
@@ -6019,6 +6170,8 @@
     ride.frozen = rideParam != null;
     if (typeof lookParam !== "undefined" && lookParam != null)
       ride.lookPitch = ride.lookPitchS = parseFloat(lookParam);
+    if (typeof lookYawParam !== "undefined" && lookYawParam != null)
+      ride.lookYaw = ride.lookYawS = parseFloat(lookYawParam);
     if (ride.frozen) { ride.speed = 2.6; posePedals(); applyRidePose(0); }
     $("hint").classList.add("gone");
   }
