@@ -286,7 +286,7 @@
           <li>Cahaya lingkungan (IBL) — HDRI interior “Anniversary Lounge”, Poly Haven (CC0), diturunkan intensitasnya biar tetap redup jam setengah 7</li>
           <li>Suara hujan — lapisan wash dari rekaman hujan asli “Rain.ogg” oleh ジダネ via Wikimedia Commons (public domain), di-loop mulus; patter genteng, tetes talang, cipratan, dan guntur jauh disintesis di WebAudio per level gerimis/hujan/lebat</li>
         </ul>
-        <p>Semua objek di ruangan ini model 3D asli dari sumber di atas, dioptimasi buat web. Yang dibentuk di kode cuma arsitektur (tembok/lantai/atap/plafon teras/pagar chain-link/gerbang besi/jalan aspal + marka bertekstur PBR), warung seberang jalan + papan namanya, setang/keranjang sepeda pas POV keliling kampung, kertas jadwal/kalender, strip tombol TV, kabel, dan efek hujan/debu.</p>
+        <p>Semua objek di ruangan ini model 3D asli dari sumber di atas, dioptimasi buat web. Yang dibentuk di kode cuma arsitektur (tembok/lantai/atap/plafon teras/pagar chain-link/gerbang besi/jalan aspal + marka bertekstur PBR), warung seberang jalan + papan namanya, setang/keranjang/tangan menggenggam sepeda pas POV keliling kampung, musholla/pos ronda/lapangan/gang (arsitektur PBR), ayam kampung, kertas jadwal/kalender, strip tombol TV, kabel, dan efek hujan/debu.</p>
       </div>
     </div>
     <div class="sep"></div>
@@ -619,7 +619,7 @@
   /* kabut pagi kebiruan tipis, jauh — bukan selimut krem yang
      mencuci warna luar rumah jadi putih */
   scene.fog = new THREE.Fog(0x8fa5ad, 15, 36);
-  var camera = new THREE.PerspectiveCamera(55, 1, 0.05, 40);
+  var camera = new THREE.PerspectiveCamera(55, 1, 0.05, 95);
   var CAM_BASE = new THREE.Vector3(0, 0.50, -0.40);
   camera.position.copy(CAM_BASE);
 
@@ -1251,7 +1251,7 @@
     });
     var skyMat = new THREE.MeshBasicMaterial({ map: skyTex, fog: false,
       side: THREE.BackSide, depthWrite: false });
-    var sky = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 18), skyMat);
+    var sky = new THREE.Mesh(new THREE.SphereGeometry(58, 32, 18), skyMat);
     sky.position.set(-4, 2, -0.6); sky.renderOrder = -10; g.add(sky);
     /* ground / grass */
     var grassMat = wetMat(new THREE.MeshStandardMaterial({
@@ -1260,7 +1260,7 @@
       roughnessMap: tex("assets/tex/leafy_grass_Rough_1k.jpg", false, 34, 34),
       roughness: 1, color: 0x7d8c5e }), 0x46543c, .65);
     grassMat.normalScale = new THREE.Vector2(.7, .7);
-    var ground = new THREE.Mesh(new THREE.CircleGeometry(29, 40), grassMat);
+    var ground = new THREE.Mesh(new THREE.CircleGeometry(56, 48), grassMat);
     ground.rotation.x = -Math.PI / 2; ground.position.set(-4, -.03, -0.6);
     ground.receiveShadow = true; g.add(ground);
     /* terrace slab + porch roof + posts + talang */
@@ -1381,30 +1381,30 @@
        trotoar dua sisi, curb, marka tengah putus-putus + tepi,
        biar kendaraan kebaca jalan di jalan, bukan di rumput */
     var streetMat = wetMat(new THREE.MeshStandardMaterial({
-      map: tex("assets/tex/asphalt_02_Diffuse_1k.jpg", true, 2.2, 16),
-      normalMap: tex("assets/tex/asphalt_02_nor_gl_1k.jpg", false, 2.2, 16),
-      roughnessMap: tex("assets/tex/asphalt_02_Rough_1k.jpg", false, 2.2, 16),
+      map: tex("assets/tex/asphalt_02_Diffuse_1k.jpg", true, 2.2, 30),
+      normalMap: tex("assets/tex/asphalt_02_nor_gl_1k.jpg", false, 2.2, 30),
+      roughnessMap: tex("assets/tex/asphalt_02_Rough_1k.jpg", false, 2.2, 30),
       roughness: .94, color: 0x83868a }), 0x33373b, .1);
-    var street = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 36), streetMat);
+    var street = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 66), streetMat);
     street.rotation.x = -Math.PI / 2; street.position.set(-8.55, .008, -0.6);
     street.receiveShadow = true; g.add(street);
     var walkMat = wetMat(new THREE.MeshStandardMaterial({
-      map: tex("assets/tex/rectangular_paving_Diffuse_1k.jpg", true, 1, 22),
-      normalMap: tex("assets/tex/rectangular_paving_nor_gl_1k.jpg", false, 1, 22),
+      map: tex("assets/tex/rectangular_paving_Diffuse_1k.jpg", true, 1, 40),
+      normalMap: tex("assets/tex/rectangular_paving_nor_gl_1k.jpg", false, 1, 40),
       roughness: .88, color: 0xb0a48c }), 0x57534a, .18);
     [[-6.48], [-10.62]].forEach(function (wx) {
-      var walk = new THREE.Mesh(new THREE.BoxGeometry(.56, .07, 36), walkMat);
+      var walk = new THREE.Mesh(new THREE.BoxGeometry(.56, .07, 66), walkMat);
       walk.position.set(wx[0], .035, -0.6);
       walk.receiveShadow = true; walk.castShadow = false; g.add(walk);
     });
     var markMat = new THREE.MeshStandardMaterial({ color: 0xd8d2b8, roughness: .7 });
-    for (var mz = -16; mz < 16; mz += 1.6) {
+    for (var mz = -31; mz < 31; mz += 1.6) {
       var dash = new THREE.Mesh(new THREE.PlaneGeometry(.11, .85), markMat);
       dash.rotation.x = -Math.PI / 2; dash.position.set(-8.55, .014, mz);
       dash.receiveShadow = true; g.add(dash);
     }
     [-6.88, -10.22].forEach(function (ex) {
-      var edge = new THREE.Mesh(new THREE.PlaneGeometry(.09, 36), markMat);
+      var edge = new THREE.Mesh(new THREE.PlaneGeometry(.09, 66), markMat);
       edge.rotation.x = -Math.PI / 2; edge.position.set(ex, .013, -0.6);
       edge.receiveShadow = true; g.add(edge);
     });
@@ -1433,9 +1433,23 @@
       ["houseC", -13.6, 3.0, 3.4, Math.PI / 2], ["houseB", -13.4, 7.4, 3.15, Math.PI / 2],
       ["houseA", -13.4, -9.4, 3.1, Math.PI / 2], ["houseC", -13.5, 11.6, 3.3, Math.PI / 2],
       ["houseB", -13.4, -13.6, 3.15, Math.PI / 2],
-      ["houseC", -7.2, -12.6, 3.9, 0], ["houseA", -7.0, 12.4, 3.6, Math.PI],
+      ["houseA", -13.7, 15.8, 3.45, Math.PI / 2], ["houseC", -13.2, -17.8, 3.2, Math.PI / 2],
+      ["houseB", -13.8, 20.2, 3.55, Math.PI / 2], ["houseA", -13.3, -22.0, 3.35, Math.PI / 2],
+      ["houseC", -13.6, 24.6, 3.5, Math.PI / 2], ["houseB", -13.5, -26.4, 3.45, Math.PI / 2],
+      ["houseA", -13.4, 28.8, 3.6, Math.PI / 2], ["houseC", -13.7, -30.6, 3.6, Math.PI / 2],
+      /* sisi timur di luar pekarangan sendiri: rumah tetangga hadap jalan */
+      ["houseB", -3.55, -7.6, 3.25, -Math.PI / 2], ["houseA", -3.7, 8.2, 3.3, -Math.PI / 2],
+      ["houseC", -3.45, -11.8, 3.5, -Math.PI / 2],
+      ["houseA", -3.5, -16.2, 3.4, -Math.PI / 2],
+      ["houseB", -3.55, -20.6, 3.3, -Math.PI / 2], ["houseA", -3.65, 21.4, 3.45, -Math.PI / 2],
+      ["houseC", -3.5, -25.0, 3.55, -Math.PI / 2], ["houseB", -3.7, 25.8, 3.4, -Math.PI / 2],
+      ["houseA", -3.6, -29.4, 3.6, -Math.PI / 2], ["houseC", -3.6, 30.2, 3.6, -Math.PI / 2],
+      /* penutup ujung + cincin belakang rumah sendiri */
+      ["houseC", -8.55, -33.2, 4.1, 0], ["houseA", -8.55, 33.4, 4.0, Math.PI],
       ["houseB", 5.2, -10.5, 3.8, -.6], ["houseA", 5.6, 9.4, 3.5, 2.6],
-      ["houseC", -2.5, -13.8, 3.8, .3], ["houseB", -2.2, 13.6, 3.6, 2.9]
+      ["houseC", -2.5, -13.8, 3.8, .3], ["houseB", -2.2, 13.6, 3.6, 2.9],
+      ["houseA", 4.8, -22.5, 3.9, -.4], ["houseB", 5.0, 23.5, 3.9, 2.8],
+      ["houseC", -18.5, -18.0, 3.9, Math.PI / 2], ["houseA", -18.5, 18.5, 3.9, Math.PI / 2]
     ];
     houseSpecs.forEach(function (hs) {
       placeGLB(hs[0], { h: hs[3], parent: g, x: hs[1], y: 0, z: hs[2], ry: hs[4], lazy: true },
@@ -1499,7 +1513,14 @@
      ["treeIslandFar", 3.9, -5.6, 3.4], ["treeSmallFar", 4.3, 5.3, 3.4],
      ["treeIslandFar", -8.6, -15.5, 4.0], ["treeSmallFar", -10.8, -14.2, 3.8],
      ["treeIslandFar", -8.4, 15.2, 4.0], ["treeSmallFar", -11.0, 14.0, 3.8],
-     ["treeSmallFar", -5.2, -11.8, 3.4], ["treeIslandFar", -5.0, 11.4, 3.4]
+     ["treeSmallFar", -5.2, -11.8, 3.4], ["treeIslandFar", -5.0, 11.4, 3.4],
+     ["treeIslandFar", -11.65, -14.8, 3.4], ["treeSmallFar", -5.45, -15.6, 3.1],
+     ["treeSmallFar", -11.65, 14.6, 3.3], ["treeIslandFar", -5.45, 15.4, 3.2],
+     ["treeIslandFar", -11.7, -19.6, 3.5], ["treeSmallFar", -5.45, -20.4, 3.3],
+     ["treeSmallFar", -11.65, 19.4, 3.4], ["treeIslandFar", -5.45, 20.2, 3.4],
+     ["treeIslandFar", -11.7, -24.4, 3.6], ["treeSmallFar", -5.45, -25.2, 3.5],
+     ["treeSmallFar", -11.7, 24.2, 3.6], ["treeIslandFar", -5.45, 25.0, 3.5],
+     ["treeIslandFar", -8.7, -29.5, 4.2], ["treeSmallFar", -8.5, 29.8, 4.2]
     ].forEach(function (tr) { foliage(tr[0], tr[1], tr[2], tr[3]); });
     foliage("pachira", -5.95, 2.45, 1.55);
     foliage("pachira", -11.0, -6.0, 2.0);
@@ -1515,11 +1536,11 @@
     });
     /* power poles (real model) — cuma dua, jarak jauh, di trotoar
        seberang; kabel dua jalur melengkung antar tiang + ke ujung */
-    [-9.5, 8.5].forEach(function (pz) {
+    [-24.5, -9.5, 8.5, 23.5].forEach(function (pz) {
       placeGLB("pole", { h: 4.7, parent: g, x: -10.62, y: .07, z: pz, ry: Math.PI / 2, lazy: true });
     });
     [-.3, .3].forEach(function (off) {
-      [[-15, -9.5], [-9.5, 8.5], [8.5, 15]].forEach(function (span) {
+      [[-32, -24.5], [-24.5, -9.5], [-9.5, 8.5], [8.5, 23.5], [23.5, 32]].forEach(function (span) {
         var a = new THREE.Vector3(-10.62 + off, 4.45, span[0]);
         var b = new THREE.Vector3(-10.62 + off, 4.45, span[1]);
         var mid = a.clone().lerp(b, .5); mid.y -= .3;
@@ -1531,7 +1552,8 @@
     });
     /* street props — lampu di trotoar dekat, kerucut di tepi jalan
        jauh dari gerbang, tong sampah di pojok pekarangan */
-    placeGLB("streetlamp", { h: 3.6, parent: g, x: -6.48, y: .07, z: -4.6, lazy: true });
+    [-19.5, -4.6, 10.5, 25.5].forEach(function (lz) { placeGLB("streetlamp", { h: 3.6, parent: g, x: -6.48, y: .07, z: lz, lazy: true }); });
+    [-12.5, 17.5].forEach(function (lz) { placeGLB("streetlamp", { h: 3.6, parent: g, x: -10.62, y: .07, z: lz, ry: Math.PI, lazy: true }); });
     placeGLB("cone", { h: .5, parent: g, x: -7.05, y: 0, z: 3.1, lazy: true });
     placeGLB("trashbin", { h: .72, parent: g, x: -5.85, y: 0, z: 2.45, lazy: true });
 
@@ -1550,7 +1572,7 @@
     /* ---------- rain fx (outside only: x < -3.45) ---------- */
     var RAIN_N = 2600, rainPos = new Float32Array(RAIN_N * 6), rainVel = new Float32Array(RAIN_N);
     for (var ri = 0; ri < RAIN_N; ri++) {
-      var rx = -11.4 + Math.random() * 8.0, ry = Math.random() * 6.5, rz = -13 + Math.random() * 26;
+      var rx = -11.4 + Math.random() * 8.0, ry = Math.random() * 6.5, rz = -30 + Math.random() * 60;
       rainPos.set([rx, ry, rz, rx + .05, ry + .36, rz], ri * 6);
       rainVel[ri] = 6.5 + Math.random() * 3.5;
     }
@@ -1568,7 +1590,7 @@
       var ring = new THREE.Mesh(new THREE.RingGeometry(.62, 1, 14), splashMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(onTerrace ? -5.3 + Math.random() * 1.9 : -10.1 + Math.random() * 3.3,
-        onTerrace ? .068 : .016, onTerrace ? -3.6 + Math.random() * 6.2 : -12 + Math.random() * 24);
+        onTerrace ? .068 : .016, onTerrace ? -3.6 + Math.random() * 6.2 : -29 + Math.random() * 58);
       ring.userData.phase = Math.random();
       ring.visible = false; g.add(ring); splashes.push(ring);
     }
@@ -2804,10 +2826,12 @@
   }
   var RIDE_PTS = [
     [-4.80, 1.35], [-4.95, 0.35], [-5.05, -0.45], [-5.50, -0.95],
-    [-6.45, -0.98], [-7.05, -0.45], [-7.08, 1.80], [-7.08, 5.20],
-    [-7.20, 8.60], [-7.95, 10.45], [-9.20, 10.75], [-9.95, 9.45],
-    [-10.05, 5.80], [-10.05, 0.50], [-10.05, -5.50], [-9.90, -9.20],
-    [-8.90, -10.65], [-7.60, -10.45], [-7.10, -8.50], [-7.08, -3.40],
+    [-6.45, -0.98], [-7.05, -0.45], [-7.08, 2.20], [-7.08, 6.50],
+    [-7.12, 11.00], [-7.10, 16.00], [-7.15, 20.50], [-7.70, 23.60],
+    [-8.85, 24.85], [-9.85, 23.40], [-10.05, 19.50], [-10.05, 14.00],
+    [-10.05, 8.00], [-10.05, 2.00], [-10.05, -4.00], [-10.05, -10.00],
+    [-10.02, -16.00], [-9.85, -20.50], [-8.95, -23.30], [-7.75, -23.55],
+    [-7.12, -20.80], [-7.08, -15.50], [-7.08, -9.50], [-7.08, -4.50],
     [-6.95, -1.80], [-6.35, -1.08], [-5.50, -0.95], [-4.95, -0.35],
     [-4.70, 0.55], [-4.62, 1.55]
   ];
@@ -2996,6 +3020,83 @@
       new THREE.MeshBasicMaterial({ visible: false }));
     bellHit.position.set(.155, .13, .085); steerG.add(bellHit);
     registerHit(bellHit, "bell", "Bel sepeda — klik buat krincing", [bellMesh]);
+
+    /* ---- tangan anak menggenggam grip: telapak di atas grip,
+       empat jari melingkungi grip, jempol menyilang depan,
+       lengan piyama bintang keluar frame bawah ke badan.
+       Semua anak steerG: ikut belok/lean bareng setang. ---- */
+    var handSkin = new THREE.MeshPhysicalMaterial({ color: 0xa87c5c,
+      roughness: .78, envMapIntensity: .35, sheen: .18,
+      sheenColor: new THREE.Color(0xc9a586),
+      bumpMap: noiseTex, bumpScale: .35 });
+    var nailMat = new THREE.MeshStandardMaterial({ color: 0xd8b49a,
+      roughness: .45, envMapIntensity: .5 });
+    [-1, 1].forEach(function (sd) {
+      var hand = new THREE.Group(); steerG.add(hand);
+      var gA = new THREE.Vector3(sd * .228, .104, .120);
+      var gB = new THREE.Vector3(sd * .313, .098, .173);
+      var axis = new THREE.Vector3().subVectors(gB, gA).normalize();
+      var gripC = gA.clone().lerp(gB, .5);
+      /* telapak: pipih, miring mengikuti sumbu grip */
+      var palm = ball(hand, gripC.x, gripC.y + .016, gripC.z + .018, .052, handSkin);
+      palm.scale.set(.88, .58, 1.28); palm.rotation.y = -sd * .56;
+      var palmBack = ball(hand, gripC.x - sd * .012, gripC.y + .030, gripC.z + .034, .040, handSkin);
+      palmBack.scale.set(1.05, .55, 1.15); palmBack.rotation.y = -sd * .56;
+      /* empat jari melingkungi grip (torus arc tegak lurus sumbu) */
+      var qAxis = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1), axis);
+      [.16, .38, .60, .82].forEach(function (tt, fi) {
+        var c = gA.clone().lerp(gB, tt);
+        var fr = .0265 - fi * .0012;
+        var finger = new THREE.Mesh(
+          new THREE.TorusGeometry(fr, .0132 - fi * .0007, 10, 22, 4.35), handSkin);
+        finger.position.copy(c);
+        finger.quaternion.copy(qAxis);
+        finger.rotateZ(sd > 0 ? 2.25 : 2.25 + Math.PI);
+        finger.castShadow = true; hand.add(finger);
+        /* buku jari di atas grip */
+        var knuckle = ball(hand, c.x, c.y + .027, c.z + .006, .0145 - fi * .0008, handSkin);
+        knuckle.scale.set(1, .78, 1.15);
+        /* ruas jari tampak dari atas: melengkung di depan grip */
+        tube(hand, c.x, c.y + .030, c.z + .014, c.x, c.y + .012, c.z - .026, .0118, handSkin);
+        tube(hand, c.x, c.y + .012, c.z - .026, c.x, c.y - .018, c.z - .024, .0108, handSkin);
+        /* ujung jari + kuku kecil di sisi bawah-depan grip */
+        var tip = ball(hand, c.x - sd * .004, c.y - .020, c.z - .020, .0115, handSkin);
+        tip.scale.set(.95, .8, 1.1);
+        var nail = ball(hand, c.x - sd * .004, c.y - .014, c.z - .029, .0075, nailMat);
+        nail.scale.set(1, .45, 1.15);
+      });
+      /* jempol menyilang di depan grip, pangkal di telapak dalam */
+      var th0 = new THREE.Vector3(gripC.x - sd * .040, gripC.y + .012, gripC.z + .030);
+      var th1 = new THREE.Vector3(gripC.x - sd * .018, gripC.y - .006, gripC.z - .030);
+      var th2 = new THREE.Vector3(gripC.x + sd * .020, gripC.y - .002, gripC.z - .034);
+      tube(hand, th0.x, th0.y, th0.z, th1.x, th1.y, th1.z, .0135, handSkin);
+      tube(hand, th1.x, th1.y, th1.z, th2.x, th2.y, th2.z, .0115, handSkin);
+      ball(hand, th1.x, th1.y, th1.z, .014, handSkin);
+      var thTip = ball(hand, th2.x, th2.y, th2.z, .012, handSkin);
+      thTip.scale.set(1.1, .8, 1);
+      var thNail = ball(hand, th2.x, th2.y + .007, th2.z - .006, .008, nailMat);
+      thNail.scale.set(1.1, .4, 1.2);
+      /* pergelangan kulit + manset + lengan piyama ke badan */
+      var wrist = new THREE.Vector3(sd * .292, .088, .205);
+      tube(hand, gripC.x + sd * .01, gripC.y + .008, gripC.z + .045,
+        wrist.x, wrist.y, wrist.z, .027, handSkin);
+      var elbow = new THREE.Vector3(sd * .435, -.315, .560);
+      var armMid = wrist.clone().lerp(elbow, .45);
+      tube(hand, wrist.x, wrist.y, wrist.z, armMid.x, armMid.y, armMid.z, .028, pajamaRideMat);
+      tube(hand, armMid.x, armMid.y, armMid.z, elbow.x, elbow.y, elbow.z, .034, pajamaRideMat);
+      var cuffDir = new THREE.Vector3().subVectors(elbow, wrist).normalize();
+      var cuffPos = wrist.clone().addScaledVector(cuffDir, .045);
+      var cuff = new THREE.Mesh(new THREE.TorusGeometry(.031, .010, 10, 24), pajamaRideMat);
+      cuff.position.copy(cuffPos);
+      cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), cuffDir);
+      cuff.castShadow = true; hand.add(cuff);
+      /* lipatan siku kain */
+      var foldPos = wrist.clone().lerp(elbow, .55);
+      var fold = new THREE.Mesh(new THREE.TorusGeometry(.035, .006, 8, 22), pajamaRideMat);
+      fold.position.copy(foldPos);
+      fold.quaternion.copy(cuff.quaternion); hand.add(fold);
+    });
     /* ---- keranjang kawat depan + isi (kantong kertas + botol) ---- */
     var basket = new THREE.Group(); basket.position.set(0, -.13, -.26); steerG.add(basket);
     function rectFrame(y, w, d, r) {
@@ -3233,7 +3334,7 @@
     var g = new THREE.Group(); scene.add(g);
     var ironDark = new THREE.MeshStandardMaterial({ color: 0x3c4046,
       roughness: .55, metalness: .65 });
-    [[-8.2, -3.4], [-8.9, 7.8]].forEach(function (mp) {
+    [[-8.2, -3.4], [-8.9, 7.8], [-8.4, -18.2], [-8.7, 18.6]].forEach(function (mp) {
       var lid = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .025, 24), ironDark);
       lid.position.set(mp[0], .014, mp[1]); lid.receiveShadow = true; g.add(lid);
       var rim = new THREE.Mesh(new THREE.TorusGeometry(.34, .018, 8, 28), ironDark);
@@ -3246,7 +3347,7 @@
       }
     });
     bumpTex.wrapS = THREE.RepeatWrapping; bumpTex.repeat.set(3, 1);
-    [-6.5, 8.8].forEach(function (bz) {
+    [-21.5, -6.5, 8.8, 21.8].forEach(function (bz) {
       var bump = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, 3.5, 14, 1, false, 0, Math.PI),
         new THREE.MeshStandardMaterial({ map: bumpTex, roughness: .85 }));
       bump.rotation.z = Math.PI / 2; bump.rotation.y = Math.PI / 2;
@@ -3255,7 +3356,7 @@
     });
     var curbBlack = new THREE.MeshStandardMaterial({ color: 0x2c2e33, roughness: .85 });
     var curbWhite = new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: .85 });
-    for (var cz = -12; cz < 12; cz += 1) {
+    for (var cz = -31; cz < 31; cz += 1) {
       [-6.72, -10.38].forEach(function (cx, ci) {
         var block = new THREE.Mesh(new THREE.BoxGeometry(.09, .09, .96),
           ((cz + ci) % 2 === 0) ? curbWhite : curbBlack);
@@ -3278,7 +3379,7 @@
     for (var i = 0; i < N; i++) {
       arr[i * 3] = -11 + Math.random() * 7;
       arr[i * 3 + 1] = .25 + Math.random() * 2.4;
-      arr[i * 3 + 2] = -12 + Math.random() * 24;
+      arr[i * 3 + 2] = -29 + Math.random() * 58;
     }
     var dustGeo2 = new THREE.BufferGeometry();
     dustGeo2.setAttribute("position", new THREE.BufferAttribute(arr, 3));
@@ -3347,8 +3448,7 @@
     if (x > -6.3) return .05;
     if (x > -6.85) return .035;
     if (z != null) {
-      var dz1 = Math.abs(z + 6.5), dz2 = Math.abs(z - 8.8);
-      var dz = Math.min(dz1, dz2);
+      var dz = Math.min(Math.abs(z + 21.5), Math.abs(z + 6.5), Math.abs(z - 8.8), Math.abs(z - 21.8));
       if (dz < .3) return .045 * Math.cos(dz / .3 * Math.PI / 2);
     }
     return 0;
@@ -3612,6 +3712,248 @@
     }
   };
 
+
+  /* ================= kampung diperluas =================
+     Landmark sepanjang rute panjang: musholla, pos ronda,
+     lapangan, gang-gang, warung kedua, jemuran, tetangga,
+     ayam/kucing. Arsitektur PBR (plester/genteng/kayu asli),
+     objek lepas = model GLB asli yang sudah ada. */
+  (function buildKampung() {
+    var g = new THREE.Group(); scene.add(g);
+    var plaster = wetMat(new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/painted_plaster_wall_Diffuse_1k.jpg", true, 2, 1),
+      normalMap: tex("assets/tex/painted_plaster_wall_nor_gl_1k.jpg", false, 2, 1),
+      roughness: .92, color: 0xe6dcc4 }), 0x8a8068, .5);
+    var plasterGreen = wetMat(new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/painted_plaster_wall_Diffuse_1k.jpg", true, 2, 1),
+      roughness: .92, color: 0x9db89a }), 0x5c6e58, .5);
+    var roofM = wetMat(new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/clay_roof_tiles_02_Diffuse_1k.jpg", true, 3, 3),
+      normalMap: tex("assets/tex/clay_roof_tiles_02_nor_gl_1k.jpg", false, 3, 3),
+      roughness: .9, color: 0x9c6f58 }), 0x4e352c, .55);
+    var woodM = new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/wood_planks_Diffuse_1k.jpg", true, 2, 1),
+      normalMap: tex("assets/tex/wood_planks_nor_gl_1k.jpg", false, 2, 1),
+      roughness: .86, color: 0xb08a62 });
+    var paveM = wetMat(new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/rectangular_paving_Diffuse_1k.jpg", true, 3, 3),
+      normalMap: tex("assets/tex/rectangular_paving_nor_gl_1k.jpg", false, 3, 3),
+      roughness: .88, color: 0xa99a80 }), 0x57534a, .18);
+    var grassM = wetMat(new THREE.MeshStandardMaterial({
+      map: tex("assets/tex/leafy_grass_Diffuse_1k.jpg", true, 6, 6),
+      roughness: 1, color: 0x84966a }), 0x46543c, .65);
+    var domeM = new THREE.MeshStandardMaterial({ color: 0x2e7d5f,
+      roughness: .35, metalness: .25, envMapIntensity: .8 });
+    var darkM = new THREE.MeshStandardMaterial({ color: 0x2c3438, roughness: .6 });
+    function bx(parent, w, h, d, mat, x, y, z, rx, ry, rz) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (rx) m.rotation.x = rx; if (ry) m.rotation.y = ry; if (rz) m.rotation.z = rz;
+      m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+    }
+    function cyl(parent, r0, r1, h, mat, x, y, z, seg) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg || 14), mat);
+      m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+      parent.add(m); return m;
+    }
+    function sign(parent, text, sub, w, x, y, z, ry, bg, fg) {
+      var st = canvasTex(1024, 256, function (c, cw, ch) {
+        c.fillStyle = bg; c.fillRect(0, 0, cw, ch);
+        c.strokeStyle = fg; c.lineWidth = 10; c.strokeRect(14, 14, cw - 28, ch - 28);
+        c.fillStyle = fg; c.textAlign = "center";
+        c.font = "800 88px 'Plus Jakarta Sans', sans-serif";
+        c.fillText(text, cw / 2, sub ? 118 : 158);
+        if (sub) { c.font = "700 52px 'Plus Jakarta Sans', sans-serif";
+          c.fillText(sub, cw / 2, 202); }
+      });
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, w / 4, .05),
+        [woodM, woodM, woodM, woodM,
+         new THREE.MeshStandardMaterial({ map: st, roughness: .8,
+           emissive: 0x6a5c3a, emissiveMap: st, emissiveIntensity: .35 }), woodM]);
+      m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true;
+      parent.add(m); return m;
+    }
+    function contact(x, z, w, d, op) {
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({ map: contactTex, transparent: true,
+          opacity: op || .36, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, .02, z);
+      m.renderOrder = 2; g.add(m);
+    }
+    /* ---- musholla sisi timur, hadap jalan (ke barat) ---- */
+    (function musholla() {
+      var m = new THREE.Group(); m.position.set(-2.55, 0, 14.9);
+      m.rotation.y = -Math.PI / 2; g.add(m);
+      bx(m, 4.6, .14, 3.6, paveM, 0, .07, .2);
+      bx(m, 3.6, 2.5, 2.7, plaster, 0, 1.39, -.25);
+      bx(m, 3.7, .5, 2.8, plasterGreen, 0, .39, -.25);
+      bx(m, 3.9, .12, 3.0, plasterGreen, 0, 2.68, -.25);
+      var dome = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeM);
+      dome.position.set(0, 2.72, -.25); dome.scale.y = 1.18; dome.castShadow = true; m.add(dome);
+      cyl(m, .035, .035, .55, domeM, 0, 4.18, -.25, 8);
+      var cres = new THREE.Mesh(new THREE.TorusGeometry(.13, .028, 8, 20, 4.4),
+        new THREE.MeshStandardMaterial({ color: 0xd8a84e, roughness: .3, metalness: .8 }));
+      cres.position.set(0, 4.52, -.25); cres.rotation.z = 2.2; m.add(cres);
+      /* teras + tiang + atap miring */
+      bx(m, 3.8, .09, 1.15, roofM, 0, 2.42, 1.55, .16);
+      [-1.65, 1.65].forEach(function (px) { cyl(m, .05, .05, 2.3, plaster, px, 1.29, 1.98, 10); });
+      /* pintu + jendela lengkung sederhana */
+      bx(m, .78, 1.85, .07, woodM, 0, 1.06, 1.12);
+      [-1.15, 1.15].forEach(function (px) {
+        bx(m, .62, 1.05, .06, darkM, px, 1.55, 1.12);
+        bx(m, .7, .08, .08, plasterGreen, px, 2.12, 1.13);
+      });
+      sign(m, "MUSHOLLA", "AL-IKHLAS", 2.5, 0, 2.28, 1.16, 0, "#eef3e2", "#1f5c40");
+      /* menara kecil */
+      bx(m, .62, 4.3, .62, plaster, 2.35, 2.15, -.9);
+      bx(m, .8, .14, .8, plasterGreen, 2.35, 3.55, -.9);
+      var mdome = new THREE.Mesh(new THREE.ConeGeometry(.52, .85, 4), domeM);
+      mdome.position.set(2.35, 4.72, -.9); mdome.rotation.y = Math.PI / 4;
+      mdome.castShadow = true; m.add(mdome);
+      bx(m, .3, .55, .06, darkM, 2.35, 3.95, -.57);
+      /* speaker toa */
+      var toa = new THREE.Mesh(new THREE.ConeGeometry(.17, .34, 14),
+        new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: .6 }));
+      toa.position.set(2.35, 4.28, -.42); toa.rotation.x = Math.PI / 2.25; m.add(toa);
+      contact(-2.55, 14.9, 5.4, 5.2, .3);
+      placeGLB("flipflop", { len: .27, x: -4.35, y: .12, z: 14.2, ry: .5, lazy: true });
+      placeGLB("flipflop", { len: .27, x: -4.3, y: .12, z: 15.7, ry: -.3, lazy: true });
+      placeGLB("houseplant", { h: .65, x: -4.45, y: .12, z: 13.15, lazy: true });
+      placeGLB("flowerpot", { h: .6, x: -4.45, y: .12, z: 16.65, lazy: true });
+    })();
+    /* ---- pos ronda sisi timur ---- */
+    (function posRonda() {
+      var m = new THREE.Group(); m.position.set(-5.55, 0, -13.4); g.add(m);
+      bx(m, 2.0, .12, 1.9, paveM, 0, .06, 0);
+      bx(m, 1.7, .5, 1.5, woodM, 0, .37, 0);
+      [[-.78, -.68], [.78, -.68], [-.78, .68], [.78, .68]].forEach(function (pp) {
+        bx(m, .09, 1.65, .09, woodM, pp[0], 1.42, pp[1]);
+      });
+      bx(m, 2.15, .07, 1.05, roofM, 0, 2.38, -.48, .38);
+      bx(m, 2.15, .07, 1.05, roofM, 0, 2.38, .48, -.38);
+      bx(m, 2.2, .08, .12, woodM, 0, 2.58, 0);
+      bx(m, 1.6, .07, .42, woodM, 0, .66, .62);
+      bx(m, 1.6, .5, .06, woodM, 0, .95, .84);
+      sign(m, "POS RONDA", "RT 04 / RW 02", 1.55, -.82, 1.95, 0, -Math.PI / 2, "#f3e7cf", "#7a3b1e");
+      var bulb = new THREE.Mesh(new THREE.SphereGeometry(.032, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffb85e, emissiveIntensity: 2.2 }));
+      bulb.position.set(0, 2.05, 0); m.add(bulb);
+      contact(-5.55, -13.4, 2.5, 2.4, .38);
+      placeGLB("man", { h: 1.68, x: -5.95, y: .12, z: -12.45, ry: 2.6, lazy: true });
+      placeGLB("casual", { h: 1.66, x: -5.15, y: .12, z: -14.35, ry: -.7, lazy: true });
+      placeGLB("cupteaB", { h: .11, x: -5.45, y: .70, z: -12.78, lazy: true });
+    })();
+    /* ---- lapangan kecil sisi timur selatan ---- */
+    (function lapangan() {
+      var m = new THREE.Group(); m.position.set(1.2, 0, -19.6); g.add(m);
+      var field = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 10.5), grassM);
+      field.rotation.x = -Math.PI / 2; field.position.y = .015;
+      field.receiveShadow = true; m.add(field);
+      var lineM = new THREE.MeshStandardMaterial({ color: 0xe8e2cc, roughness: .8 });
+      [[0, -4.6, 7.4, .09], [0, 4.6, 7.4, .09], [-3.7, 0, .09, 9.3], [3.7, 0, .09, 9.3],
+       [0, 0, 7.4, .07]].forEach(function (ln) {
+        var l = new THREE.Mesh(new THREE.PlaneGeometry(ln[2], ln[3]), lineM);
+        l.rotation.x = -Math.PI / 2; l.position.set(ln[0], .03, ln[1]); m.add(l);
+      });
+      var circ = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.16, 36), lineM);
+      circ.rotation.x = -Math.PI / 2; circ.position.y = .03; m.add(circ);
+      [-4.35, 4.35].forEach(function (gz) {
+        cyl(m, .035, .035, 1.25, lineM, -1.15, .62, gz, 10);
+        cyl(m, .035, .035, 1.25, lineM, 1.15, .62, gz, 10);
+        var bar = cyl(m, .035, .035, 2.37, lineM, 0, 1.25, gz, 10);
+        bar.rotation.z = Math.PI / 2;
+      });
+      placeGLB("ball", { w: .27, x: .4, y: .02, z: -18.6, ry: 1.1, lazy: true });
+      placeGLB("casual", { h: 1.32, x: -.6, y: 0, z: -20.9, ry: .8, lazy: true });
+      placeGLB("hoodie", { h: 1.28, x: 1.9, y: 0, z: -17.9, ry: -2.2, lazy: true });
+      placeGLB("dress", { h: 1.24, x: -1.8, y: 0, z: -18.2, ry: 1.9, lazy: true });
+      placeGLB("bicycleV", { len: 1.55, x: -2.6, y: 0, z: -23.6, ry: .4, lazy: true });
+    })();
+    /* ---- gang cabang + papan nama + rumah di ujung gang ---- */
+    [["GANG MELATI", 10.9, 1], ["GANG KENANGA", -15.9, -1],
+     ["GANG FLAMBOYAN", 22.4, -1], ["GANG ANGGREK", -22.7, 1]].forEach(function (gg) {
+      var z = gg[1], side = gg[2];
+      var x0 = side > 0 ? -4.4 : -12.6;
+      var strip = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.5), paveM);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(x0, .025, z); strip.receiveShadow = true; g.add(strip);
+      var px = side > 0 ? -5.70 : -11.40;
+      cyl(g, .035, .04, 2.05, woodM, px, 1.02, z - .95, 10);
+      sign(g, gg[0], "", 1.7, px, 1.82, z - .95, side > 0 ? -Math.PI / 2 : Math.PI / 2,
+        "#1f5c40", "#f3e7cf");
+      placeGLB("washingline", { len: 2.3, x: x0 + side * .6, y: 0, z: z + 1.25,
+        ry: side > 0 ? 0 : Math.PI, lazy: true });
+      placeGLB("flowerpot", { h: .58, x: px + side * .35, y: 0, z: z + .85, lazy: true });
+    });
+    /* ---- warung kedua sisi barat selatan (lebih kecil) ---- */
+    (function warung2() {
+      var m = new THREE.Group(); m.position.set(-11.55, 0, -18.6);
+      m.rotation.y = Math.PI / 2; g.add(m);
+      bx(m, 2.3, .07, 1.55, paveM, 0, .035, .1);
+      bx(m, 1.95, .8, .58, woodM, 0, .47, .15);
+      bx(m, 2.1, .05, .72, woodM, 0, .9, .18);
+      [-.95, .95].forEach(function (px) { bx(m, .07, 2.15, .07, woodM, px, 1.07, .5); });
+      bx(m, 2.3, .05, 1.3, roofM, 0, 2.18, .05, .18);
+      sign(m, "WARUNG POJOK", "sembako • jajan", 2.0, 0, 1.78, .54, 0, "#f3e7cf", "#1f4a8a");
+      [.0, .3, .6].forEach(function (off, i) {
+        cyl(m, .075, .08, .22, new THREE.MeshStandardMaterial({
+          color: [0xd8a84e, 0xb3201f, 0x3f7a4e][i], roughness: .4 }), -.62 + off, 1.04, .3, 12);
+      });
+      contact(-11.55, -18.6, 2.7, 2.0, .38);
+      placeGLB("womancasual", { h: 1.58, x: -10.75, y: .07, z: -17.75, ry: -1.8, lazy: true });
+      placeGLB("bucketBlue", { h: .3, x: -11.15, y: .07, z: -19.75, lazy: true });
+    })();
+    /* ---- jemuran, tetangga diam, motor parkir, pot sepanjang rute ---- */
+    [[-5.15, 10.6, Math.PI / 2], [-11.55, 9.8, Math.PI / 2], [-5.2, -9.2, Math.PI / 2],
+     [-11.5, -11.4, Math.PI / 2], [-5.15, 19.6, Math.PI / 2], [-11.55, 21.8, Math.PI / 2],
+     [-5.2, -24.8, Math.PI / 2]].forEach(function (pp) {
+      placeGLB("washingline", { len: 2.5, x: pp[0], y: 0, z: pp[1], ry: pp[2], lazy: true });
+    });
+    [["womanA", 1.58, -5.85, 6.9, -2.4], ["farmer", 1.68, -11.25, 12.9, 1.2],
+     ["man", 1.7, -5.9, 18.3, 2.8], ["dress", 1.56, -11.3, -7.7, .6],
+     ["casual", 1.66, -5.85, -18.9, -1.1], ["hoodie", 1.64, -11.25, 25.9, 2.2],
+     ["womancasual", 1.58, -5.9, -26.1, .4]].forEach(function (pp) {
+      placeGLB(pp[0], { h: pp[1], x: pp[2], y: .07, z: pp[3], ry: pp[4], lazy: true });
+    });
+    [[-6.15, 15.9, .25], [-11.0, -15.2, -.2], [-6.2, -21.9, .15]].forEach(function (pp) {
+      placeGLB("mopedV", { len: 1.8, x: pp[0], y: 0, z: pp[1], ry: pp[2], lazy: true });
+    });
+    [[-6.0, 4.4], [-11.1, -4.9], [-6.0, 12.2], [-11.1, 16.8], [-6.0, -16.6],
+     [-11.1, -24.9], [-6.0, 27.4]].forEach(function (pp, i) {
+      placeGLB(i % 2 ? "houseplant" : "flowerpot",
+        { h: .6, x: pp[0], y: .07, z: pp[1], lazy: true });
+    });
+    /* kucing tetangga diam di trotoar/teras rumah */
+    [[-6.35, 9.6, .7], [-10.75, -10.3, -1.9], [-6.35, -20.2, 2.4]].forEach(function (pp) {
+      placeGLB("catA", { len: .55, x: pp[0], y: .07, z: pp[1], ry: pp[2], lazy: true });
+    });
+    /* ayam kampung: badan/kepala/jengger/ekor/kaki, mematuk diam */
+    var chickenM = new THREE.MeshStandardMaterial({ color: 0xe8dcc4, roughness: .9 });
+    var chickenM2 = new THREE.MeshStandardMaterial({ color: 0xa85a32, roughness: .9 });
+    var combM = new THREE.MeshStandardMaterial({ color: 0xb3201f, roughness: .7 });
+    [[-6.15, 7.9, .6, 0], [-6.35, 8.25, 2.4, 1], [-10.8, -6.2, -1.2, 1],
+     [-6.2, 23.1, 1.8, 0], [-10.85, 19.9, .2, 0]].forEach(function (pp) {
+      var c = new THREE.Group(); c.position.set(pp[0], .07, pp[1]);
+      c.rotation.y = pp[2]; g.add(c);
+      var mat = pp[3] ? chickenM2 : chickenM;
+      var body = new THREE.Mesh(new THREE.SphereGeometry(.105, 16, 12), mat);
+      body.scale.set(.82, .9, 1.25); body.position.y = .17; body.castShadow = true; c.add(body);
+      var head = new THREE.Mesh(new THREE.SphereGeometry(.052, 14, 10), mat);
+      head.position.set(0, .30, -.13); head.castShadow = true; c.add(head);
+      var comb = new THREE.Mesh(new THREE.SphereGeometry(.032, 10, 8), combM);
+      comb.scale.set(.45, 1, 1.15); comb.position.set(0, .355, -.13); c.add(comb);
+      var beak = new THREE.Mesh(new THREE.ConeGeometry(.018, .055, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd8a84e, roughness: .6 }));
+      beak.rotation.x = -Math.PI / 2; beak.position.set(0, .295, -.20); c.add(beak);
+      var tail = new THREE.Mesh(new THREE.ConeGeometry(.07, .20, 10), mat);
+      tail.scale.set(.55, 1, 1); tail.position.set(0, .27, .15);
+      tail.rotation.x = .75; tail.castShadow = true; c.add(tail);
+      [-.04, .04].forEach(function (lx) {
+        cyl(c, .007, .007, .11, combM, lx, .055, 0, 6);
+      });
+    });
+  })();
+
   /* terrace props: sandals, broom, clothesline — real models */
   (function terraceProps() {
     placeGLB("flipflop", { len: .27, x: -3.62, y: .06, z: 1.36, ry: .2, lazy: true });
@@ -3776,7 +4118,7 @@
       action = "agentCat";
     }
     g.position.set(laneX, (kind === "walker" || kind === "cat") ? .07 : 0,
-      opts.z != null ? opts.z : -dir * 13.5);
+      opts.z != null ? opts.z : -dir * 29.5);
     g.rotation.y = dir > 0 ? 0 : Math.PI;
     scene.add(g);
     var hitSize = { walker: [.85, 1.85, .85], cyclist: [.8, 1.7, 1.9],
@@ -3884,7 +4226,7 @@
           }
         }
       }
-      if (Math.abs(g.position.z) > 14.5) {
+      if (Math.abs(g.position.z) > 31.5) {
         scene.remove(g);
         var hi = interactives.indexOf(a.hit);
         if (hi >= 0) interactives.splice(hi, 1);
@@ -6004,8 +6346,8 @@
        exposure TURUN dikit (dulu malah naik +.13 = putih semua);
        transisinya pelan kayak mata menyesuaikan */
     renderer.toneMappingExposure += (((state.siang ? .97 : .82) + curtainAnim * .04 - .05 * rainK + (spotName === "sepeda" ? .03 : outsideSpot() ? -.02 : 0)) - renderer.toneMappingExposure) * Math.min(dt * 1.6, 1);
-    scene.fog.near = 15 - 7 * rainK;
-    scene.fog.far = 36 - 14 * rainK;
+    scene.fog.near = (spotName === "sepeda" ? 20 : 15) - 7 * rainK;
+    scene.fog.far = (spotName === "sepeda" ? 62 : 36) - 14 * rainK;
     /* kabut fajar hangat pas di luar; hujan narik ke biru-abu */
     scene.fog.color.setHex(spotName === "sepeda" ? 0xa9b09c : 0x8fa5ad);
     if (rainK > .02) scene.fog.color.lerp(new THREE.Color(0x8496a0), rainK);
